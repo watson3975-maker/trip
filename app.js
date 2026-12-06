@@ -48,6 +48,9 @@
     spark: '<path class="f" d="M11 2.5c.4 3.8 2.7 6.1 6.5 6.5-3.8.4-6.1 2.7-6.5 6.5-.4-3.8-2.7-6.1-6.5-6.5 3.8-.4 6.1-2.7 6.5-6.5z"/><path class="f" d="M18 13.5c.25 2.1 1.4 3.25 3.5 3.5-2.1.25-3.25 1.4-3.5 3.5-.25-2.1-1.4-3.25-3.5-3.5 2.1-.25 3.25-1.4 3.5-3.5z"/>',
     send: '<path d="M12 19V5M6 11l6-6 6 6"/>', stop: '<rect class="f" x="7" y="7" width="10" height="10" rx="2"/>',
     refresh: '<path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9M19.5 4v5h-5M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15M4.5 20v-5h5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    speaker: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    mute: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
   };
 
@@ -1398,33 +1401,127 @@
   function drawLog() {
     var log = $("#g-log"); if (!log) return;
     log.replaceChildren();
+    var dk = $("#g-dock"); if (dk) dk.classList.toggle("empty", !G.turns.length);
     if (!G.turns.length) {
+      var P = phaseNow(), nm = P.phase === "during" ? "Where to next?" : "Hi Bob.";
+      var SICON = ["ticket", "doc", "bag", "cal", "passport", "coins"];
       log.appendChild(h("div", { class: "g-empty" },
-        h("p", { class: "g-hello" }, "Ask me anything about the trip."),
-        h("p", { class: "gf", style: "padding:0" }, "I answer from our trip data and take you to the right screen."),
-        h("div", { class: "g-sugg" }, suggestions().map(function (q) { return h("button", { type: "button", onclick: function () { ask(q); } }, q); }))));
+        h("span", { class: "g-orb", "aria-hidden": "true" }, ic("spark")),
+        h("p", { class: "g-hello" }, nm),
+        h("p", { class: "g-sub" }, "Ask me anything about the trip. I know every booking, ticket, task and cost, and I'll take you to the right screen."),
+        h("div", { class: "g-sugg" }, suggestions().map(function (q, i) { return h("button", { type: "button", onclick: function () { ask(q); } }, ic(SICON[i % SICON.length]), h("span", null, q)); }))));
       return;
     }
-    G.turns.forEach(function (t) {
-      if (t.role === "user") log.appendChild(h("div", { class: "msg me" }, t.content));
-      else { var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }); renderAnswer(b, t.content, false); log.appendChild(b); }
+    G.turns.forEach(function (t, i) {
+      if (t.role === "user") log.appendChild(h("div", { class: "msg me" + (t.voice ? " voice" : "") }, t.voice ? ic("mic") : null, t.content));
+      else {
+        var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }), body = h("div", { class: "ai-body" });
+        renderAnswer(body, t.content, false); b.appendChild(body);
+        if (!t.error) b.appendChild(h("div", { class: "ai-acts" },
+          h("button", { type: "button", class: "ai-act", "aria-label": "Copy", onclick: function (e) { copy(splitAnswer(t.content).body.replace(/\*\*/g, "")); var x = e.currentTarget; x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1200); } }, ic("copy")),
+          window.speechSynthesis ? h("button", { type: "button", class: "ai-act" + (G.speaking === i ? " on" : ""), "aria-label": "Read aloud", onclick: function () { G.speaking === i ? speakStop() : speak(t.content, i); } }, ic(G.speaking === i ? "stop" : "speaker")) : null));
+        log.appendChild(b);
+      }
     });
     log.scrollTop = log.scrollHeight;
   }
   function setBusy(on) {
     G.busy = on;
-    var btn = $("#g-send"); if (!btn) return;
-    btn.replaceChildren(ic(on ? "stop" : "send"));
-    btn.setAttribute("aria-label", on ? "Stop" : "Send");
+    var btn = $("#g-send"); if (btn) { btn.replaceChildren(ic(on ? "stop" : "send")); btn.setAttribute("aria-label", on ? "Stop" : "Send"); btn.classList.toggle("stop", on); }
+    var dock = $("#g-dock"); if (dock) dock.classList.toggle("busy", on);
+  }
+
+  /* ---------- voice: speak a question (dictation) and hear answers (speech) ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function plainForSpeech(text) {
+    return splitAnswer(text).body.replace(/\*\*/g, "").replace(/^[-*•] /gm, "").replace(/A\$/g, "A$ ").replace(/\bJPY\b/g, "yen").replace(/(\d{1,2}):(\d{2})/g, "$1 $2").replace(/\n+/g, ". ");
+  }
+  function speak(text, idx) {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(plainForSpeech(text)), vs = speechSynthesis.getVoices();
+    var v = vs.filter(function (x) { return /en-AU/i.test(x.lang); })[0] || vs.filter(function (x) { return /^en/i.test(x.lang) && /premium|enhanced|siri/i.test(x.name); })[0] || vs.filter(function (x) { return /^en/i.test(x.lang); })[0];
+    if (v) u.voice = v; u.lang = (v && v.lang) || "en-AU"; u.rate = 1.04;
+    u.onend = u.onerror = function () { if (G.speaking === idx) { G.speaking = null; drawLog(); } };
+    G.speaking = idx; speechSynthesis.speak(u); drawLog();
+  }
+  function speakStop() { if (window.speechSynthesis) speechSynthesis.cancel(); G.speaking = null; drawLog(); }
+  function micSet(on) {
+    G.listening = on;
+    var dock = $("#g-dock"), mic = $("#g-mic"), wave = $("#g-wave");
+    if (dock) dock.classList.toggle("listening", on);
+    if (mic) { mic.classList.toggle("on", on); mic.setAttribute("aria-label", on ? "Stop and send" : "Ask by voice"); }
+    if (wave) wave.hidden = !on;
+    var input = $("#g-in"); if (input) input.placeholder = on ? "Listening… tap the mic to send" : "Ask about the trip…";
+  }
+  function micStart() {
+    var input = $("#g-in");
+    if (!SR) { toast("Voice isn't available here. Use the mic on your keyboard instead."); if (input) input.focus(); return; }
+    if (G.busy) return;
+    speakStop();
+    var rec = new SR(); G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recSend = true;
+    rec.lang = "en-AU"; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = function (e) {
+      var fin = "", tmp = "";
+      for (var i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else tmp += e.results[i][0].transcript; }
+      input.value = G.recBase + fin + tmp; grow(input);
+    };
+    rec.onerror = function (e) {
+      G.recSend = false;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Allow the microphone for this app in Settings to ask by voice.");
+      else if (e.error !== "aborted" && e.error !== "no-speech") toast("Voice stopped. Try again.");
+    };
+    rec.onend = function () {
+      micSet(false); G.rec = null;
+      var q = input.value.trim();
+      if (G.recSend && q) { G.voiceAsk = true; ask(q); }
+    };
+    try { rec.start(); micSet(true); if (navigator.vibrate) navigator.vibrate(8); } catch (err) { toast("Voice could not start. Try again."); }
+  }
+  function micStop(send) { if (G.rec) { G.recSend = send !== false; try { G.rec.stop(); } catch (e) { micSet(false); } } }
+
+  function guideOpen() {
+    closeFab(); closePal();
+    G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on");
+    var c = $("#g-ctx"); if (c) c.textContent = items().length + " bookings, " + todos().length + " tasks, all costs";
+    drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
+  }
+  function guideClose() { micStop(false); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
+  function guideInit() {
+    G.autoRead = localStorage.getItem("eoy-read") !== "0";
+    var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip…", "aria-label": "Ask the trip guide", maxlength: "1000",
+      oninput: function (e) { grow(e.target); },
+      onkeydown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(e.target.value); } } });
+    var readBtn = h("button", { class: "g-hb" + (G.autoRead ? " on" : ""), type: "button", "aria-label": "Read voice answers aloud", title: "Read answers aloud after a voice question",
+      onclick: function (e) { G.autoRead = !G.autoRead; try { localStorage.setItem("eoy-read", G.autoRead ? "1" : "0"); } catch (x) { /* ignore */ } e.currentTarget.classList.toggle("on", G.autoRead); e.currentTarget.replaceChildren(ic(G.autoRead ? "speaker" : "mute")); if (!G.autoRead) speakStop(); toast(G.autoRead ? "Answers to voice questions are read aloud." : "Answers stay silent."); } }, ic(G.autoRead ? "speaker" : "mute"));
+    var chips = h("div", { class: "g-chips" }, suggestions().map(function (q) { return h("button", { type: "button", onclick: function () { ask(q); } }, q); }));
+    var panel = h("section", { id: "guide", class: "guide", role: "dialog", "aria-label": "Trip guide", hidden: true },
+      h("header", { class: "g-h" },
+        h("span", { class: "g-av", "aria-hidden": "true" }, ic("spark")),
+        h("span", { class: "g-tt" }, h("b", null, "Trip guide"), h("span", { class: "g-ctx" }, h("i"), h("span", { id: "g-ctx" }, "Knows the whole trip"))),
+        readBtn,
+        h("button", { class: "g-hb", type: "button", "aria-label": "New chat", title: "New chat", onclick: function () { if (G.busy && G.ctl) G.ctl.abort(); speakStop(); G.turns = []; keepTurns(); drawLog(); } }, ic("refresh")),
+        h("button", { class: "g-hb", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
+      h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
+      h("div", { id: "g-dock", class: "g-dock" }, chips,
+        h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else if (G.listening) micStop(true); else ask(input.value); } },
+          h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(true) : micStart(); } }, ic("mic")),
+          h("span", { id: "g-wave", class: "g-wave", hidden: true, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i")),
+          input, h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send"))),
+        h("p", { class: "g-foot" }, "Answers come from your trip data. Tap the mic and speak, tap again to send.")));
+    document.body.appendChild(panel);
+    if (!window.claude || typeof window.claude.use !== "function") return;
+    window.claude.use("sample").then(function (s) { if (s) { G.sample = s; Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; }); } }).catch(function () {});
   }
   function ask(q) {
     q = String(q || "").trim();
     if (!q || G.busy) return;
     if (!G.sample) { toast(G.off || "The guide is not available here."); return; }
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
-    G.turns.push({ role: "user", content: q.slice(0, 1000) });
+    var byVoice = !!G.voiceAsk; G.voiceAsk = false;
+    G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined });
     drawLog();
-    var log = $("#g-log"), bubble = h("div", { class: "msg ai" }, h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i")));
+    var log = $("#g-log"), inner = h("div", { class: "ai-body" }, h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i"))), bubble = h("div", { class: "msg ai" }, inner);
     log.appendChild(bubble); log.scrollTop = log.scrollHeight;
     setBusy(true);
     G.ctl = new AbortController();
@@ -1432,7 +1529,7 @@
     while (hist.length && hist[0].role !== "user") hist.shift();
     var convo = [{ role: "user", content: guidePrompt() }, { role: "assistant", content: "Ready. I will answer from the trip data, briefly, and end with jump links." }].concat(hist.map(function (t) { return { role: t.role, content: t.content }; }));
     G.sample(convo, { modelTier: "quick", cache: false, signal: G.ctl.signal,
-      onText: function (u) { renderAnswer(bubble, u.text, true); log.scrollTop = log.scrollHeight; }
+      onText: function (u) { renderAnswer(inner, u.text, true); log.scrollTop = log.scrollHeight; }
     }).then(function (r) {
       G.turns.push({ role: "assistant", content: r.text + (r.truncated ? "\n\n(Cut short. Ask for less at a time.)" : "") });
     }, function (e) {
@@ -1442,32 +1539,9 @@
         if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].indexOf(code) >= 0) { G.off = guideErr(code); G.sample = null; }
         G.turns.push({ role: "assistant", content: (e && e.text && code !== "refused" ? e.text + "\n\n" : "") + guideErr(code), error: true });
       }
-    }).then(function () { setBusy(false); keepTurns(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
+    }).then(function () { setBusy(false); keepTurns(); drawLog(); var last = G.turns[G.turns.length - 1]; if (byVoice && G.autoRead && last && last.role === "assistant" && !last.error) speak(last.content, G.turns.length - 1); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
   }
   function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
-  function guideOpen() {
-    closeFab(); closePal();
-    G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on");
-    drawLog(); var i = $("#g-in"); if (i) setTimeout(function () { i.focus(); }, 60);
-  }
-  function guideClose() { G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
-  function guideInit() {
-    var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip", "aria-label": "Ask the trip guide", maxlength: "1000",
-      oninput: function (e) { grow(e.target); },
-      onkeydown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(e.target.value); } } });
-    var panel = h("section", { id: "guide", class: "guide", role: "dialog", "aria-label": "Trip guide", hidden: true },
-      h("header", { class: "g-h" },
-                h("span", { class: "g-t" }, "Trip guide"),
-        h("button", { class: "nb", type: "button", "aria-label": "New chat", title: "New chat", onclick: function () { if (G.busy && G.ctl) G.ctl.abort(); G.turns = []; keepTurns(); drawLog(); } }, ic("refresh")),
-        h("button", { class: "nb", type: "button", "aria-label": "Close", onclick: guideClose, style: "font-weight:600;width:auto;padding:0 8px;border-radius:8px" }, "Done")),
-      h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
-      h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else ask(input.value); } },
-        input, h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send"))));
-    document.body.appendChild(panel);
-    if (!window.claude || typeof window.claude.use !== "function") return;
-    window.claude.use("sample").then(function (s) { if (s) { G.sample = s; Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; }); } }).catch(function () {});
-  }
-
   /* ---------- paint and routing ---------- */
   var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo };
   function typing(a) { return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file"; }
