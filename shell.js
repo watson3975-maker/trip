@@ -75,7 +75,7 @@
       ev.preventDefault(); btn.disabled = true; btn.textContent = "Opening…"; err.hidden = true;
       var key;
       derive(input.value, files.cfg).then(function (k) { key = k; return openVault(k, files.buf); }).then(function (bundle) {
-        return (remember.checked ? keyPut(key) : Promise.resolve()).then(function () { wrap.remove(); start(bundle, files.cfg); });
+        return (remember.checked ? keyPut(key) : Promise.resolve()).then(function () { wrap.remove(); start(bundle, files.cfg, key); });
       }).catch(function () {
         btn.disabled = false; btn.textContent = "Open";
         err.textContent = "That passphrase did not work. Please try again."; err.hidden = false; input.select();
@@ -88,7 +88,7 @@
     fetchBoth().then(function (files) {
       return keyGet().then(function (key) {
         if (!key) return lockScreen(files);
-        return openVault(key, files.buf).then(function (b) { start(b, files.cfg); }, function () {
+        return openVault(key, files.buf).then(function (b) { start(b, files.cfg, key); }, function () {
           return keyDel().then(function () { lockScreen(files, "The passphrase changed. Please type the new one."); });
         });
       });
@@ -155,7 +155,10 @@
       });
       if (!w.length) return;
       return tx("docs", "readwrite", function (s) { w.forEach(function (p) { s.put(docs[p], p); }); });
-    }).then(function () {
+    }).then(function () { loadFiles(bundle); });
+  }
+  function loadFiles(bundle) {
+    return Promise.resolve().then(function () {
       var files = bundle.files || {}, ids = Object.keys(files);
       if (!ids.length || !window.caches) return;
       return caches.open(FILES).then(function (c) {
@@ -163,7 +166,13 @@
           return c.match(blobUrl(id)).then(function (m) {
             if (m) return;
             var f = files[id];
-            return c.put(blobUrl(id), new Response(new Blob([b64(f.b64)], { type: f.type }), { headers: { "Content-Type": f.type } }));
+            if (f.b64) return c.put(blobUrl(id), new Response(new Blob([b64(f.b64)], { type: f.type }), { headers: { "Content-Type": f.type } }));
+            if (!f.n || !VKEY) return;
+            return fetch(f.n).then(function (r) { if (!r.ok) throw new Error("file"); return r.arrayBuffer(); }).then(function (ab) {
+              var buf = new Uint8Array(ab);
+              return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, VKEY, buf.slice(12));
+            }).then(function (plain) { return c.put(blobUrl(id), new Response(new Blob([plain], { type: f.type }), { headers: { "Content-Type": f.type } })); })
+              .catch(function (e) { console.warn("file not loaded yet", id); });
           });
         }));
       });
@@ -255,7 +264,7 @@
   }
 
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
-  var BUILD = "", BAKED = {};
+  var BUILD = "", BAKED = {}, VKEY = null;
   function changes() {
     var out = { app: "EOY Trip 2.0", build: BUILD, sent: now(), changes: {} };
     Object.keys(docs).forEach(function (p) {
@@ -296,7 +305,8 @@
 
   /* ---------- start the trip app ---------- */
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
-  function start(bundle, cfg) {
+  function start(bundle, cfg, key) {
+    VKEY = key;
     BUILD = bundle.built || cfg.build || ""; BAKED = bundle.docs || {};
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {

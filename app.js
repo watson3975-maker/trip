@@ -321,6 +321,17 @@
     if (!S.assets || !S.db) { openItem(id); toast("Files can't be saved on this device."); return; }
     S.pickFor = id; $("#gpick").click();
   }
+  function openDoc(url, name, type) {
+    fetch(url).then(function (r) { if (!r.ok) throw new Error("missing"); return r.blob(); }).then(function (blob) {
+      var file = new File([blob], name, { type: type || blob.type || "application/pdf" }), obj = URL.createObjectURL(file);
+      var close = function () { URL.revokeObjectURL(obj); ov.remove(); };
+      var share = navigator.canShare && navigator.canShare({ files: [file] }) ? h("button", { type: "button", class: "dv-b", onclick: function () { navigator.share({ files: [file], title: name }).catch(function () {}); } }, ic("out"), "Share or save") : h("a", { class: "dv-b", href: obj, download: name }, ic("out"), "Download");
+      var ov = h("div", { class: "docview", role: "dialog", "aria-label": name },
+        h("div", { class: "dv-h" }, h("b", null, name), share, h("button", { type: "button", class: "dv-x", "aria-label": "Close", onclick: close }, ic("x"))),
+        h("iframe", { src: obj, title: name }));
+      document.body.appendChild(ov);
+    }).catch(function () { toast("This file is still loading. Open the app with signal and try again."); });
+  }
   function removeFile(id, fid) {
     var cur = (S.edits[id] && S.edits[id].files) || [];
     saveEdit(id, { files: cur.filter(function (f) { return f.id !== fid; }) }).then(function (ok) { if (ok && S.assets) S.assets.delete(fid).catch(function () {}); });
@@ -799,7 +810,7 @@
       it.files.forEach(function (f) {
         var isImg = /^image\//.test(str(f.type)), url = "_blob/" + f.id;
         rowsF.push(h("div", { class: "cell has-lead file" }, h("span", { class: "thumb" }, isImg ? h("img", { src: url, alt: "", loading: "lazy" }) : "PDF"),
-          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { S.viewer = S.viewer === f.id ? null : f.id; drawSheet(); } }, str(f.name)) : h("a", { class: "tt", href: url, target: "_blank", rel: "noopener" }, str(f.name)),
+          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { S.viewer = S.viewer === f.id ? null : f.id; drawSheet(); } }, str(f.name)) : h("button", { type: "button", class: "tt", onclick: function () { openDoc(url, str(f.name), str(f.type)); } }, str(f.name)),
             h("span", { class: "st" }, Math.max(1, Math.round(num(f.size, 0) / 1024)) + " KB" + (f.at ? ", added " + fds(f.at) : ""))),
           h("span", { class: "tr" }, twoTap("file-" + f.id, "Delete", function () { removeFile(it.id, f.id); }, "danger"))));
         if (S.viewer === f.id) rowsF.push(h("div", { class: "viewer" }, h("img", { src: url, alt: str(f.name) })));
