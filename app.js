@@ -321,51 +321,96 @@
     if (!S.assets || !S.db) { openItem(id); toast("Files can't be saved on this device."); return; }
     S.pickFor = id; $("#gpick").click();
   }
-  /* Ticket viewer: opens in front of everything (a modal dialog, so it sits above the booking sheet).
-     PDFs show as sharp page images made at build time; double-tap zooms; the original PDF can be shared. */
+  /* Ticket screen: opens in front of everything (a modal dialog, above the booking sheet).
+     For each traveller: a clean pass with the facts you show at check in, real check in and
+     manage buttons, then the original ticket as sharp page images whose links can be tapped. */
   function docLabel(f) { return str(f.name).replace(/\.(pdf|png|jpe?g)$/i, "").replace(/[-_]+/g, " "); }
-  function openDoc(files, start) {
-    files = files.filter(Boolean); if (!files.length) return;
-    var cur = Math.max(0, Math.min(start || 0, files.length - 1)), obj = null, file = null;
-    var body = h("div", { class: "dv-body" }), tabs = null, shareBtn = h("button", { type: "button", class: "dv-b", disabled: true }, ic("out"), "Share");
-    var dlg = h("dialog", { class: "docview", "aria-label": "Ticket" });
-    function close() { if (obj) URL.revokeObjectURL(obj); dlg.close(); dlg.remove(); }
+  function openTicket(it, focusFile) {
+    var tk = (T.tickets && T.tickets[it.id]) || {}, files = (it.files || []).slice(), byId = {};
+    files.forEach(function (f) { byId[f.id] = f; });
+    var pax = (tk.pax || []).map(function (p) { return { name: p.name, seat: p.seat, ticket: p.ticket, ref: p.ref, eticket: p.eticket, files: [p.file].concat(tk.shared || []).filter(function (id) { return byId[id]; }) }; });
+    var used = {}; pax.forEach(function (p) { p.files.forEach(function (id) { used[id] = 1; }); });
+    var extra = files.filter(function (f) { return !used[f.id]; }).map(function (f) { return f.id; });
+    if (!pax.length) pax = [{ name: "", files: extra }]; else if (extra.length) pax.forEach(function (p) { p.files = p.files.concat(extra); });
+    var cur = 0; if (focusFile) pax.forEach(function (p, i) { if (p.files.indexOf(focusFile) >= 0 && !cur) cur = i; });
+    var urls = [], body = h("div", { class: "dv-body" }), tabs = null;
+    var dlg = h("dialog", { class: "docview", "aria-label": it.title, "data-ch": it.ch });
+    function close() { urls.forEach(function (u) { URL.revokeObjectURL(u); }); dlg.close(); dlg.remove(); }
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
-    shareBtn.onclick = function () {
-      if (!file) return;
-      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: file.name }).catch(function () {});
-      else { var a = h("a", { href: obj, download: file.name }); document.body.appendChild(a); a.click(); a.remove(); }
-    };
-    function show(i) {
-      cur = i; var f = files[i], url = "_blob/" + f.id, type = str(f.type) || "application/pdf";
-      if (tabs) Array.prototype.forEach.call(tabs.children, function (b, j) { b.setAttribute("aria-pressed", String(j === i)); });
-      body.replaceChildren(h("p", { class: "dv-msg" }, "Opening…")); body.scrollTop = 0; shareBtn.disabled = true;
-      if (obj) { URL.revokeObjectURL(obj); obj = null; file = null; }
-      fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (blob) {
-        if (cur !== i) return;
-        file = new File([blob], str(f.name) || "ticket.pdf", { type: type }); obj = URL.createObjectURL(file); shareBtn.disabled = false;
-        if (/^image\//.test(type)) return [url];
-        return fetch(url + "/pages").then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
-          if (!m || !m.n) return null; var a = []; for (var k = 1; k <= m.n; k++) a.push(url + "/p" + k); return a;
-        }).catch(function () { return null; });
-      }).then(function (imgs) {
-        if (cur !== i || !file) return;
-        if (imgs) body.replaceChildren.apply(body, imgs.map(function (src, k) { return h("img", { class: "dv-page", src: src, alt: docLabel(f) + (imgs.length > 1 ? ", page " + (k + 1) : "") }); }).concat(h("p", { class: "dv-hint" }, "Double-tap to zoom")));
-        else body.replaceChildren(h("iframe", { src: obj, title: docLabel(f) }));
-      }).catch(function () { if (cur === i) body.replaceChildren(h("p", { class: "dv-msg" }, "This ticket is still loading. Open the app once with signal, then try again.")); });
+    function ext(href, label, icon, cls) { return h("a", { class: "tk-btn" + (cls ? " " + cls : ""), href: href, target: "_blank", rel: "noopener" }, ic(icon || "out"), h("span", null, label)); }
+    function fact(label, value, copyable) {
+      var v = str(value); if (!v) return null;
+      return h(copyable ? "button" : "div", copyable ? { type: "button", class: "tk-f cp", onclick: function () { copy(v); } } : { class: "tk-f" }, h("span", null, label), h("b", null, v));
     }
-    var lastTap = 0;
-    body.addEventListener("click", function (e) {
-      if (!e.target.classList || !e.target.classList.contains("dv-page")) return;
-      var now = Date.now(); if (now - lastTap > 320) { lastTap = now; return; } lastTap = 0;
-      var z = !body.classList.contains("zoom"), r = body.getBoundingClientRect(), fx = (e.clientX - r.left + body.scrollLeft) / body.scrollWidth, fy = (e.clientY - r.top + body.scrollTop) / body.scrollHeight;
-      body.classList.toggle("zoom", z);
-      body.scrollLeft = fx * body.scrollWidth - (e.clientX - r.left); body.scrollTop = fy * body.scrollHeight - (e.clientY - r.top);
-    });
-    if (files.length > 1) tabs = h("div", { class: "dv-tabs", role: "group", "aria-label": "Documents" }, files.map(function (f, j) {
-      return h("button", { type: "button", "aria-pressed": String(j === cur), onclick: function () { body.classList.remove("zoom"); show(j); } }, docLabel(f));
+    function passCard(p) {
+      var ref = p.ref || it.ref, first = str(p.name).split(" ")[0];
+      var facts = h("div", { class: "tk-facts" }, fact(it.kind === "stay" ? "Guest" : "Passenger", p.name || "Philipp Klopfer"), fact(it.kind === "stay" ? "Room" : "Seat", it.kind === "stay" ? it.room : (p.seat || "Pick at check in")), fact(it.kind === "stay" ? "Confirmation" : "Booking ref", ref, true), fact("Ticket number", p.ticket, true), tk.confirm ? fact("Booking.com no.", tk.confirm, true) : null);
+      if (it.kind === "flight") return it.legs.map(function (l, i) {
+        return h("div", { class: "tk-pass" },
+          h("div", { class: "tk-top" }, h("span", null, it.carrier), h("b", null, l.no), h("span", null, fd(l.date || it.date))),
+          h("div", { class: "tk-route" },
+            h("div", null, h("b", null, l.from), h("span", null, l.fromName), h("em", null, l.dep || "")),
+            h("div", { class: "tk-mid" }, ic("plane"), h("span", null, l.dur || "")),
+            h("div", { class: "r" }, h("b", null, l.to), h("span", null, l.toName), h("em", null, (l.arr || "") + (l.plus ? " +1" : "")))),
+          h("div", { class: "tk-cut" }), i === 0 ? facts : facts.cloneNode(true));
+      });
+      if (it.kind === "train") return [h("div", { class: "tk-pass" },
+        h("div", { class: "tk-top" }, h("span", null, it.carrier), h("b", null, it.fare || ""), h("span", null, fd(it.date))),
+        h("div", { class: "tk-route" },
+          h("div", null, h("b", { class: "sm" }, it.from), h("em", null, str(it.time).split(" to ")[0])),
+          h("div", { class: "tk-mid" }, ic("train"), h("span", null, it.dur || "")),
+          h("div", { class: "r" }, h("b", { class: "sm" }, it.to), h("em", null, str(it.time).split(" to ")[1] || ""))),
+        h("div", { class: "tk-cut" }), facts)];
+      return [h("div", { class: "tk-pass" },
+        h("div", { class: "tk-top" }, h("span", null, it.place || ""), h("b", null, plural(gap(pd(it.date), pd(it.end)), "night", "nights")), h("span", null, "")),
+        h("div", { class: "tk-hotel" }, h("b", null, it.title), h("span", null, "Check in " + fd(it.date) + "  ·  Check out " + fd(it.end))),
+        h("div", { class: "tk-cut" }), facts)];
+    }
+    function docBlock(fid) {
+      var f = byId[fid]; if (!f) return null;
+      var url = "_blob/" + f.id, type = str(f.type) || "application/pdf", pages = h("div", { class: "tk-pages" }, h("p", { class: "dv-msg" }, "Opening the ticket…"));
+      var share = h("button", { type: "button", class: "tk-share", disabled: true }, ic("out"), "Share or save PDF");
+      fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (blob) {
+        var file = new File([blob], str(f.name) || "ticket.pdf", { type: type }), obj = URL.createObjectURL(file); urls.push(obj);
+        share.disabled = false;
+        share.onclick = function () {
+          if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: file.name }).catch(function () {});
+          else { var a = h("a", { href: obj, download: file.name }); document.body.appendChild(a); a.click(); a.remove(); }
+        };
+        if (/^image\//.test(type)) { pages.replaceChildren(h("div", { class: "tk-page" }, h("img", { src: url, alt: docLabel(f) }))); return; }
+        return fetch(url + "/meta").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
+          if (!m || !m.n) { pages.replaceChildren(h("iframe", { src: obj, title: docLabel(f) })); return; }
+          var kids = [];
+          for (var k = 1; k <= m.n; k++) {
+            var pg = h("div", { class: "tk-page" }, h("img", { src: url + "/p" + k, alt: docLabel(f) + ", page " + k, loading: k > 1 ? "lazy" : null }));
+            ((m.links || [])[k - 1] || []).forEach(function (L) {
+              pg.appendChild(h("a", { class: "tk-hot", href: L[4], target: "_blank", rel: "noopener", "aria-label": "Open link", style: "left:" + (L[0] * 100) + "%;top:" + (L[1] * 100) + "%;width:" + (L[2] * 100) + "%;height:" + (L[3] * 100) + "%" }));
+            });
+            kids.push(pg);
+          }
+          pages.replaceChildren.apply(pages, kids);
+        });
+      }).catch(function () { pages.replaceChildren(h("p", { class: "dv-msg" }, "This ticket is still loading. Open the app once with signal, then try again.")); });
+      return h("section", { class: "tk-doc" }, h("div", { class: "tk-dh" }, h("b", null, docLabel(f)), share), pages);
+    }
+    function show(i) {
+      cur = i; var p = pax[i];
+      if (tabs) Array.prototype.forEach.call(tabs.children, function (b, j) { b.setAttribute("aria-pressed", String(j === i)); });
+      var acts = [];
+      if (tk.checkin) acts.push(ext(tk.checkin, tk.checkinLabel || "Check in online", "check", "pri"));
+      if (p.eticket) acts.push(ext(p.eticket, "View e-ticket on " + it.carrier, "ticket", tk.checkin ? "" : "pri"));
+      if (tk.manage && tk.manage !== tk.checkin) acts.push(ext(tk.manage, it.kind === "stay" ? "Open booking on Booking.com" : "Manage booking", "out"));
+      if (tk.tel) acts.push(ext("tel:" + tk.tel, "Call the hotel", "out"));
+      if (it.map) acts.push(ext("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), "Directions", "pin"));
+      body.replaceChildren.apply(body, [].concat(passCard(p), tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
+        p.files.length ? h("h3", { class: "tk-h" }, it.kind === "stay" ? "Original confirmation" : p.files.length > 1 ? "Original tickets" : "Original ticket", h("span", null, "Links inside are tappable")) : null,
+        p.files.map(docBlock)).filter(Boolean));
+      body.scrollTop = 0;
+    }
+    if (pax.length > 1) tabs = h("div", { class: "dv-tabs", role: "group", "aria-label": "Traveller" }, pax.map(function (p, j) {
+      return h("button", { type: "button", "aria-pressed": String(j === cur), onclick: function () { show(j); } }, str(p.name).split(" ")[0] || "Ticket " + (j + 1));
     }));
-    put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done", onclick: close }, "Done"), h("b", null, files.length > 1 ? "Tickets" : docLabel(files[0])), shareBtn), tabs, body].filter(Boolean));
+    put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done", onclick: close }, "Done"), h("b", null, it.title), h("span", { class: "dv-sp" })), tabs, body].filter(Boolean));
     document.body.appendChild(dlg); dlg.showModal(); show(cur);
   }
   function removeFile(id, fid) {
@@ -795,7 +840,7 @@
           h("div", { class: "m" }, h("span", { class: "ln" }, ic("plane")), h("span", null, l.dur || "")),
           h("div", { class: "p r" }, h("b", null, l.to), h("span", null, (l.arr || "Time open") + (l.plus ? " +1" : "") + ", " + l.toName))));
     })));
-    if (it.kind !== "cost" && it.files && it.files.length) kids.push(h("button", { type: "button", class: "showticket", onclick: function () { openDoc(it.files, 0); } }, ic("ticket"), it.files.length > 1 ? "Show tickets" : "Show ticket", h("span", { class: "n" }, it.files.length > 1 ? String(it.files.length) : "")));
+    if (it.kind !== "cost" && it.files && it.files.length) kids.push(h("button", { type: "button", class: "showticket", onclick: function () { openTicket(it); } }, ic("ticket"), it.files.length > 1 ? "Show tickets" : "Show ticket", h("span", { class: "n" }, it.files.length > 1 ? String(it.files.length) : "")));
     var acts = [];
     if (it.ref) acts.push(cell({ cls: "blue", title: "Copy booking ref", trail: h("span", { class: "tr" }, it.ref), onclick: function () { copy(it.ref); } }));
     if (it.map) acts.push(cell({ cls: "blue", title: "Open in Maps", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), trail: h("span") }));
@@ -847,7 +892,7 @@
       it.files.forEach(function (f) {
         var isImg = /^image\//.test(str(f.type)), url = "_blob/" + f.id;
         rowsF.push(h("div", { class: "cell has-lead file" }, h("span", { class: "thumb" }, isImg ? h("img", { src: url, alt: "", loading: "lazy" }) : "PDF"),
-          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { S.viewer = S.viewer === f.id ? null : f.id; drawSheet(); } }, str(f.name)) : h("button", { type: "button", class: "tt", onclick: function () { openDoc(it.files, it.files.indexOf(f)); } }, str(f.name)),
+          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { S.viewer = S.viewer === f.id ? null : f.id; drawSheet(); } }, str(f.name)) : h("button", { type: "button", class: "tt", onclick: function () { openTicket(it, f.id); } }, str(f.name)),
             h("span", { class: "st" }, Math.max(1, Math.round(num(f.size, 0) / 1024)) + " KB" + (f.at ? ", added " + fds(f.at) : ""))),
           h("span", { class: "tr" }, twoTap("file-" + f.id, "Delete", function () { removeFile(it.id, f.id); }, "danger"))));
         if (S.viewer === f.id) rowsF.push(h("div", { class: "viewer" }, h("img", { src: url, alt: str(f.name) })));

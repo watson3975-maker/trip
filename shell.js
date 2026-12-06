@@ -178,11 +178,11 @@
             return dec(f.n).then(function (plain) { return put(c, blobUrl(id), plain, f.type); });
           });
           // ticket pages as images, so a ticket shows full screen and sharp
-          var pages = !(f.pages && f.pages.length && VKEY) ? null : c.match(blobUrl(id + "/pages")).then(function (m) {
+          var pages = !(f.pages && f.pages.length && VKEY) ? null : c.match(blobUrl(id + "/meta")).then(function (m) {
             if (m) return;
             return Promise.all(f.pages.map(function (n, i) {
               return dec(n).then(function (plain) { return put(c, blobUrl(id + "/p" + (i + 1)), plain, "image/jpeg"); });
-            })).then(function () { return put(c, blobUrl(id + "/pages"), JSON.stringify({ n: f.pages.length }), "application/json"); });
+            })).then(function () { return put(c, blobUrl(id + "/meta"), JSON.stringify({ n: f.pages.length, links: f.links || [] }), "application/json"); });
           });
           return Promise.all([main, pages]).catch(function () { console.warn("file not loaded yet", id); });
         }));
