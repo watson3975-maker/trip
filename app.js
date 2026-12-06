@@ -383,7 +383,7 @@
       foot = [pf("My share", it.low !== undefined ? range(it.low, it.high) : "Free"), pf("Who", it.who === "both" ? "Both of us" : "Just me"), pf("Ref", it.ref)];
     }
     var extra = needsAction(it) ? h("p", { class: "pmiss" }, STATUS[it.status]) : missingText(it) ? h("p", { class: "pmiss" }, missingText(it)) : null;
-    return h("button", { class: "pass", type: "button", "data-ch": it.ch, "aria-label": it.title, onclick: function () { openItem(it.id); } }, head, body, h("div", { class: "pf" }, foot), extra);
+    return h("button", { class: "pass", type: "button", "data-ch": it.ch, "aria-label": it.title, onclick: function () { openItem(it.id); } }, head, body, h("i", { class: "perf", "aria-hidden": "true" }), h("div", { class: "pf" }, foot), extra);
   }
   function todoCell(t, prefix) {
     var now = toIso(today()), late = !t.done && t.due && t.due < now, cid = (prefix || "cb-") + t.id;
@@ -426,14 +426,29 @@
     else if (P.phase === "during") sub = "Day " + (P.day + 1) + " of " + (P.N + 1) + ", " + fd(P.iso);
     else sub = "Welcome home";
     var dl = nowDate().toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" });
-    var out = [h("header", { class: "lt" }, h("div", null, h("span", { class: "date" }, dl), h("h1", null, "Today"), h("p", null, sub)))];
     var allT = todos(), doneN = allT.filter(function (t) { return t.done; }).length, pct = Math.round(doneN / (allT.length || 1) * 100);
-    var w1 = P.phase === "before"
-      ? h("a", { class: "widget hero", href: "#trip" }, h("span", { class: "wk2" }, ic("plane"), "Countdown"), h("span", null, h("span", { class: "wn" }, String(-P.day), h("small", null, -P.day === 1 ? "day" : "days")), h("span", { class: "ws", style: "display:block;margin-top:4px" }, "until " + stops()[0].label + ", " + fds(T.start))))
-      : h("a", { class: "widget hero", href: "#trip" }, h("span", { class: "wk2" }, ic("pin"), P.phase === "during" ? "Day " + (P.day + 1) + " of " + (P.N + 1) : "Trip done"), h("span", null, h("span", { class: "wn" }, String(Math.max(0, P.N - P.day)), h("small", null, "days left")), h("span", { class: "ws", style: "display:block;margin-top:4px" }, "Home " + fds(T.end))));
-    var w2 = h("a", { class: "widget", href: "#tasks" }, h("span", { class: "row2" }, h("span", { class: "wk2", style: "opacity:1;color:var(--sec)" }, ic("check2"), "Tasks"), h("span", { class: "ring", style: "--p:" + pct, role: "img", "aria-label": pct + "% done" })),
-      h("span", null, h("span", { class: "wn" }, String(allT.length - doneN), h("small", null, "open")), h("span", { class: "ws", style: "display:block;margin-top:4px" }, urgentCount() + " due this week")));
-    out.push(h("div", { class: "widgets" }, w1, w2));
+    var heroCh = P.phase === "before" ? T.chapters[0].id : P.phase === "during" ? ((seg && seg.ch !== "air" ? seg.ch : (activeChapter() || {}).id) || "air") : "home";
+    var bigN = P.phase === "before" ? -P.day : P.phase === "during" ? Math.max(0, P.N - P.day) : 0;
+    var bigU = P.phase === "before" ? (-P.day === 1 ? "day to go" : "days to go") : P.phase === "during" ? "days left" : "days";
+    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "In the air" : seg.label) : "Going home") : "Home";
+    var kicker = P.phase === "before" ? "Next stop" : P.phase === "during" ? "Day " + (P.day + 1) + " of " + (P.N + 1) : "Trip done";
+    var NN = T.chapters.reduce(function (a, c) { return a + chapterNights(c.id); }, 0) || 1;
+    var strip = h("div", { class: "jstrip", role: "img", "aria-label": "Trip progress" },
+      T.chapters.map(function (c) { return h("i", { "data-ch": c.id, style: "flex:" + chapterNights(c.id) }); }),
+      P.phase !== "before" ? h("b", { style: "left:" + Math.min(100, Math.max(0, (P.day / (P.N || 1)) * 100)) + "%" }) : null);
+    var stats = h("div", { class: "hstats" },
+      h("a", { href: "#tasks" }, h("b", null, String(allT.length - doneN)), h("span", null, "tasks open")),
+      h("a", { href: "#tasks" }, h("b", null, String(urgentCount())), h("span", null, "due this week")),
+      h("a", { href: "#trip" }, h("b", null, String(NN)), h("span", null, "nights")));
+    var out = [h("header", { class: "hero", "data-ch": heroCh },
+      h("div", { class: "hero-top" }, h("span", { class: "hdate" }, dl), h("span", { class: "hpct" }, pct + "% ready")),
+      h("a", { class: "hero-main", href: "#trip" },
+        h("span", { class: "hk" }, kicker),
+        h("span", { class: "hplace" }, place),
+        h("span", { class: "hcount" }, h("b", null, String(bigN)), h("span", null, bigU + (P.phase === "before" ? ", " + fds(T.start) : P.phase === "during" ? ", home " + fds(T.end) : "")))),
+      strip,
+      h("div", { class: "jlabels" }, T.chapters.map(function (c) { var n = chapterNights(c.id); return h("span", { style: "flex:" + n }, n / NN > .1 ? c.short : ({ korea: "KR", japan: "JP", sa: "ZA", europe: "EU", bali: "ID", vietnam: "VN" })[c.id] || ""); })),
+      stats)];
 
     if (P.phase === "during") {
       var stayIt = seg && seg.ch !== "air" ? item(seg.item) : null, ch = activeChapter();
@@ -465,10 +480,12 @@
     if (gl.length) left.push(group("Tickets", null, list(cell({ lead: tile("ticket", "trip"), title: plural(gl.length, "booking needs", "bookings need") + " details", sub: "Booking refs, seats or ticket files. Next: " + gl[0].title + ".", onclick: function () { S.filter = "gaps"; S.query = ""; location.hash = "wallet"; } })), "tickets"));
 
     if (next) right.push(group("Up next", rlink("Wallet", "#wallet"), pass(next), "next"));
-    right.push(group("Trip", rlink("Map", null, function () { go("trip/map"); }), list(T.chapters.map(function (c) {
-      var cur = P.phase === "during" && P.iso >= c.from && P.iso < c.to;
-      return cell({ lead: tile("pin", c.id), title: c.name, sub: span(c.from, c.to) + (cur ? ", you are here" : ""), ch: c.id,
-        trail: h("span", { class: "tr" }, plural(chapterNights(c.id), "night", "nights"), chev()), onclick: function () { M.focus = c.id; M.lastTr = null; go("trip/map"); } });
+    right.push(group("Destinations", rlink("Map", null, function () { go("trip/map"); }), h("div", { class: "dests" }, T.chapters.map(function (c) {
+      var cur = P.phase === "during" && P.iso >= c.from && P.iso < c.to, past = P.iso >= c.to;
+      return h("button", { class: "dest" + (cur ? " cur" : "") + (past ? " past" : ""), type: "button", "data-ch": c.id, onclick: function () { M.focus = c.id; M.lastTr = null; go("trip/map"); } },
+        h("span", { class: "dn2" }, plural(chapterNights(c.id), "night", "nights")),
+        h("span", { class: "dt2" }, c.name),
+        h("span", { class: "dd2" }, cur ? "You are here" : span(c.from, c.to)));
     })), "trip"));
     var t = totals();
     right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? ", Sam owes " + money(samOwes()) : ""), href: "#money" })), "cost"));
@@ -536,7 +553,7 @@
   /* ---------- Wallet ---------- */
   var WFILTERS = [["all", "All"], ["flight", "Flights"], ["stay", "Stays"], ["move", "Trains and cars"], ["other", "Admin"], ["action", "To book"], ["gaps", "Missing info"]];
   function walletMatch(it) {
-    if (it.kind === "cost") return false;
+    if (it.kind === "cost" || it.skip) return false;
     if (S.filter === "action" && !needsAction(it)) return false;
     if (S.filter === "gaps" && !gaps(it).length) return false;
     if (S.filter === "move" && it.kind !== "train" && it.kind !== "car") return false;
@@ -557,7 +574,7 @@
     if (past.length) box.appendChild(h("details", { class: "dis group" }, h("summary", { class: "gh" }, h("h2", null, "Past"), h("span", { class: "r" }, String(past.length))), h("div", { class: "passes two" }, past.map(pass))));
   }
   function viewWallet() {
-    var all = items().filter(function (it) { return it.kind !== "cost"; });
+    var all = items().filter(function (it) { return it.kind !== "cost" && !it.skip; });
     var counts = { all: all.length, flight: 0, stay: 0, move: 0, other: 0, action: 0, gaps: 0 };
     all.forEach(function (it) { if (it.kind === "train" || it.kind === "car") counts.move++; else counts[it.kind]++; if (needsAction(it)) counts.action++; if (gaps(it).length) counts.gaps++; });
     var box = h("div", { id: "passes", style: "display:grid;gap:24px" });
@@ -1458,7 +1475,7 @@
       var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
       var same = view.getAttribute("data-view") === S.view;
       view.replaceChildren();
-      view.setAttribute("data-view", S.view);
+      view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
       put(view, VIEWFN[S.view]());
       if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
     }
