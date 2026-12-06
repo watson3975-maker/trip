@@ -1280,7 +1280,7 @@
       return o;
     }
     return JSON.stringify({
-      today: { date: P.iso, weekday: WD[P.now.getDay()], sydneyTime: clock("Australia/Sydney"), phase: P.phase,
+      today: { date: P.iso, weekday: WD[P.now.getDay()], phase: P.phase,
         dayOfTrip: P.phase === "during" ? P.day + 1 : null, sleepingTonight: seg ? (seg.ch === "air" ? "on a plane" : seg.label) : null },
       trip: { start: T.start, end: T.end, endNote: T.endNote, totalNights: P.N },
       nights: segments().map(function (s) { return { place: s.ch === "air" ? "Overnight flight" : s.label, from: s.from, to: s.to, nights: s.n, stayItem: s.item }; }),
@@ -1296,7 +1296,7 @@
     var P = phaseNow();
     return [
       "You are the trip guide inside our travel app \"EOY Trip 2.0\". The app belongs to Philipp (he goes by Bob). His friend Sam travels with him from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are Philipp alone. Answer Philipp's questions about the trip.",
-      "Today is " + fd(P.iso) + " " + P.now.getFullYear() + ", " + clock("Australia/Sydney") + " Sydney time.",
+      "Today is " + fd(P.iso) + " " + P.now.getFullYear() + ". The current time is given at the end.",
       "",
       "How to answer:",
       "1. Be quick. Lead with the answer in one to three short sentences. Use up to five short bullets only for lists. No headings, no tables.",
@@ -1387,6 +1387,10 @@
     if (code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled" || code === "capability_removed") return "The guide is not available in this view.";
     if (code === "rate_limited") return "Too many questions at once, or your Claude usage limit is reached. Try again in a little while.";
     if (code === "session_expired") return "Please sign in to Claude again.";
+    if (code === "no_key") return "The guide needs your Claude API key. Add it in Info, About this app, AI guide.";
+    if (code === "bad_key") return "That API key did not work. Check it in Info, About this app, AI guide.";
+    if (code === "offline") return "No internet right now. The guide needs a connection.";
+    if (code === "no_credit") return "Your Claude API account is out of credit. Top it up at platform.claude.com.";
     if (code === "refused") return "I can't help with that one. Try asking it another way.";
     if (code === "prompt_too_large") return "That chat got too long. Start a new chat with the refresh button.";
     return "I couldn't answer just now. Try again.";
@@ -1416,7 +1420,7 @@
   function ask(q) {
     q = String(q || "").trim();
     if (!q || G.busy) return;
-    if (!G.sample) { toast(G.off || "The guide works when the app is open in Claude."); return; }
+    if (!G.sample) { toast(G.off || "The guide is not available here."); return; }
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
     G.turns.push({ role: "user", content: q.slice(0, 1000) });
     drawLog();

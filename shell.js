@@ -170,6 +170,90 @@
     });
   }
 
+
+  /* ---------- AI guide: Claude API, called straight from this phone with Bob's own key ---------- */
+  var MODEL = "claude-opus-5-5";
+  function apiKeyGet() { return tx("keys", "readonly", function (s) { return s.get("apikey"); }).catch(function () { return null; }); }
+  function apiKeySet(k) { return tx("keys", "readwrite", function (s) { if (k) s.put(k, "apikey"); else s.delete("apikey"); }); }
+  function fail(code, text) { var e = new Error(code); e.code = code; if (text) e.text = text; return e; }
+  function nowLine() {
+    var f = function (tz) { try { return new Date().toLocaleTimeString("en-AU", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return ""; } };
+    var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    return "Current time: " + f("Australia/Sydney") + " in Sydney" + (here && here !== "Australia/Sydney" ? ", " + f(here) + " on this phone (" + here + ")" : "") + ".";
+  }
+  function sample(convo, opt) {
+    opt = opt || {};
+    return apiKeyGet().then(function (key) {
+      if (!key) throw fail("no_key");
+      if (!navigator.onLine) throw fail("offline");
+      var body = {
+        model: MODEL, max_tokens: 4000, stream: true,
+        output_config: { effort: "low" },
+        fallbacks: "default",
+        system: [{ type: "text", text: String(convo[0].content), cache_control: { type: "ephemeral" } }, { type: "text", text: nowLine() }],
+        messages: convo.slice(2).reduce(function (out, m) {
+          var last = out[out.length - 1];
+          if (last && last.role === m.role) last.content += "\n\n" + m.content; else out.push({ role: m.role, content: String(m.content) });
+          return out;
+        }, [])
+      };
+      return fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", signal: opt.signal,
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
+          "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (!r.ok) {
+          return r.text().then(function (t) {
+            var msg = ""; try { msg = JSON.parse(t).error.message || ""; } catch (e) { /* not json */ }
+            if (r.status === 401 || r.status === 403) throw fail("bad_key");
+            if (r.status === 429) throw fail("rate_limited");
+            if (r.status === 400 && /credit|balance|billing/i.test(msg)) throw fail("no_credit");
+            if (r.status === 413 || /too long|prompt is too long/i.test(msg)) throw fail("prompt_too_large");
+            console.error("guide", r.status, msg); throw fail("error");
+          });
+        }
+        var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", text = "", stop = null;
+        function handle(ev) {
+          if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; if (opt.onText) opt.onText({ text: text }); }
+          else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+          else if (ev.type === "error") throw fail(ev.error && ev.error.type === "overloaded_error" ? "rate_limited" : "error", text);
+        }
+        function pump() {
+          return reader.read().then(function (x) {
+            if (x.done) return;
+            buf += dec.decode(x.value, { stream: true });
+            var lines = buf.split("\n"); buf = lines.pop();
+            lines.forEach(function (ln) { if (ln.indexOf("data:") === 0) { var d = ln.slice(5).trim(); if (d) { try { handle(JSON.parse(d)); } catch (e) { if (e.code) throw e; } } } });
+            return pump();
+          });
+        }
+        return pump().then(function () {
+          if (stop === "refusal") throw fail("refused", text);
+          return { text: text, truncated: stop === "max_tokens" };
+        });
+      }, function (e) {
+        if (e && e.name === "AbortError") throw fail("cancelled");
+        throw fail(navigator.onLine ? "error" : "offline");
+      });
+    }).catch(function (e) {
+      if (e && e.name === "AbortError") throw fail("cancelled");
+      throw e;
+    });
+  }
+  function keyForm(h) {
+    var status = h("span", { class: "sec-t" }, "");
+    apiKeyGet().then(function (k) { status.textContent = k ? "Key saved on this phone (ends " + k.slice(-4) + ")." : "No key yet."; });
+    var input = h("input", { type: "password", placeholder: "sk-ant-…", autocomplete: "off", "aria-label": "Claude API key", class: "keyin" });
+    var save = h("button", { type: "button", class: "pri", onclick: function () {
+      var v = input.value.trim();
+      if (!/^sk-ant-/.test(v)) { status.textContent = "That doesn't look like a Claude API key (it starts with sk-ant-)."; return; }
+      apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Tap the sparkle button at the top to ask."; });
+    } }, "Save key");
+    var del = h("button", { type: "button", onclick: function () { apiKeySet(null).then(function () { status.textContent = "Key removed."; }); } }, "Remove key");
+    return h("div", { class: "keybox" }, h("p", null, h("b", null, "AI guide. "), "Ask questions about the trip with the sparkle button. It uses your own Claude API key from platform.claude.com, kept only on this phone, and sends the trip details to Claude when you ask."), input, h("div", { class: "app-btns" }, save, del), status);
+  }
+
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
   var BUILD = "", BAKED = {};
   function changes() {
@@ -205,7 +289,7 @@
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { checkUpdate(e.currentTarget); } }, "Check for update");
       var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock");
-      return h("div", null, h("p", { class: "sec-t" }, "Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, b1, b2, b3));
+      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, "Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, b1, b2, b3));
     },
     changes: changes
   };
@@ -219,6 +303,7 @@
       window.claude = { use: function (what) {
         if (what === "db") return Promise.resolve(localDb);
         if (what === "assets") return Promise.resolve(window.caches ? localAssets : null);
+        if (what === "sample") return Promise.resolve(sample);
         return Promise.resolve(null);
       } };
       bootEl.hidden = true; document.getElementById("shell").hidden = false;
