@@ -10,7 +10,7 @@
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  var STATUS = { paid: "Paid", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
+  var STATUS = { paid: "Paid", payhotel: "Pay at hotel", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
   var KIND = { flight: "Flight", train: "Train", stay: "Stay", car: "Car", other: "Admin", cost: "Cost" };
   var KIND_IC = { flight: "plane", train: "train", stay: "bed", car: "car", other: "doc", cost: "doc" };
   var FILE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf" };
@@ -737,7 +737,7 @@
   function itemSheet(it) {
     var c = chapter(it.ch), kids = [shead(KIND_IC[it.kind], it.ch, it.title, [KIND[it.kind], c ? c.name : "Whole trip", it.who === "both" ? "both of us" : "just me"].join(", "))];
     kids.push(h("div", { class: "seg", role: "group", "aria-label": "Status" }, Object.keys(STATUS).map(function (k) {
-      return h("button", { type: "button", "aria-pressed": String(it.status === k), disabled: !S.db || null, onclick: function () { setStatus(it, k); } }, k === "decide" ? "Decide" : k === "free" ? "Free" : STATUS[k]);
+      return h("button", { type: "button", "aria-pressed": String(it.status === k), disabled: !S.db || null, onclick: function () { setStatus(it, k); } }, k === "payhotel" ? "At hotel" : k === "decide" ? "Decide" : k === "free" ? "Free" : STATUS[k]);
     })));
     if (it.kind === "flight") kids.push(h("div", { style: "display:grid;gap:8px" }, it.legs.map(function (l) {
       return h("div", { class: "legcard", "data-ch": it.ch }, h("span", { class: "when" }, fd(l.date || it.date) + (l.no ? ", " + l.no : "") + (l.plus ? ", lands the next day" : "")),
@@ -748,7 +748,7 @@
     var acts = [];
     if (it.ref) acts.push(cell({ cls: "blue", title: "Copy booking ref", trail: h("span", { class: "tr" }, it.ref), onclick: function () { copy(it.ref); } }));
     if (it.map) acts.push(cell({ cls: "blue", title: "Open in Maps", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), trail: h("span") }));
-    if (it.site) acts.push(cell({ cls: "blue", title: it.status === "paid" ? "Manage booking" : "Book now", href: it.site, trail: h("span") }));
+    if (it.site) acts.push(cell({ cls: "blue", title: it.status === "paid" || it.status === "payhotel" ? "Manage booking" : "Book now", href: it.site, trail: h("span") }));
     if (acts.length) { var al = list(acts); Array.prototype.forEach.call(al.querySelectorAll("a"), function (a) { a.target = "_blank"; a.rel = "noopener"; }); kids.push(al); }
 
     var info = [];
