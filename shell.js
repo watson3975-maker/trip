@@ -158,27 +158,37 @@
     }).then(function () { loadFiles(bundle); });
   }
   function loadFiles(bundle) {
+    function dec(n) {
+      return fetch(n).then(function (r) { if (!r.ok) throw new Error("file"); return r.arrayBuffer(); }).then(function (ab) {
+        var buf = new Uint8Array(ab);
+        return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, VKEY, buf.slice(12));
+      });
+    }
+    function put(c, url, data, type) { return c.put(url, new Response(new Blob([data], { type: type }), { headers: { "Content-Type": type } })); }
     return Promise.resolve().then(function () {
       var files = bundle.files || {}, ids = Object.keys(files);
       if (!ids.length || !window.caches) return;
       return caches.open(FILES).then(function (c) {
         return Promise.all(ids.map(function (id) {
-          return c.match(blobUrl(id)).then(function (m) {
+          var f = files[id];
+          var main = c.match(blobUrl(id)).then(function (m) {
             if (m) return;
-            var f = files[id];
-            if (f.b64) return c.put(blobUrl(id), new Response(new Blob([b64(f.b64)], { type: f.type }), { headers: { "Content-Type": f.type } }));
+            if (f.b64) return put(c, blobUrl(id), b64(f.b64), f.type);
             if (!f.n || !VKEY) return;
-            return fetch(f.n).then(function (r) { if (!r.ok) throw new Error("file"); return r.arrayBuffer(); }).then(function (ab) {
-              var buf = new Uint8Array(ab);
-              return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, VKEY, buf.slice(12));
-            }).then(function (plain) { return c.put(blobUrl(id), new Response(new Blob([plain], { type: f.type }), { headers: { "Content-Type": f.type } })); })
-              .catch(function (e) { console.warn("file not loaded yet", id); });
+            return dec(f.n).then(function (plain) { return put(c, blobUrl(id), plain, f.type); });
           });
+          // ticket pages as images, so a ticket shows full screen and sharp
+          var pages = !(f.pages && f.pages.length && VKEY) ? null : c.match(blobUrl(id + "/pages")).then(function (m) {
+            if (m) return;
+            return Promise.all(f.pages.map(function (n, i) {
+              return dec(n).then(function (plain) { return put(c, blobUrl(id + "/p" + (i + 1)), plain, "image/jpeg"); });
+            })).then(function () { return put(c, blobUrl(id + "/pages"), JSON.stringify({ n: f.pages.length }), "application/json"); });
+          });
+          return Promise.all([main, pages]).catch(function () { console.warn("file not loaded yet", id); });
         }));
       });
     });
   }
-
 
   /* ---------- AI guide: Claude API, called straight from this phone with Bob's own key ---------- */
   var MODEL = "claude-opus-5-5";
