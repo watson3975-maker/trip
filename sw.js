@@ -1,6 +1,6 @@
 // Keeps the trip app working offline. The locked trip data is fetched fresh when online.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-962d28371e-e9dbf70bab43';
+const CACHE = 'eoytrip-962d28371e-ba557ffdde1b';
 const FILES = 'eoytrip-files';
 const SHELL = ['./', 'index.html', 'shell.js?v=962d28371e', 'app.js?v=962d28371e', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin'];
