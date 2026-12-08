@@ -8,7 +8,7 @@
   var PR = T.profile || null, ME = PR ? PR.me : "Philipp", OTHER = PR ? PR.other : "Sam", ENDS = PR ? PR.endText : null;
   var DAY = 86400000;
   var NAV = [["today", "Today", "sun"], ["trip", "Trip", "route"], ["wallet", "Wallet", "wallet"], ["tasks", "Tasks", "check2"], ["money", "Money", "coins"]];
-  var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info"];
+  var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info", "packing"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -694,7 +694,7 @@
       ["Next four weeks", open.filter(function (t) { return t.due > wk && t.due <= mo; }), "next-four-weeks"],
       ["Later", open.filter(function (t) { return !t.due || t.due > mo; }), "later"]
     ];
-    var out = [large("Tasks", done.length + " of " + all.length + " done", h("button", { class: "btn sm soft", type: "button", onclick: openNewTask }, ic("plus"), "New")),
+    var out = [large("Tasks", done.length + " of " + all.length + " done", [T.packing ? h("a", { class: "btn sm soft", href: "#packing" }, ic("bag"), "Packing") : null, h("button", { class: "btn sm soft", type: "button", onclick: openNewTask }, ic("plus"), "New")]),
       h("div", { class: "progress" }, h("i", { style: "width:" + (done.length / (all.length || 1) * 100) + "%" }))];
     var cols = [[], []];
     groups.forEach(function (g, i) {
@@ -706,6 +706,43 @@
     if (done.length) cols[1].push(h("details", { class: "dis group", open: S.showDone || null, ontoggle: function (e) { S.showDone = e.target.open; } },
       h("summary", { class: "gh" }, h("h2", null, "Completed"), h("span", { class: "r" }, String(done.length), " ", chev())),
       list(done.map(function (t) { return todoCell(t, "dn-"); }))));
+    out.push(h("div", { class: "cols" }, h("div", { class: "col" }, cols[0]), h("div", { class: "col" }, cols[1])));
+    return out;
+  }
+
+  /* ---------- Packing (Philipp's profile only: T.packing) ---------- */
+  var PK_TAG = { wear: "Wear it", cabin: "Backpack", bag: "Suitcase", buy: "Buy there", do: "To do" };
+  function packItems() {
+    var out = [];
+    ((T.packing || {}).groups || []).forEach(function (g) { g.items.forEach(function (x) { var e = S.edits[x[0]]; out.push({ id: x[0], text: x[1], note: x[2], tag: x[3] || "bag", grp: g.id, done: !!(e && e.done) }); }); });
+    return out;
+  }
+  function packCell(x) {
+    var cid = "pk-cb-" + x.id;
+    return h("div", { class: "cell has-check pk" + (x.done ? " done" : "") },
+      h("input", { type: "checkbox", class: "ck", id: cid, checked: x.done, "aria-label": x.text, onchange: function (e) { saveEdit(x.id, { done: e.target.checked }); } }),
+      h("label", { for: cid },
+        h("span", { class: "tt" }, x.text),
+        x.note ? h("span", { class: "st" }, x.note) : null),
+      h("span", { class: "tr" }, h("span", { class: "pk-tag t-" + x.tag }, PK_TAG[x.tag] || x.tag)));
+  }
+  function viewPacking() {
+    var P = T.packing;
+    if (!P) return [large("Packing", "Not in this profile")];
+    var all = packItems(), done = all.filter(function (x) { return x.done; }).length;
+    var by = {}; all.forEach(function (x) { (by[x.grp] = by[x.grp] || []).push(x); });
+    var out = [large("Packing", done + " of " + all.length + " ticked, one 20 kg suitcase", [h("a", { class: "btn sm soft", href: "#tasks" }, ic("check2"), "Tasks")]),
+      h("div", { class: "progress" }, h("i", { style: "width:" + (done / (all.length || 1) * 100) + "%" }))];
+    var cols = [[], []];
+    cols[0].push(group("The plan", null, h("div", { class: "list pk-plan" }, h("ol", null, P.plan.map(function (t) { return h("li", null, t); }))), "plan"));
+    P.groups.forEach(function (g, i) {
+      var list_ = by[g.id] || [], n = list_.filter(function (x) { return x.done; }).length;
+      cols[i < 7 ? 0 : 1].push(group(g.title, h("span", { class: "r" }, n + " of " + list_.length), list(list_.map(packCell)), g.id, g.sub || null));
+    });
+    cols[1].push(h("details", { class: "dis group", "data-anchor": "pk-cabin" }, h("summary", { class: "gh" }, h("h2", null, "Cabin bag limits, flight by flight"), h("span", { class: "r" }, chev())),
+      h("div", { class: "dis-b" }, h("div", { class: "rows" }, P.cabin.map(function (r) { return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }, r[1]), h("span", { class: "rs" }, r[2])); })))));
+    cols[1].push(h("details", { class: "dis group", "data-anchor": "pk-weather" }, h("summary", { class: "gh" }, h("h2", null, "Weather along the way"), h("span", { class: "r" }, chev())),
+      h("div", { class: "dis-b" }, h("div", { class: "rows" }, P.weather.map(function (r) { return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }), h("span", { class: "rs" }, r[1])); })))));
     out.push(h("div", { class: "cols" }, h("div", { class: "col" }, cols[0]), h("div", { class: "col" }, cols[1])));
     return out;
   }
@@ -1042,6 +1079,7 @@
         out.push({ grp: "Bookings", title: it.title, sub: [fd(it.date), it.carrier !== "Not chosen yet" ? it.carrier : "", flightNos(it), it.ref].filter(Boolean).join(", "), icon: KIND_IC[it.kind], ch: it.ch, hint: needsAction(it) ? STATUS[it.status] : "", run: function () { openItem(it.id); } });
     });
     todos().forEach(function (t) { if (!t.done && hit(t.text, t.note)) out.push({ grp: "Tasks", title: t.text, sub: t.due ? "Due " + fd(t.due) : "No date", icon: "check2", run: function () { if (t.item) openItem(t.item); else location.hash = "tasks"; } }); });
+    if (T.packing) packItems().forEach(function (x) { if (hit(x.text, x.note, "packing pack")) out.push({ grp: "Packing", title: x.text, sub: (x.done ? "Ticked. " : "") + (PK_TAG[x.tag] || ""), icon: "bag", run: function () { go("packing/" + x.grp); } }); });
     INFO_SECTIONS.forEach(function (s) { if (hit(s[1], "info")) out.push({ grp: "Info", title: s[1], icon: s[2], run: function () { go("info/" + s[0]); } }); });
     return actions.filter(function (a) { return hit(a[0]); }).map(function (a) { return { grp: "Actions", title: a[0], icon: a[1], run: a[2] }; }).concat(out).slice(0, 40);
   }
@@ -1371,6 +1409,7 @@
     "trip: itinerary by country. Anchors: korea, japan, sa, europe, bali, vietnam, trip (whole trip admin), calendar (day by day calendar)",
     "wallet: every booking as a pass. Anchors (filters): all, flight, stay, move (trains and cars), other (admin), action (still to book), gaps (missing ref, seat or ticket)",
     "money: costs. Anchors: total, due (still to book), budget (daily spending budget per stop), log (spending log), converter (currency converter), country (cost by country), sam (what Sam owes), paid",
+    "packing: Philipp's packing list (only in his profile). Anchors: plan, now, docs, wear, clothes, cold, warm, wash, meds, tech, fly, pack, shop, safe (keeping the suitcase safe)",
     "info: Anchors: emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), about"
   ];
   try { var saved = JSON.parse(localStorage.getItem("eoy-guide") || "[]"); if (Array.isArray(saved)) G.turns = saved.slice(-12); } catch (e) { /* storage blocked */ }
@@ -1395,6 +1434,7 @@
       nights: segments().map(function (s) { return { place: s.ch === "air" ? "Overnight flight" : s.label, from: s.from, to: s.to, nights: s.n, stayItem: s.item }; }),
       bookings: items().map(slim),
       tasks: todos().map(function (x) { return { id: x.id, text: x.text, due: x.due, done: x.done, who: x.who, note: x.note || undefined, booking: x.item }; }),
+      packing: T.packing ? { plan: T.packing.plan, cabinLimits: T.packing.cabin, items: packItems().map(function (x) { return [x.grp, x.text, x.note, PK_TAG[x.tag], x.done ? "ticked" : "not yet"].join(" | "); }) } : undefined,
       money: { paidAUD: Math.round(t.paid), stillToPayAUD: Math.round(t.lo) + (t.hi > t.lo ? " to " + Math.round(t.hi) : ""), wholeTripAUD: Math.round(t.paid + t.lo) + (t.hi > t.lo ? " to " + Math.round(t.paid + t.hi) : ""),
         spentOnTripAUD: Math.round(t.spentAll), samOwesAUD: samOwes(), ratesPerAUD: T.rates, recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
       sam: ledger().map(function (l) { return { what: l.text, detail: l.detail, aud: l.aud, status: l.settled ? "settled" : "open" }; }),
@@ -1649,7 +1689,7 @@
   }
   function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
   /* ---------- paint and routing ---------- */
-  var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo };
+  var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo, packing: viewPacking };
   function typing(a) { return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file"; }
   function paint(force) {
     var view = $("#view"), a = document.activeElement;
