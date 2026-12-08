@@ -80,7 +80,7 @@
 
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
-  function lockScreen(files, msg, pick) {
+  function lockScreen(files, msg, pick, saved) {
     bootEl.hidden = true;
     var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
@@ -98,10 +98,20 @@
       files.profiles.forEach(function (p) {
         var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
         b.append(el("span", "av av-" + p.id, name.charAt(0)), el("span", "nm", name));
-        b.addEventListener("click", function () { ask(p); });
+        if (saved && saved.p === p.id) b.appendChild(el("span", "rm", "Remembered"));
+        b.addEventListener("click", function () {
+          if (!(saved && saved.p === p.id)) return ask(p);
+          b.disabled = true;
+          openVault(saved.key, p.buf).then(function (bundle) { PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, saved.key); }, function () {
+            saved = null; keyDel(); msg = "Your password changed. Please type the new one."; ask(p);
+          });
+        });
         row.appendChild(b);
       });
       card.appendChild(row);
+      var up = el("button", "lock-back", "Get the newest version"); up.type = "button";
+      up.addEventListener("click", function () { hardUpdate(up); });
+      card.appendChild(up);
       if (msg) { var e = el("p", "lock-err", msg); card.appendChild(e); msg = null; }
     }
     function ask(p) {
@@ -139,14 +149,7 @@
 
   function boot() {
     fetchBoth().then(function (files) {
-      return keyGet().then(function (saved) {
-        var p = saved && profileOf(files, saved.p);
-        if (!p) return lockScreen(files);
-        PROFILE = p.id;
-        return openVault(saved.key, p.buf).then(function (b) { start(b, p.cfg, saved.key); }, function () {
-          return keyDel().then(function () { lockScreen(files, "Your password changed. Please type the new one.", p.id); });
-        });
-      });
+      return keyGet().then(function (saved) { lockScreen(files, null, null, saved); });
     }).catch(function () { bootEl.textContent = "Could not load. Check your internet and open the app again."; });
   }
 
@@ -349,6 +352,15 @@
       navigator.clipboard.writeText(text).then(function () { done("Copied. Paste it to Claude"); }, function () { done("Could not copy"); });
     }
   }
+  /* Get the newest version: drop the cached app (not the tickets), update the service worker, reload. */
+  function hardUpdate(btn) {
+    if (btn) { btn.disabled = true; btn.textContent = "Updating…"; }
+    if (!navigator.onLine) { if (btn) { btn.disabled = false; btn.textContent = "No internet right now"; } return; }
+    var keep = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== FILES; }).map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+    keep.then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : null; })
+      .then(function (r) { return r && r.update(); }).catch(function () {})
+      .then(function () { location.reload(); });
+  }
   function checkUpdate(btn) {
     btn.textContent = "Checking…";
     var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
@@ -362,11 +374,13 @@
   window.TRIPAPP = {
     aboutButtons: function (h) {
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
-      var b2 = h("button", { type: "button", onclick: function (e) { checkUpdate(e.currentTarget); } }, "Check for update");
+      var b2 = h("button", { type: "button", onclick: function (e) { hardUpdate(e.currentTarget); } }, "Update app");
       var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock or switch profile");
       return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
-    changes: changes
+    changes: changes,
+    update: hardUpdate,
+    lock: function () { location.reload(); } // back to the profile chooser; a remembered profile still opens without its password
   };
 
   /* ---------- start the trip app ---------- */

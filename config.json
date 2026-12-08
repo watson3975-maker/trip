@@ -1,1 +1,1 @@
-{"salt": "42tzuG6yaXajjtDk7dSQFQ==", "iter": 600000, "build": "8ae9a8473c14", "v": "d2c91b50bd", "profiles": {"sam": {"salt": "YRXphqUDzu76PFELJscpFQ==", "build": "c61a13d3fbdf", "vault": "vault-sam.bin"}}}
+{"salt": "42tzuG6yaXajjtDk7dSQFQ==", "iter": 600000, "build": "da3986bc77be", "v": "9356d06867", "profiles": {"sam": {"salt": "YRXphqUDzu76PFELJscpFQ==", "build": "cc2b6d41b298", "vault": "vault-sam.bin"}}}
