@@ -78,38 +78,63 @@
   }
   function profileOf(files, id) { return files.profiles.filter(function (p) { return p.id === id; })[0] || null; }
 
-  /* ---------- unlock screen ---------- */
-  function lockScreen(files, msg) {
+  /* ---------- unlock screen: pick a profile, then type its password ---------- */
+  var NAMES = { main: "Phil", sam: "Sam" };
+  function lockScreen(files, msg, pick) {
     bootEl.hidden = true;
+    var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
-    wrap.innerHTML = '<div class="lock-card"><img src="icon-180.png" alt=""><h1>EOY Trip 2.0</h1><p>Type your passphrase to open it.</p>' +
-      '<form autocomplete="on"><input type="text" name="username" value="trip" autocomplete="username" hidden>' +
-      '<input type="password" name="password" autocomplete="current-password" placeholder="Passphrase" aria-label="Passphrase" required>' +
-      '<label><input type="checkbox" checked> Remember on this phone</label><button type="submit">Open</button></form><p class="lock-err" hidden></p></div>';
     document.body.appendChild(wrap);
-    var form = wrap.querySelector("form"), input = form.querySelector("input[type=password]"), btn = form.querySelector("button"),
-        err = wrap.querySelector(".lock-err"), remember = form.querySelector("input[type=checkbox]");
-    if (msg) { err.textContent = msg; err.hidden = false; }
-    form.addEventListener("submit", function (ev) {
-      ev.preventDefault(); btn.disabled = true; btn.textContent = "Opening…"; err.hidden = true;
-      var pass = input.value;
-      // try each profile's vault; only the right passphrase opens one, and Sam's cannot open Philipp's
-      var tries = files.profiles.map(function (p) {
-        return derive(pass, p.cfg).then(function (k) { return openVault(k, p.buf).then(function (b) { return { p: p, key: k, bundle: b }; }); });
+    var card = document.createElement("div"); card.className = "lock-card"; wrap.appendChild(card);
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+    function head(sub) {
+      card.replaceChildren();
+      var img = el("img"); img.src = "icon-180.png"; img.alt = "";
+      card.append(img, el("h1", null, "EOY Trip 2.0"), el("p", null, sub));
+    }
+    function chooser() {
+      head("Who's opening the app?");
+      var row = el("div", "lock-profs");
+      files.profiles.forEach(function (p) {
+        var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
+        b.append(el("span", "av av-" + p.id, name.charAt(0)), el("span", "nm", name));
+        b.addEventListener("click", function () { ask(p); });
+        row.appendChild(b);
       });
-      var firstOk = new Promise(function (res, rej) {
-        var left = tries.length;
-        tries.forEach(function (t) { t.then(res, function () { if (--left === 0) rej(new Error("no")); }); });
+      card.appendChild(row);
+      if (msg) { var e = el("p", "lock-err", msg); card.appendChild(e); msg = null; }
+    }
+    function ask(p) {
+      var name = NAMES[p.id] || p.id;
+      head("Hi " + name + ". Type your password.");
+      var form = el("form"); form.setAttribute("autocomplete", "on");
+      var user = el("input"); user.type = "text"; user.name = "username"; user.value = name; user.autocomplete = "username"; user.hidden = true;
+      var input = el("input"); input.type = "password"; input.name = "password"; input.autocomplete = "current-password"; input.placeholder = name + "'s password"; input.setAttribute("aria-label", "Password"); input.required = true;
+      input.autocapitalize = "off"; input.setAttribute("autocorrect", "off"); input.spellcheck = false;
+      var lab = el("label"), remember = el("input"); remember.type = "checkbox"; remember.checked = true; lab.append(remember, " Remember on this phone");
+      var btn = el("button", null, "Open"); btn.type = "submit";
+      form.append(user, input, lab, btn);
+      var err = el("p", "lock-err"); err.hidden = true;
+      if (msg) { err.textContent = msg; err.hidden = false; msg = null; }
+      var back = el("button", "lock-back", files.profiles.length > 1 ? "Not " + name + "? Choose another profile" : ""); back.type = "button";
+      back.hidden = files.profiles.length < 2;
+      back.addEventListener("click", chooser);
+      card.append(form, err, back);
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault(); btn.disabled = true; btn.textContent = "Opening…"; err.hidden = true;
+        var key;
+        derive(input.value, p.cfg).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
+          PROFILE = p.id;
+          return (remember.checked ? keyPut(key, p.id) : Promise.resolve()).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
+        }).catch(function () {
+          btn.disabled = false; btn.textContent = "Open";
+          err.textContent = "That password did not work. Please try again."; err.hidden = false; input.select();
+        });
       });
-      firstOk.then(function (o) {
-        PROFILE = o.p.id;
-        return (remember.checked ? keyPut(o.key, o.p.id) : Promise.resolve()).then(function () { wrap.remove(); start(o.bundle, o.p.cfg, o.key); });
-      }).catch(function () {
-        btn.disabled = false; btn.textContent = "Open";
-        err.textContent = "That passphrase did not work. Please try again."; err.hidden = false; input.select();
-      });
-    });
-    setTimeout(function () { input.focus(); }, 50);
+      setTimeout(function () { input.focus(); }, 50);
+    }
+    var pre = pick && profileOf(files, pick);
+    if (pre) ask(pre); else chooser();
   }
 
   function boot() {
@@ -119,7 +144,7 @@
         if (!p) return lockScreen(files);
         PROFILE = p.id;
         return openVault(saved.key, p.buf).then(function (b) { start(b, p.cfg, saved.key); }, function () {
-          return keyDel().then(function () { lockScreen(files, "The passphrase changed. Please type the new one."); });
+          return keyDel().then(function () { lockScreen(files, "Your password changed. Please type the new one.", p.id); });
         });
       });
     }).catch(function () { bootEl.textContent = "Could not load. Check your internet and open the app again."; });
@@ -338,7 +363,7 @@
     aboutButtons: function (h) {
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { checkUpdate(e.currentTarget); } }, "Check for update");
-      var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock");
+      var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock or switch profile");
       return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes
