@@ -8,17 +8,21 @@
   var bootEl = document.getElementById("boot");
 
   /* ---------- IndexedDB: keys (non-extractable CryptoKey) and docs (changes made on this phone) ---------- */
-  var dbp = null;
-  function idb() {
-    if (!dbp) dbp = new Promise(function (res, rej) {
-      var r = indexedDB.open(DBNAME, 1);
+  /* Two profiles: Philipp's ("main") and Sam's ("sam"). Each has its own vault and passphrase.
+     The saved key and profile live in the "eoytrip" database; each profile keeps its changes in its own database. */
+  var dbs = {}, PROFILE = "main";
+  function idb(name) {
+    name = name || DBNAME;
+    if (!dbs[name]) dbs[name] = new Promise(function (res, rej) {
+      var r = indexedDB.open(name, 1);
       r.onupgradeneeded = function () { r.result.createObjectStore("keys"); r.result.createObjectStore("docs"); };
       r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
     });
-    return dbp;
+    return dbs[name];
   }
+  function docDb() { return PROFILE === "main" ? DBNAME : DBNAME + "-" + PROFILE; }
   function tx(store, mode, fn) {
-    return idb().then(function (db) {
+    return idb(store === "docs" ? docDb() : DBNAME).then(function (db) {
       return new Promise(function (res, rej) {
         var t = db.transaction(store, mode), st = t.objectStore(store), out = fn(st);
         t.oncomplete = function () { res(out && "result" in out ? out.result : undefined); };
@@ -27,7 +31,7 @@
     });
   }
   function allDocs() {
-    return idb().then(function (db) {
+    return idb(docDb()).then(function (db) {
       return new Promise(function (res, rej) {
         var o = {}, q = db.transaction("docs").objectStore("docs").openCursor();
         q.onsuccess = function () { var c = q.result; if (c) { o[c.key] = c.value; c.continue(); } else res(o); };
@@ -35,9 +39,13 @@
       });
     });
   }
-  function keyGet() { return tx("keys", "readonly", function (s) { return s.get("k"); }).catch(function () { return null; }); }
-  function keyPut(k) { return tx("keys", "readwrite", function (s) { s.put(k, "k"); }).catch(function () {}); }
-  function keyDel() { return tx("keys", "readwrite", function (s) { s.delete("k"); }).catch(function () {}); }
+  function keyGet() {
+    return tx("keys", "readonly", function (s) { return s.get("k"); }).then(function (k) {
+      return tx("keys", "readonly", function (s) { return s.get("p"); }).then(function (p) { return k ? { key: k, p: p || "main" } : null; });
+    }).catch(function () { return null; });
+  }
+  function keyPut(k, p) { return tx("keys", "readwrite", function (s) { s.put(k, "k"); s.put(p, "p"); }).catch(function () {}); }
+  function keyDel() { return tx("keys", "readwrite", function (s) { s.delete("k"); s.delete("p"); }).catch(function () {}); }
 
   /* ---------- crypto ---------- */
   function b64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
@@ -52,12 +60,23 @@
       return ds.text();
     }).then(JSON.parse);
   }
+  /* files.profiles: [{ id, cfg: { salt, iter, build, v }, buf }] — Philipp's first, then Sam's */
   function fetchBoth() {
-    return Promise.all([fetch("config.json", { cache: "no-cache" }), fetch("vault.bin", { cache: "no-cache" })]).then(function (r) {
-      if (!r[0].ok || !r[1].ok) throw new Error("load");
-      return Promise.all([r[0].json(), r[1].arrayBuffer()]);
-    }).then(function (x) { return { cfg: x[0], buf: new Uint8Array(x[1]) }; });
+    return fetch("config.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("load"); return r.json(); }).then(function (cfg) {
+      var list = [{ id: "main", cfg: cfg, file: "vault.bin" }];
+      Object.keys(cfg.profiles || {}).forEach(function (id) {
+        var pc = cfg.profiles[id], c = {}, k;
+        for (k in cfg) if (k !== "profiles") c[k] = cfg[k];
+        for (k in pc) c[k] = pc[k];
+        list.push({ id: id, cfg: c, file: pc.vault });
+      });
+      return Promise.all(list.map(function (p) {
+        return fetch(p.file, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("load"); return r.arrayBuffer(); })
+          .then(function (ab) { p.buf = new Uint8Array(ab); return p; });
+      }));
+    }).then(function (list) { return { profiles: list }; });
   }
+  function profileOf(files, id) { return files.profiles.filter(function (p) { return p.id === id; })[0] || null; }
 
   /* ---------- unlock screen ---------- */
   function lockScreen(files, msg) {
@@ -73,9 +92,18 @@
     if (msg) { err.textContent = msg; err.hidden = false; }
     form.addEventListener("submit", function (ev) {
       ev.preventDefault(); btn.disabled = true; btn.textContent = "Opening…"; err.hidden = true;
-      var key;
-      derive(input.value, files.cfg).then(function (k) { key = k; return openVault(k, files.buf); }).then(function (bundle) {
-        return (remember.checked ? keyPut(key) : Promise.resolve()).then(function () { wrap.remove(); start(bundle, files.cfg, key); });
+      var pass = input.value;
+      // try each profile's vault; only the right passphrase opens one, and Sam's cannot open Philipp's
+      var tries = files.profiles.map(function (p) {
+        return derive(pass, p.cfg).then(function (k) { return openVault(k, p.buf).then(function (b) { return { p: p, key: k, bundle: b }; }); });
+      });
+      var firstOk = new Promise(function (res, rej) {
+        var left = tries.length;
+        tries.forEach(function (t) { t.then(res, function () { if (--left === 0) rej(new Error("no")); }); });
+      });
+      firstOk.then(function (o) {
+        PROFILE = o.p.id;
+        return (remember.checked ? keyPut(o.key, o.p.id) : Promise.resolve()).then(function () { wrap.remove(); start(o.bundle, o.p.cfg, o.key); });
       }).catch(function () {
         btn.disabled = false; btn.textContent = "Open";
         err.textContent = "That passphrase did not work. Please try again."; err.hidden = false; input.select();
@@ -86,9 +114,11 @@
 
   function boot() {
     fetchBoth().then(function (files) {
-      return keyGet().then(function (key) {
-        if (!key) return lockScreen(files);
-        return openVault(key, files.buf).then(function (b) { start(b, files.cfg, key); }, function () {
+      return keyGet().then(function (saved) {
+        var p = saved && profileOf(files, saved.p);
+        if (!p) return lockScreen(files);
+        PROFILE = p.id;
+        return openVault(saved.key, p.buf).then(function (b) { start(b, p.cfg, saved.key); }, function () {
           return keyDel().then(function () { lockScreen(files, "The passphrase changed. Please type the new one."); });
         });
       });
@@ -274,7 +304,7 @@
   }
 
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
-  var BUILD = "", BAKED = {}, VKEY = null;
+  var BUILD = "", BUILD_ID = "", BAKED = {}, VKEY = null;
   function changes() {
     var out = { app: "EOY Trip 2.0", build: BUILD, sent: now(), changes: {} };
     Object.keys(docs).forEach(function (p) {
@@ -299,7 +329,8 @@
     var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
     reg.then(function (r) { return r && r.update(); }).then(function () { return fetch("config.json", { cache: "no-store" }); })
       .then(function (r) { return r.json(); }).then(function (c) {
-        if (c.build !== BUILD) location.reload();
+        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
+      if (pc.build !== BUILD_ID) location.reload();
         else { btn.textContent = "You have the latest"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); }
       }).catch(function () { btn.textContent = "No internet right now"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); });
   }
@@ -308,7 +339,7 @@
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { checkUpdate(e.currentTarget); } }, "Check for update");
       var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock");
-      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, "Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, b1, b2, b3));
+      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes
   };
@@ -317,7 +348,7 @@
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
   function start(bundle, cfg, key) {
     VKEY = key;
-    BUILD = bundle.built || cfg.build || ""; BAKED = bundle.docs || {};
+    BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {
       window.claude = { use: function (what) {
