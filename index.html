@@ -804,6 +804,14 @@ button.cell:active, a.cell:active, .cell.tap:active, .menu button:active, .pal-i
 .lock-card button { height: 54px; border-radius: 18px; background: #fff; color: #0E1018; font-weight: 700; font-size: 17px; text-align: center; }
 .lock-card button:disabled { opacity: .6; }
 .lock-card .lock-err { color: #FFB4B4; }
+.lock-profs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.lock-card .lock-prof { height: auto; display: grid; justify-items: center; gap: 10px; padding: 20px 10px 16px; border-radius: 22px; background: rgba(255, 255, 255, .12); color: #fff; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .3); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.lock-card .lock-prof:active { background: rgba(255, 255, 255, .22); }
+.lock-prof .av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font: 800 28px/1 var(--font); color: #fff; background: linear-gradient(135deg, #8C7BE0, #2A8F96); }
+.lock-prof .av-sam { background: linear-gradient(135deg, #D9615B, #E0A24F); }
+.lock-prof .nm { font-weight: 700; font-size: 17px; }
+.lock-prof .rm { font-size: 12px; color: rgba(255, 255, 255, .65); margin-top: -6px; }
+.lock-card .lock-back { height: auto; background: none; color: rgba(255, 255, 255, .8); font-weight: 500; font-size: 15px; padding: 6px; }
 .boot { position: fixed; inset: 0; display: grid; place-items: center; color: var(--sec); font-size: 15px; }
 .app-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .app-btns button { padding: 9px 15px; border-radius: 999px; background: var(--fill); font-size: 15px; font-weight: 600; }
@@ -1025,6 +1033,6 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=53eddd5f7c"></script>
+<script src="shell.js?v=9356d06867"></script>
 </body>
 </html>

@@ -998,7 +998,9 @@
     var m = $("#menu"); m.replaceChildren(
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openNewTask(); } }, "New task", ic("check2")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openSpend(); } }, "Log spending", ic("coins")),
-      h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openAttach(); } }, "Attach a ticket", ic("clip")));
+      h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openAttach(); } }, "Attach a ticket", ic("clip")),
+      window.TRIPAPP && window.TRIPAPP.update ? h("button", { type: "button", role: "menuitem", onclick: function (e) { window.TRIPAPP.update(e.currentTarget); } }, "Update app", ic("refresh")) : null,
+      window.TRIPAPP && window.TRIPAPP.lock ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.lock(); } }, "Switch profile", ic("out")) : null);
     m.hidden = false;
     var r = btn.getBoundingClientRect(), w = m.offsetWidth, hh = m.offsetHeight;
     var left = Math.min(window.innerWidth - w - 10, Math.max(10, r.right - w)), top = r.bottom + 6;
