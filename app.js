@@ -1506,7 +1506,7 @@
     log.replaceChildren();
     var dk = $("#g-dock"); if (dk) dk.classList.toggle("empty", !G.turns.length);
     if (!G.turns.length) {
-      var P = phaseNow(), nm = P.phase === "during" ? "Where to next?" : "Hi " + (PR ? PR.hi : "Bob") + ".";
+      var P = phaseNow(), nm = P.phase === "during" ? "Where to next?" : "Hi " + (PR ? PR.hi : "Phil") + ".";
       var SICON = ["ticket", "doc", "bag", "cal", "passport", "coins"];
       log.appendChild(h("div", { class: "g-empty" },
         h("span", { class: "g-orb", "aria-hidden": "true" }, ic("spark")),
