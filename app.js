@@ -1715,7 +1715,7 @@
       });
     };
     $("#tabs").replaceChildren(); put($("#tabs"), links());
-    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); }
+    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
   function route() {
@@ -1734,7 +1734,12 @@
       h("div", { id: "side-nav", style: "display:grid;gap:2px" }),
       h("div", { class: "gap" }),
       h("button", { class: "si", type: "button", onclick: openPal }, ic("search"), "Search", h("kbd", null, mac ? "⌘K" : "Ctrl K")),
-      h("button", { class: "si", type: "button", onclick: function (e) { openMenu(e.currentTarget); } }, ic("plus"), "New"),
+      h("button", { class: "si", type: "button", onclick: openNewTask }, ic("check2"), "New task"),
+      h("button", { class: "si", type: "button", onclick: openSpend }, ic("coins"), "Log spending"),
+      h("button", { class: "si", type: "button", onclick: openAttach }, ic("clip"), "Attach a ticket"),
+      window.TRIPAPP && window.TRIPAPP.update ? h("button", { class: "si", type: "button", onclick: function (e) { window.TRIPAPP.update(e.currentTarget.querySelector("span")); } }, ic("refresh"), h("span", null, "Update app")) : null,
+      window.TRIPAPP && window.TRIPAPP.lock ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.lock(); } }, ic("left"), "Switch profile") : null,
+      window.TRIPAPP && window.TRIPAPP.logout ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.logout(); } }, ic("out"), "Log out") : null,
       h("button", { class: "si ask-btn", type: "button", hidden: true, onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark"), "Ask the guide"),
       h("a", { id: "side-info", href: "#info" }, ic("shield"), "Info and emergency"),
       h("div", { class: "foot" }, h("span", { class: "sync", "data-state": "wait" }), h("span", { id: "sync-text" }, "Connecting"))]);
