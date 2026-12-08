@@ -1715,7 +1715,7 @@
       });
     };
     $("#tabs").replaceChildren(); put($("#tabs"), links());
-    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); }
+    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
   function route() {
