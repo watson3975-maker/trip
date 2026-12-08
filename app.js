@@ -4,6 +4,8 @@
 (function () {
   "use strict";
   var T = window.TRIP;
+  /* Profile: Philipp's copy has none. Sam's copy (T.profile) covers only his part of the trip and ends in South Africa. */
+  var PR = T.profile || null, ME = PR ? PR.me : "Philipp", OTHER = PR ? PR.other : "Sam", ENDS = PR ? PR.endText : null;
   var DAY = 86400000;
   var NAV = [["today", "Today", "sun"], ["trip", "Trip", "route"], ["wallet", "Wallet", "wallet"], ["tasks", "Tasks", "check2"], ["money", "Money", "coins"]];
   var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info"];
@@ -164,7 +166,7 @@
       var o = {}; for (var k in t) o[k] = t[k];
       var e = S.edits[t.id]; o.done = e && typeof e.done === "boolean" ? e.done : !!t.done; return o;
     });
-    var mine = addedOf("todo").map(function (d) { return { id: d.id, text: str(d.text), due: str(d.due), who: "Philipp", note: str(d.note), item: d.item || undefined, done: !!d.done, added: true }; });
+    var mine = addedOf("todo").map(function (d) { return { id: d.id, text: str(d.text), due: str(d.due), who: ME, note: str(d.note), item: d.item || undefined, done: !!d.done, added: true }; });
     return base.concat(mine).sort(function (a, b) { return (a.due || "9999").localeCompare(b.due || "9999"); });
   }
   function ledger() {
@@ -344,7 +346,7 @@
     }
     function passCard(p) {
       var ref = p.ref || it.ref, first = str(p.name).split(" ")[0];
-      var facts = h("div", { class: "tk-facts" }, fact(it.kind === "stay" ? "Guest" : "Passenger", p.name || "Philipp Klopfer"), fact(it.kind === "stay" ? "Room" : "Seat", it.kind === "stay" ? it.room : (p.seat || "Pick at check in")), fact(it.kind === "stay" ? "Confirmation" : "Booking ref", ref, true), fact("Ticket number", p.ticket, true), tk.confirm ? fact("Booking.com no.", tk.confirm, true) : null);
+      var facts = h("div", { class: "tk-facts" }, fact(it.kind === "stay" ? "Guest" : "Passenger", p.name || (PR ? PR.full : "Philipp Klopfer")), fact(it.kind === "stay" ? "Room" : "Seat", it.kind === "stay" ? it.room : (p.seat || "Pick at check in")), fact(it.kind === "stay" ? "Confirmation" : "Booking ref", ref, true), fact("Ticket number", p.ticket, true), tk.confirm ? fact("Booking.com no.", tk.confirm, true) : null);
       if (it.kind === "flight") return it.legs.map(function (l, i) {
         return h("div", { class: "tk-pass" },
           h("div", { class: "tk-top" }, h("span", null, it.carrier), h("b", null, l.no), h("span", null, fd(l.date || it.date))),
@@ -483,7 +485,7 @@
   function todoCell(t, prefix) {
     var now = toIso(today()), late = !t.done && t.due && t.due < now, cid = (prefix || "cb-") + t.id;
     var it = t.item ? item(t.item) : null;
-    var sub = [late ? h("span", { class: "late" }, (prefix === "td-" ? "" : "Late, ") + fd(t.due)) : t.due ? fd(t.due) : null, t.who && t.who !== "Philipp" ? (t.who === "Both" ? "both of us" : t.who) : null]
+    var sub = [late ? h("span", { class: "late" }, (prefix === "td-" ? "" : "Late, ") + fd(t.due)) : t.due ? fd(t.due) : null, t.who && t.who !== ME ? (t.who === "Both" ? "both of us" : t.who) : null]
       .filter(Boolean).reduce(function (a, x, i) { if (i) a.push(", "); a.push(x); return a; }, []);
     var noteOn = prefix === "full" && t.note;
     return h("div", { class: "cell has-check" + (t.done ? " done" : "") + (it ? " tap" : "") },
@@ -519,13 +521,13 @@
     var next = movesFrom(P.iso)[0];
     if (P.phase === "before") sub = plural(-P.day, "day", "days") + " until " + stops()[0].label + ", " + fd(T.start);
     else if (P.phase === "during") sub = "Day " + (P.day + 1) + " of " + (P.N + 1) + ", " + fd(P.iso);
-    else sub = "Welcome home";
+    else sub = ENDS || "Welcome home";
     var dl = nowDate().toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" });
     var allT = todos(), doneN = allT.filter(function (t) { return t.done; }).length, pct = Math.round(doneN / (allT.length || 1) * 100);
     var heroCh = P.phase === "before" ? T.chapters[0].id : P.phase === "during" ? ((seg && seg.ch !== "air" ? seg.ch : (activeChapter() || {}).id) || "air") : "home";
     var bigN = P.phase === "before" ? -P.day : P.phase === "during" ? Math.max(0, P.N - P.day) : 0;
     var bigU = P.phase === "before" ? (-P.day === 1 ? "day to go" : "days to go") : P.phase === "during" ? "days left" : "days";
-    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "In the air" : seg.label) : "Going home") : "Home";
+    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS || "Going home")) : (ENDS || "Home");
     var kicker = P.phase === "before" ? "Next stop" : P.phase === "during" ? "Day " + (P.day + 1) + " of " + (P.N + 1) : "Trip done";
     var NN = T.chapters.reduce(function (a, c) { return a + chapterNights(c.id); }, 0) || 1;
     var strip = h("div", { class: "jstrip", role: "img", "aria-label": "Trip progress" },
@@ -540,7 +542,7 @@
       h("a", { class: "hero-main", href: "#trip" },
         h("span", { class: "hk" }, kicker),
         h("span", { class: "hplace" }, place),
-        h("span", { class: "hcount" }, h("b", null, String(bigN)), h("span", null, bigU + (P.phase === "before" ? ", " + fds(T.start) : P.phase === "during" ? ", home " + fds(T.end) : "")))),
+        h("span", { class: "hcount" }, h("b", null, String(bigN)), h("span", null, bigU + (P.phase === "before" ? ", " + fds(T.start) : P.phase === "during" ? (PR ? ", until " : ", home ") + fds(T.end) : "")))),
       strip,
       h("div", { class: "jlabels" }, T.chapters.map(function (c) { var n = chapterNights(c.id); return h("span", { style: "flex:" + n }, n / NN > .1 ? c.short : ({ korea: "KR", japan: "JP", sa: "ZA", europe: "EU", bali: "ID", vietnam: "VN" })[c.id] || ""); })),
       stats)];
@@ -549,8 +551,8 @@
       var stayIt = seg && seg.ch !== "air" ? item(seg.item) : null, ch = activeChapter();
       out.push(h("section", { class: "now", "data-anchor": "now", "data-ch": seg && seg.ch !== "air" ? seg.ch : null },
         h("p", { class: "k" }, seg && seg.tz ? clock(seg.tz) + " here, " + clock("Australia/Sydney") + " in Sydney" : fd(P.iso)),
-        h("p", { class: "city" }, seg ? (seg.ch === "air" ? "In the air" : seg.label) : "Going home"),
-        h("p", { class: "s" }, stayIt ? stayIt.title + ", night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : "Flying home to Sydney."),
+        h("p", { class: "city" }, seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS || "Going home")),
+        h("p", { class: "s" }, stayIt ? stayIt.title + ", night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : (PR ? "Last day of the trip together." : "Flying home to Sydney.")),
         ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null));
     }
 
@@ -583,7 +585,7 @@
         h("span", { class: "dd2" }, cur ? "You are here" : span(c.from, c.to)));
     })), "trip"));
     var t = totals();
-    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? ", Sam owes " + money(samOwes()) : ""), href: "#money" })), "cost"));
+    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? (PR ? ", you owe " + OTHER + " " : ", Sam owes ") + money(samOwes()) : ""), href: "#money" })), "cost"));
 
     out.push(h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right)));
     return out;
@@ -769,7 +771,7 @@
       group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. Shopping is not counted against it.")];
     var right = [group("Converter", null, converter, "converter"),
       group("By country", null, countries, "country"),
-      group("Sam", h("span", { class: "r" }, samOwes() ? "Owes " + money(samOwes()) : "All settled"), samList, "sam"),
+      group(OTHER, h("span", { class: "r" }, samOwes() ? (PR ? "You owe " : "Owes ") + money(samOwes()) : "All settled"), samList, "sam"),
       h("details", { class: "dis group", "data-anchor": "paid" }, h("summary", { class: "gh" }, h("h2", null, "Paid"), h("span", { class: "r" }, money(t.booked), " ", chev())), list(paid.map(amountCell)))];
     return [large("Money", "Every amount is my share in A$", h("button", { class: "btn sm soft", type: "button", onclick: openSpend }, ic("plus"), "Spending")),
       h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right))];
@@ -793,23 +795,26 @@
         })));
     var bags = items().filter(function (it) { return it.kind === "flight" && it.bags; }).map(function (it) { return [it.title, shortBags(it.bags), fd(it.date) + ", " + it.carrier + ", " + it.bags]; });
     var zones = [["Sydney", "Australia/Sydney"], ["Seoul", "Asia/Seoul"], ["Japan", "Asia/Tokyo"], ["Doha", "Asia/Qatar"], ["South Africa", "Africa/Johannesburg"], ["Zurich, Stuttgart, Milan", "Europe/Zurich"], ["London", "Europe/London"], ["Bali", "Asia/Makassar"], ["Vietnam", "Asia/Ho_Chi_Minh"]];
+    if (PR && PR.zones) zones = PR.zones;
     var insWarn = items().some(function (it) { return it.id === "o-insext" && it.status !== "paid" && !it.skip; });
-    return [large("Info", "Safety, insurance and entry rules"),
-      group("Emergency", null, list([emer, contactCell(I.consular), contactCell(ins.contacts[0])]), "emergency", "In South Africa, 112 from a mobile reaches all services. In Europe, 112 works everywhere. Vietnam fire is 114."),
-      group("Insurance", null, list([
+    var insGroup = !ins ? null : group("Insurance", null, list([
         dis("shield", "trip", "ReadySet Premium", ins.policy + (insWarn ? ", needs extending" : ""), [insWarn ? h("p", { class: "note warn" }, "Ends 8 Feb and does not list Vietnam. Extend to 15 Feb and add Vietnam before 8 Feb.") : null,
           rows([["Dates", ins.dates], ["Excess", ins.excess]]), h("p", null, ins.medical), rows(ins.contacts.map(function (c) { return [c.label, h("a", { href: "tel:" + c.tel, class: "link" }, c.value), c.extra]; })),
           h("button", { class: "link", type: "button", onclick: function () { openItem("o-insurance"); } }, "Policy files and notes")], "insurance", insWarn),
         dis("alert", "trip", "If something is stolen", "Six steps, in order", h("ol", null, ins.theft.map(function (s) { return h("li", null, h("span", null, s)); })), "theft"),
-        dis("doc", "trip", "What the policy pays", "Limits and exclusions", [rows(ins.limits), h("p", { class: "sec-t" }, "Not covered"), h("ul", { class: "b" }, ins.notCovered.map(function (s) { return h("li", null, s); }))], "limits")]), "insurance-g"),
+        dis("doc", "trip", "What the policy pays", "Limits and exclusions", [rows(ins.limits), h("p", { class: "sec-t" }, "Not covered"), h("ul", { class: "b" }, ins.notCovered.map(function (s) { return h("li", null, s); }))], "limits")]), "insurance-g");
+    var bagWords = items().filter(function (it) { return it.kind === "flight" && /^20 kg/.test(it.bags || ""); }).map(function (it) { return it.carrier; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    return [large("Info", ins ? "Safety, insurance and entry rules" : "Safety and entry rules"),
+      group("Emergency", null, list([emer, contactCell(I.consular), ins ? contactCell(ins.contacts[0]) : null].filter(Boolean)), "emergency", PR && PR.sosNote ? PR.sosNote : "In South Africa, 112 from a mobile reaches all services. In Europe, 112 works everywhere. Vietnam fire is 114."),
+      insGroup,
       group("Travel", null, list([
-        dis("bag", "trip", "Bag limits", "20 kg for Peach, Airlink, VietJet and Jetstar", rows(bags), "bags"),
+        dis("bag", "trip", "Bag limits", PR ? "20 kg for " + bagWords.join(" and ") : "20 kg for Peach, Airlink, VietJet and Jetstar", rows(bags), "bags"),
         dis("passport", "trip", "Passports and entry", "Which passport where", h("div", { class: "rows" }, I.passports.map(function (r) {
-          return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }), h("span", { class: "rs" }, "Philipp: " + r[1] + (r[2] ? ". Sam: " + r[2] + "." : "")));
+          return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }), h("span", { class: "rs" }, ME + ": " + r[1] + (r[2] ? ". " + OTHER + ": " + r[2] + "." : "")));
         })), "passports"),
         dis("clock", "trip", "Time zones", "Live clocks", h("div", { class: "rows" }, zones.map(function (z) { return h("div", null, h("span", null, z[0]), h("span", { class: "rv", "data-tz": z[1] }, clock(z[1]))); })), "zones"),
         dis("globe", "trip", "Money and local tips", "Currency and good to know", rows(I.tips), "tips"),
-        dis("info", "trip", "About this app", "Updated " + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")];
+        dis("info", "trip", "About this app", "Updated " + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
   }
 
   /* ---------- sheets ---------- */
@@ -916,7 +921,7 @@
     var kids = [shead("cal", seg ? seg.ch : "home", fd(iso), "Day " + dayNo + " of " + (P.N + 1))];
     function place(label, s) {
       var stay = s && s.ch !== "air" ? item(s.item) : null;
-      var v = s ? (s.ch === "air" ? "On the plane" : s.label + (stay ? ", " + stay.title : "")) : (iso === T.end ? "Sydney, home" : "Sydney");
+      var v = s ? (s.ch === "air" ? "On the plane" : s.label + (stay ? ", " + stay.title : "")) : (iso === T.end ? (ENDS || "Sydney, home") : "Sydney");
       return stay ? cell({ title: label, trail: h("span", { class: "tr" }, v, chev()), onclick: function () { openItem(stay.id); } }) : cell({ title: label, trail: h("span", { class: "tr" }, v) });
     }
     kids.push(list([iso > T.start ? place("Wake up in", prevSeg) : cell({ title: "Wake up in", trail: h("span", { class: "tr" }, "Sydney") }), place("Sleep in", seg)]));
@@ -1100,7 +1105,12 @@
     { id: "f-sgn-syd", pts: ["SGN", "SYD"], mode: "flight", ch: "vietnam" }
   ];
   var EXTRA_STOPS = [["STR", "europe", "2 nights with Oma"], ["LON", "europe", "1 night"], ["MIL", "europe", "1 night"], ["DOH", "air", "Change planes"], ["AUH", "air", "Change planes"], ["JNB", "sa", "Change to SWISS"]];
+  if (PR) {
+    LEGS = LEGS.filter(function (l) { return T.items.some(function (it) { return it.id === l.id; }); });
+    if (PR.extraStops) EXTRA_STOPS = PR.extraStops;
+  }
   var VISITED = { "410": "korea", "392": "japan", "710": "sa", "756": "europe", "276": "europe", "826": "europe", "380": "europe", "360": "bali", "704": "vietnam", "036": "home" };
+  if (PR) Object.keys(VISITED).forEach(function (k) { if (VISITED[k] !== "home" && !chapter(VISITED[k])) delete VISITED[k]; });
   var M = { world: null, loading: null, t: null, playing: false, raf: 0, sel: null, zoom: null, proj: null, tr: null, focus: "all" };
 
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
@@ -1117,7 +1127,7 @@
     return M.loading;
   }
   function stopList() {
-    var out = [{ code: "SYD", ch: "home", label: "Sydney", sub: "Home. Leave " + fd(T.start) + ", back " + fd(T.end), n: 0, home: true }];
+    var out = [{ code: "SYD", ch: "home", label: "Sydney", sub: PR ? "Leave " + fd(T.start) : "Home. Leave " + fd(T.start) + ", back " + fd(T.end), n: 0, home: true }];
     segments().forEach(function (s) { if (s.ch !== "air") out.push({ code: s.code === "EUR" ? "ZRH" : s.code, ch: s.ch, label: s.code === "EUR" ? "Zurich" : s.label, sub: span(s.from, s.to) + ", " + plural(s.n, "night", "nights"), n: s.n, item: s.item, seg: s }); });
     EXTRA_STOPS.forEach(function (e) { out.push({ code: e[0], ch: e[1], label: PLACES[e[0]][2], sub: e[2], n: 0, minor: true }); });
     return out;
@@ -1129,7 +1139,7 @@
       if (s.ch !== "air") { keys.push({ t: d + 0.6, c: s.code === "EUR" ? "ZRH" : s.code }); keys.push({ t: d + s.n, c: s.code === "EUR" ? "ZRH" : s.code }); }
       d += s.n;
     });
-    keys.push({ t: d, c: "SYD" });
+    if (!PR) keys.push({ t: d, c: "SYD" });
     return keys;
   }
   function posAt(t) {
@@ -1141,7 +1151,7 @@
         return d3.geoInterpolate(PLACES[a.c].slice(0, 2), PLACES[b.c].slice(0, 2))(Math.max(0, Math.min(1, f)));
       }
     }
-    return PLACES.SYD.slice(0, 2);
+    return PLACES[k[k.length - 1].c].slice(0, 2);
   }
   function mapToday() { var P = phaseNow(); return Math.max(0, Math.min(P.N, P.day + 0.6)); }
 
@@ -1259,8 +1269,8 @@
     var day = Math.min(totalNights(), Math.floor(t)), iso = toIso(addDays(pd(T.start), day)), seg = whereOn(iso);
     var moving = LEGS.length && keyframes().some(function (k, i, a) { return i && a[i - 1].c !== k.c && t > a[i - 1].t && t < k.t; });
     if (t < 0.6) return { iso: T.start, day: 0, text: "Leaving Sydney for Seoul" };
-    if (t > totalNights() - 0.05) return { iso: T.end, day: totalNights(), text: "Home in Sydney" };
-    return { iso: iso, day: day, text: moving ? "Travelling" : seg ? (seg.ch === "air" ? "On the plane" : seg.label + (item(seg.item) ? ", " + item(seg.item).title : "")) : day >= totalNights() ? "Home in Sydney" : "Sydney" };
+    if (t > totalNights() - 0.05) return { iso: T.end, day: totalNights(), text: ENDS || "Home in Sydney" };
+    return { iso: iso, day: day, text: moving ? "Travelling" : seg ? (seg.ch === "air" ? "On the plane" : seg.label + (item(seg.item) ? ", " + item(seg.item).title : "")) : day >= totalNights() ? (ENDS || "Home in Sydney") : "Sydney" };
   }
   function mapPlaceYou(onlyPos) {
     if (!M.you) return;
@@ -1391,7 +1401,7 @@
   function guidePrompt() {
     var P = phaseNow();
     return [
-      "You are the trip guide inside our travel app \"EOY Trip 2.0\". The app belongs to Philipp (he goes by Bob). His friend Sam travels with him from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are Philipp alone. Answer Philipp's questions about the trip.",
+      PR && PR.guide ? PR.guide : "You are the trip guide inside our travel app \"EOY Trip 2.0\". The app belongs to Philipp (he goes by Bob). His friend Sam travels with him from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are Philipp alone. Answer Philipp's questions about the trip.",
       "Today is " + fd(P.iso) + " " + P.now.getFullYear() + ". The current time is given at the end.",
       "",
       "How to answer:",
@@ -1496,7 +1506,7 @@
     log.replaceChildren();
     var dk = $("#g-dock"); if (dk) dk.classList.toggle("empty", !G.turns.length);
     if (!G.turns.length) {
-      var P = phaseNow(), nm = P.phase === "during" ? "Where to next?" : "Hi Bob.";
+      var P = phaseNow(), nm = P.phase === "during" ? "Where to next?" : "Hi " + (PR ? PR.hi : "Bob") + ".";
       var SICON = ["ticket", "doc", "bag", "cal", "passport", "coins"];
       log.appendChild(h("div", { class: "g-empty" },
         h("span", { class: "g-orb", "aria-hidden": "true" }, ic("spark")),
