@@ -1000,7 +1000,8 @@
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openSpend(); } }, "Log spending", ic("coins")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openAttach(); } }, "Attach a ticket", ic("clip")),
       window.TRIPAPP && window.TRIPAPP.update ? h("button", { type: "button", role: "menuitem", onclick: function (e) { window.TRIPAPP.update(e.currentTarget); } }, "Update app", ic("refresh")) : null,
-      window.TRIPAPP && window.TRIPAPP.lock ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.lock(); } }, "Switch profile", ic("out")) : null);
+      window.TRIPAPP && window.TRIPAPP.lock ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.lock(); } }, "Switch profile", ic("left")) : null,
+      window.TRIPAPP && window.TRIPAPP.logout ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.logout(); } }, "Log out", ic("out")) : null);
     m.hidden = false;
     var r = btn.getBoundingClientRect(), w = m.offsetWidth, hh = m.offsetHeight;
     var left = Math.min(window.innerWidth - w - 10, Math.max(10, r.right - w)), top = r.bottom + 6;

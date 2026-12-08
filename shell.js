@@ -39,13 +39,19 @@
       });
     });
   }
+  /* Each profile can be remembered on this phone separately ("k:<profile>"); Log out forgets only that one. */
+  function kget(name) { return tx("keys", "readonly", function (s) { return s.get(name); }); }
   function keyGet() {
-    return tx("keys", "readonly", function (s) { return s.get("k"); }).then(function (k) {
-      return tx("keys", "readonly", function (s) { return s.get("p"); }).then(function (p) { return k ? { key: k, p: p || "main" } : null; });
-    }).catch(function () { return null; });
+    // an earlier version kept one key as "k" + "p": move it to "k:<profile>"
+    return Promise.all([kget("k"), kget("p")]).then(function (old) {
+      if (!old[0]) return;
+      return tx("keys", "readwrite", function (s) { s.put(old[0], "k:" + (old[1] || "main")); s.delete("k"); s.delete("p"); });
+    }).then(function () { return Promise.all([kget("k:main"), kget("k:sam")]); }).then(function (ks) {
+      var out = {}; if (ks[0]) out.main = ks[0]; if (ks[1]) out.sam = ks[1]; return out;
+    }).catch(function () { return {}; });
   }
-  function keyPut(k, p) { return tx("keys", "readwrite", function (s) { s.put(k, "k"); s.put(p, "p"); }).catch(function () {}); }
-  function keyDel() { return tx("keys", "readwrite", function (s) { s.delete("k"); s.delete("p"); }).catch(function () {}); }
+  function keyPut(k, p) { return tx("keys", "readwrite", function (s) { s.put(k, "k:" + p); }).catch(function () {}); }
+  function keyDel(p) { return tx("keys", "readwrite", function (s) { s.delete("k:" + p); }).catch(function () {}); }
 
   /* ---------- crypto ---------- */
   function b64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
@@ -81,6 +87,7 @@
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
   function lockScreen(files, msg, pick, saved) {
+    saved = saved || {};
     bootEl.hidden = true;
     var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
@@ -98,12 +105,13 @@
       files.profiles.forEach(function (p) {
         var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
         b.append(el("span", "av av-" + p.id, name.charAt(0)), el("span", "nm", name));
-        if (saved && saved.p === p.id) b.appendChild(el("span", "rm", "Remembered"));
+        if (saved[p.id]) b.appendChild(el("span", "rm", "Remembered"));
         b.addEventListener("click", function () {
-          if (!(saved && saved.p === p.id)) return ask(p);
+          if (!saved[p.id]) return ask(p);
           b.disabled = true;
-          openVault(saved.key, p.buf).then(function (bundle) { PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, saved.key); }, function () {
-            saved = null; keyDel(); msg = "Your password changed. Please type the new one."; ask(p);
+          var sk = saved[p.id];
+          openVault(sk, p.buf).then(function (bundle) { PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, sk); }, function () {
+            delete saved[p.id]; keyDel(p.id); msg = "Your password changed. Please type the new one."; ask(p);
           });
         });
         row.appendChild(b);
@@ -371,15 +379,18 @@
         else { btn.textContent = "You have the latest"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); }
       }).catch(function () { btn.textContent = "No internet right now"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); });
   }
+  /* Log out: forget this profile on this phone, back to the profile chooser; its password is needed again */
+  function logOut() { keyDel(PROFILE).then(function () { location.reload(); }); }
   window.TRIPAPP = {
     aboutButtons: function (h) {
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { hardUpdate(e.currentTarget); } }, "Update app");
-      var b3 = h("button", { type: "button", onclick: function () { keyDel().then(function () { location.reload(); }); } }, "Lock or switch profile");
+      var b3 = h("button", { type: "button", onclick: logOut }, "Log out of " + (NAMES[PROFILE] || PROFILE));
       return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes,
     update: hardUpdate,
+    logout: logOut,
     lock: function () { location.reload(); } // back to the profile chooser; a remembered profile still opens without its password
   };
 
