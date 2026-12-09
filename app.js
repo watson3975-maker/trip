@@ -1160,7 +1160,7 @@
     return h("details", { class: "dis group", "data-anchor": "ledger" }, h("summary", { class: "gh" }, h("h2", null, "Settled before the trip"), h("span", { class: "r" }, plural(done.length, "item", "items"), " ", chev())),
       list(done.map(function (l) { return cell({ title: l.text, sub: l.detail, clamp: true, trail: h("span", { class: "tr" }, l.aud ? money(Math.abs(l.aud)) : "", " ", h("span", { class: "tag s-paid" }, "Settled")) }); })));
   }
-  function openSplit(id) { S.sheet = { t: "split", id: id || null, paidBy: null, mode: null }; showSheet(); if (!id) setTimeout(function () { var a = $("#xs-amt"); if (a) a.focus(); }, 80); }
+  function openSplit(id) { S.sheet = { t: "split", id: id || null, paidBy: null, mode: null }; showSheet(); if (!id) autoFocus("#xs-amt"); }
   function openSettle(id) { S.sheet = { t: "settle", id: typeof id === "string" ? id : null }; showSheet(); }
   function segBtns(label, opts, cur, fn) {
     return h("div", { class: "seg", role: "group", "aria-label": label }, opts.map(function (o) {
@@ -1293,11 +1293,24 @@
   }
 
   /* ---------- sheets ---------- */
+  /* On a phone, focusing a field while the sheet slides up makes iOS scroll the page under the keyboard and the sheet's
+     top goes off screen. So only focus straight away with a real keyboard; on touch the person taps the field. */
+  var TOUCH = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  function autoFocus(sel) { if (TOUCH) return; setTimeout(function () { var a = $(sel); if (a) a.focus(); }, 80); }
+  /* Keep the open sheet inside the part of the screen the keyboard leaves free, so every field can be scrolled to. */
+  function fitSheet() {
+    var d = $("#sheet"), vv = window.visualViewport;
+    if (!d || !vv) return;
+    var kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (!d.open || kb < 80) { d.style.maxHeight = ""; d.style.marginBottom = ""; return; }
+    d.style.maxHeight = Math.max(200, vv.height - 10) + "px"; d.style.marginBottom = kb + "px";
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitSheet); window.visualViewport.addEventListener("scroll", fitSheet); }
   function showSheet() { closeMenu(); var d = $("#sheet"); drawSheet(); if (!d.open) d.showModal(); d.scrollTop = 0; }
   function openItem(id) { if (!item(id)) return; S.sheet = { t: "item", id: id }; S.viewer = null; showSheet(); }
   function openDay(iso) { S.sheet = { t: "day", iso: iso }; showSheet(); }
-  function openSpend() { S.sheet = { t: "spend" }; showSheet(); setTimeout(function () { var a = $("#sp-amt"); if (a) a.focus(); }, 80); }
-  function openNewTask() { S.sheet = { t: "task" }; showSheet(); setTimeout(function () { var a = $("#tk-text"); if (a) a.focus(); }, 80); }
+  function openSpend() { S.sheet = { t: "spend" }; showSheet(); autoFocus("#sp-amt"); }
+  function openNewTask() { S.sheet = { t: "task" }; showSheet(); autoFocus("#tk-text"); }
   function openAttach() { S.sheet = { t: "attach" }; showSheet(); }
   function closeSheet() { S.sheet = null; var d = $("#sheet"); if (d.open) d.close(); }
   function sbar() { return h("div", { class: "sbar" }, h("span", { class: "grab", "aria-hidden": "true" }), h("div", { class: "row" }, h("button", { class: "done", type: "button", onclick: closeSheet }, "Done"))); }
@@ -2427,7 +2440,11 @@
     window.addEventListener("hashchange", function () { route(); window.scrollTo(0, 0); if (pendingAnchor) { var a = pendingAnchor; pendingAnchor = null; setTimeout(function () { flashAnchor(a); }, 30); } });
     $("#view").addEventListener("focusout", function () { setTimeout(function () { if (S.dirty && !typing(document.activeElement)) paint(); }, 0); });
     $("#sheet").addEventListener("focusout", function () { setTimeout(function () { if (S.sheetDirty && !typing(document.activeElement)) { S.sheetDirty = false; drawSheet(); } }, 0); });
-    $("#sheet").addEventListener("close", function () { S.sheet = null; });
+    $("#sheet").addEventListener("close", function () { S.sheet = null; fitSheet(); });
+    $("#sheet").addEventListener("focusin", function (e) {
+      var el = e.target; if (!el || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || !TOUCH) return;
+      setTimeout(function () { fitSheet(); if (el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 350);
+    });
     $("#sheet").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeSheet(); });
     $("#pal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closePal(); });
     setInterval(function () { Array.prototype.forEach.call(document.querySelectorAll("[data-tz]"), function (el) { el.textContent = clock(el.getAttribute("data-tz")); }); }, 15000);
