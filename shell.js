@@ -172,7 +172,7 @@
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
   /* how many digits each profile's passcode has; a profile not listed types a word passcode */
-  var PIN = { main: 4 };
+  var PIN = { main: 4, sam: 4 };
   function lockScreen(files, msg, pick, saved, fids) {
     saved = saved || {}; fids = fids || {};
     bootEl.hidden = true;
