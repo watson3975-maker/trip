@@ -1290,10 +1290,35 @@ body::before { transition: none; }
 .ptr.ok .ptr-ic svg { transform: none; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
 @media (min-width: 960px) { .ptr { left: calc(50% + 124px); } }
+/* ---------- opening, Dec 2026: logo splash, lock screen that settles in, and a lift-away into the app ---------- */
+.boot { z-index: 60; color: rgba(255, 255, 255, .7); font: 600 15px/1 var(--font); letter-spacing: .02em; align-content: center; justify-items: center; gap: 18px;
+  background: radial-gradient(80% 55% at 15% 0%, rgba(92, 201, 139, .45), transparent 60%), radial-gradient(70% 50% at 100% 35%, rgba(201, 242, 122, .18), transparent 60%), radial-gradient(90% 60% at 30% 105%, rgba(15, 138, 85, .5), transparent 60%), #06170F; }
+.boot img { width: 96px; height: 96px; border-radius: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, .45), 0 0 0 .5px rgba(255, 255, 255, .12); animation: bootin .9s var(--spring) both, breathe 2.4s ease-in-out .9s infinite; }
+.boot span { animation: lockin .8s var(--spring) .15s both; }
+@keyframes bootin { from { opacity: 0; transform: scale(.82); } }
+@keyframes breathe { 50% { transform: scale(1.035); box-shadow: 0 26px 60px rgba(0, 0, 0, .5), 0 0 40px rgba(201, 242, 122, .18); } }
+.lock { transition: opacity .55s cubic-bezier(.4, 0, .2, 1), transform .75s var(--spring); }
+.lock-card > * { animation: lockin .75s var(--spring) both; }
+.lock-card > :nth-child(2) { animation-delay: .05s; } .lock-card > :nth-child(3) { animation-delay: .1s; } .lock-card > :nth-child(4) { animation-delay: .15s; }
+.lock-card > :nth-child(5) { animation-delay: .2s; } .lock-card > :nth-child(6) { animation-delay: .25s; } .lock-card > :nth-child(n+7) { animation-delay: .3s; }
+.lock-card > img:first-child, .lock-card.pin > .av { animation-name: lockpop; }
+@keyframes lockin { from { opacity: 0; transform: translate3d(0, 16px, 0); } }
+@keyframes lockpop { from { opacity: 0; transform: scale(.8); } }
+.lock-profs .lock-prof { animation: lockin .8s var(--spring) both; } .lock-profs .lock-prof:nth-child(2) { animation-delay: .08s; }
+.lock.lock-out { opacity: 0; transform: scale(1.07); pointer-events: none; }
+.lock.lock-out .lock-card { transition: opacity .25s; opacity: 0; }
+body.app-enter #view, body.app-enter .top, body.app-enter .tabs { opacity: 0; }
+body.app-enter #view { transform: translate3d(0, 22px, 0) scale(.975); transform-origin: 50% 0; }
+body.app-enter .tabs { translate: 0 24px; }
+body.app-in #view, body.app-in .top, body.app-in .tabs { opacity: 1; transition: opacity .5s ease .08s, transform .8s var(--spring) .04s, translate .8s var(--spring) .12s; }
+body.app-in #view { transform: none; }
+body.app-in .tabs { translate: 0 0; }
+.ptr.avail { pointer-events: auto; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .boot img, .boot span, .lock-card > *, .lock-profs .lock-prof { animation: none; } .lock, body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .2s; } body.app-enter #view, body.app-enter .tabs { transform: none; translate: none; } }
 </style>
 </head>
 <body>
-<div id="boot" class="boot">Opening…</div>
+<div id="boot" class="boot"><img src="icon-180.png" alt=""><span>World Tour</span></div>
 <div class="shell" id="shell" hidden>
   <aside class="side" id="side" aria-label="Sections"></aside>
   <header class="top"><div class="top-in" id="top"></div></header>
@@ -1304,6 +1329,6 @@ body::before { transition: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=96835e88ea"></script>
+<script src="shell.js?v=9d9cf29879"></script>
 </body>
 </html>
