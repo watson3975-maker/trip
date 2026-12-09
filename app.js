@@ -173,6 +173,7 @@
     return T.ledger.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; var e = S.edits[l.id]; if (e && typeof e.settled === "boolean") o.settled = e.settled; return o; });
   }
   function samOwes() { var s = 0; ledger().forEach(function (l) { if (!l.settled) s += l.aud; }); return s; }
+  function oweText(lead) { var o = samOwes(); if (!o) return ""; return o > 0 ? (PR ? "You owe " + (lead ? OTHER + " " : "") : (lead ? "Sam owes " : "Owes ")) + money(o) : (PR ? OTHER + " owes you " : "You owe " + OTHER + " ") + money(-o); }
   function segments() {
     var d = pd(T.start), out = [];
     T.nights.forEach(function (s) { var o = {}; for (var k in s) o[k] = s[k]; o.from = toIso(d); d = addDays(d, s.n); o.to = toIso(d); out.push(o); });
@@ -586,7 +587,7 @@
         h("span", { class: "dd2" }, cur ? "You are here" : span(c.from, c.to)));
     })), "trip"));
     var t = totals();
-    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? (PR ? ", you owe " + OTHER + " " : ", Sam owes ") + money(samOwes()) : ""), href: "#money" })), "cost"));
+    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? ", " + oweText(true).replace(/^You /, "you ") : ""), href: "#money" })), "cost"));
 
     out.push(h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right)));
     return out;
@@ -812,7 +813,7 @@
     }), cell({ cls: "blue", title: "Log spending", onclick: openSpend, trail: h("span") })]);
 
     var samList = list(ledger().map(function (l) {
-      return cell({ title: l.text, sub: l.detail, clamp: true, trail: h("span", { class: "tr" }, l.aud ? money(l.aud) : null,
+      return cell({ title: l.text, sub: l.detail, clamp: true, trail: h("span", { class: "tr" }, l.aud ? money(Math.abs(l.aud)) : null,
         h("button", { class: "toggle", type: "button", "aria-pressed": String(!!l.settled), onclick: function () { saveEdit(l.id, { settled: !l.settled }); } }, l.settled ? "Settled" : "Open")) });
     }));
 
@@ -824,7 +825,7 @@
       group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. Shopping is not counted against it.")];
     var right = [group("Converter", null, converter, "converter"),
       group("By country", null, countries, "country"),
-      group(OTHER, h("span", { class: "r" }, samOwes() ? (PR ? "You owe " : "Owes ") + money(samOwes()) : "All settled"), samList, "sam"),
+      group(OTHER, h("span", { class: "r" }, samOwes() ? oweText(false) : "All settled"), samList, "sam"),
       h("details", { class: "dis group", "data-anchor": "paid" }, h("summary", { class: "gh" }, h("h2", null, "Paid"), h("span", { class: "r" }, money(t.booked), " ", chev())), list(paid.map(amountCell)))];
     return [large("Money", "Every amount is my share in A$", h("button", { class: "btn sm soft", type: "button", onclick: openSpend }, ic("plus"), "Spending")),
       h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right))];
