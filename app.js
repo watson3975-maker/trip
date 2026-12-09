@@ -330,11 +330,11 @@
   function openTicket(it, focusFile) {
     var tk = (T.tickets && T.tickets[it.id]) || {}, files = (it.files || []).slice(), byId = {};
     files.forEach(function (f) { byId[f.id] = f; });
-    var pax = (tk.pax || []).map(function (p) { return { name: p.name, seat: p.seat, ticket: p.ticket, ref: p.ref, eticket: p.eticket, files: [p.file].concat(tk.shared || []).filter(function (id) { return byId[id]; }) }; });
-    var used = {}; pax.forEach(function (p) { p.files.forEach(function (id) { used[id] = 1; }); });
+    var pax = (tk.pax || []).map(function (p) { return { name: p.name, seat: p.seat, ticket: p.ticket, ref: p.ref, eticket: p.eticket, qr: byId[p.qr] ? p.qr : null, qrTitle: p.qrTitle, qrNote: p.qrNote, files: [p.file].concat(tk.shared || []).filter(function (id) { return byId[id]; }) }; });
+    var used = {}; pax.forEach(function (p) { if (p.qr) used[p.qr] = 1; p.files.forEach(function (id) { used[id] = 1; }); });
     var extra = files.filter(function (f) { return !used[f.id]; }).map(function (f) { return f.id; });
     if (!pax.length) pax = [{ name: "", files: extra }]; else if (extra.length) pax.forEach(function (p) { p.files = p.files.concat(extra); });
-    var cur = 0; if (focusFile) pax.forEach(function (p, i) { if (p.files.indexOf(focusFile) >= 0 && !cur) cur = i; });
+    var cur = 0; if (focusFile) pax.forEach(function (p, i) { if ((p.qr === focusFile || p.files.indexOf(focusFile) >= 0) && !cur) cur = i; });
     var urls = [], body = h("div", { class: "dv-body" }), tabs = null;
     var dlg = h("dialog", { class: "docview", "aria-label": it.title, "data-ch": it.ch });
     function close() { urls.forEach(function (u) { URL.revokeObjectURL(u); }); dlg.close(); dlg.remove(); }
@@ -371,7 +371,7 @@
     function docBlock(fid) {
       var f = byId[fid]; if (!f) return null;
       var url = "_blob/" + f.id, type = str(f.type) || "application/pdf", pages = h("div", { class: "tk-pages" }, h("p", { class: "dv-msg" }, "Opening the ticket…"));
-      var share = h("button", { type: "button", class: "tk-share", disabled: true }, ic("out"), "Share or save PDF");
+      var share = h("button", { type: "button", class: "tk-share", disabled: true }, ic("out"), /^image\//.test(type) ? "Share or save" : "Share or save PDF");
       fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (blob) {
         var file = new File([blob], str(f.name) || "ticket.pdf", { type: type }), obj = URL.createObjectURL(file); urls.push(obj);
         share.disabled = false;
@@ -404,7 +404,8 @@
       if (tk.manage && tk.manage !== tk.checkin) acts.push(ext(tk.manage, it.kind === "stay" ? "Open booking on Booking.com" : "Manage booking", "out"));
       if (tk.tel) acts.push(ext("tel:" + tk.tel, "Call the hotel", "out"));
       if (it.map) acts.push(ext("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), "Directions", "pin"));
-      body.replaceChildren.apply(body, [].concat(passCard(p), tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
+      var qrBlock = p.qr ? h("section", { class: "tk-qr" }, h("h3", { class: "tk-h" }, p.qrTitle || "QR code", h("span", null, "Works offline")), p.qrNote ? h("p", { class: "tk-tip" }, p.qrNote) : null, docBlock(p.qr)) : null;
+      body.replaceChildren.apply(body, [].concat(passCard(p), qrBlock, tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
         p.files.length ? h("h3", { class: "tk-h" }, it.kind === "stay" ? "Original confirmation" : p.files.length > 1 ? "Original tickets" : "Original ticket", h("span", null, "Links inside are tappable")) : null,
         p.files.map(docBlock)).filter(Boolean));
       body.scrollTop = 0;
