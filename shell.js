@@ -55,10 +55,70 @@
 
   /* ---------- crypto ---------- */
   function b64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  /* derive() returns the vault key plus its raw bytes (kept only in memory, to set up Face ID right after unlocking) */
   function derive(pass, cfg) {
-    return crypto.subtle.importKey("raw", new TextEncoder().encode(pass.normalize("NFC")), "PBKDF2", false, ["deriveKey"]).then(function (base) {
-      return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(cfg.salt), iterations: cfg.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(pass.normalize("NFC")), "PBKDF2", false, ["deriveBits"]).then(function (base) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64(cfg.salt), iterations: cfg.iter, hash: "SHA-256" }, base, 256);
+    }).then(function (raw) {
+      return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]).then(function (k) { k.raw = new Uint8Array(raw); return k; });
     });
+  }
+
+  /* ---------- Face ID: a passkey on this phone with the PRF extension gives a secret only Face ID releases.
+     That secret encrypts the vault key, stored as "f:<profile>" = { id, iv, ct }. The password always still works. ---------- */
+  var FID_SALT = new TextEncoder().encode("eoytrip-faceid-v1");
+  function u8(b) { return b instanceof Uint8Array ? b : new Uint8Array(b); }
+  function fidAvailable() {
+    if (!window.PublicKeyCredential || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
+  }
+  function fidGet(p) { return tx("keys", "readonly", function (s) { return s.get("f:" + p); }).catch(function () { return null; }); }
+  function fidDel(p) { return tx("keys", "readwrite", function (s) { s.delete("f:" + p); }).catch(function () {}); }
+  function toast(msg) {
+    setTimeout(function () {
+      var t = document.getElementById("toast"); if (!t) return;
+      t.textContent = msg; setTimeout(function () { if (t.textContent === msg) t.textContent = ""; }, 4500);
+    }, 600);
+  }
+  function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function wrapKey(prf) {
+    return crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]).then(function (b) {
+      return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: FID_SALT, info: new TextEncoder().encode("vault-key") }, b, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+  function prfOf(cred) {
+    var r = cred && cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+    return r.prf && r.prf.results && r.prf.results.first ? u8(r.prf.results.first) : null;
+  }
+  function fidAssert(id) {
+    return navigator.credentials.get({ publicKey: {
+      challenge: rnd(32), allowCredentials: [{ type: "public-key", id: id }], userVerification: "required", timeout: 60000,
+      extensions: { prf: { eval: { first: FID_SALT } } }
+    } }).then(function (c) { var s = prfOf(c); if (!s) throw new Error("noprf"); return s; });
+  }
+  /* Step 1 (needs a tap): make the passkey. Returns { id, prf } where prf may be null; then step 2 is fidAssert(id). */
+  function fidCreate(p) {
+    var name = NAMES[p] || p;
+    return navigator.credentials.create({ publicKey: {
+      rp: { name: "EOY Trip 2.0" }, user: { id: rnd(16), name: name + " (EOY Trip)", displayName: name },
+      challenge: rnd(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
+      timeout: 60000, extensions: { prf: { eval: { first: FID_SALT } } }
+    } }).then(function (c) {
+      var r = c.getClientExtensionResults ? c.getClientExtensionResults() : {};
+      if (r.prf && r.prf.enabled === false) throw new Error("noprf");
+      return { id: u8(c.rawId), prf: prfOf(c) };
+    });
+  }
+  function fidSave(p, id, prf, raw) {
+    var iv = rnd(12);
+    return wrapKey(prf).then(function (w) { return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, w, raw); }).then(function (ct) {
+      return tx("keys", "readwrite", function (s) { s.put({ id: id, iv: iv, ct: new Uint8Array(ct) }, "f:" + p); s.delete("k:" + p); });
+    });
+  }
+  function fidUnlock(rec) {
+    return fidAssert(rec.id).then(wrapKey).then(function (w) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, w, rec.ct); })
+      .then(function (raw) { return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]); });
   }
   function openVault(key, buf) {
     return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12)).then(function (plain) {
@@ -86,8 +146,8 @@
 
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
-  function lockScreen(files, msg, pick, saved) {
-    saved = saved || {};
+  function lockScreen(files, msg, pick, saved, fids) {
+    saved = saved || {}; fids = fids || {};
     bootEl.hidden = true;
     var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
@@ -105,8 +165,19 @@
       files.profiles.forEach(function (p) {
         var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
         b.append(el("span", "av av-" + p.id, name.charAt(0)), el("span", "nm", name));
-        if (saved[p.id]) b.appendChild(el("span", "rm", "Remembered"));
+        if (fids[p.id]) b.appendChild(el("span", "rm", "Face ID"));
+        else if (saved[p.id]) b.appendChild(el("span", "rm", "Remembered"));
         b.addEventListener("click", function () {
+          if (fids[p.id]) {
+            var rec = fids[p.id], fk;
+            return fidUnlock(rec).then(function (k) { fk = k; return openVault(k, p.buf); }).then(function (bundle) {
+              PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, fk);
+            }, function (e) {
+              if (fk) { delete fids[p.id]; fidDel(p.id); msg = "Your password changed. Please type the new one, then turn Face ID on again."; }
+              else msg = "Face ID didn't open it. Type your password instead.";
+              ask(p);
+            });
+          }
           if (!saved[p.id]) return ask(p);
           b.disabled = true;
           var sk = saved[p.id];
@@ -143,7 +214,11 @@
         var key;
         derive(input.value, p.cfg).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
           PROFILE = p.id;
-          return (remember.checked ? keyPut(key, p.id) : Promise.resolve()).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
+          if (!remember.checked) { fidDel(p.id); keyDel(p.id); wrap.remove(); start(bundle, p.cfg, key); return; }
+          return fidAvailable().then(function (ok) {
+            if (ok && !fids[p.id]) return offerFaceId(p, bundle, key);
+            return keyPut(key, p.id).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
+          });
         }).catch(function () {
           btn.disabled = false; btn.textContent = "Open";
           err.textContent = "That password did not work. Please try again."; err.hidden = false; input.select();
@@ -151,13 +226,49 @@
       });
       setTimeout(function () { input.focus(); }, 50);
     }
+    /* After a password unlock: offer Face ID for next time. Each Face ID prompt needs its own tap on iPhone. */
+    function offerFaceId(p, bundle, key) {
+      var name = NAMES[p.id] || p.id, raw = key.raw;
+      function go() { wrap.remove(); start(bundle, p.cfg, key); }
+      function plain(note) { return keyPut(key, p.id).then(function () { if (note) toast(note); go(); }); }
+      head("Open " + name + "'s profile with Face ID next time?");
+      var on = el("button", null, "Use Face ID"); on.type = "button";
+      var no = el("button", "lock-back", "Not now (just remember me)"); no.type = "button";
+      var err = el("p", "lock-err"); err.hidden = true;
+      card.append(el("p", null, "Your password still works too."), on, no, err);
+      no.addEventListener("click", function () { plain(); });
+      on.addEventListener("click", function () {
+        on.disabled = true; no.disabled = true;
+        fidCreate(p.id).then(function (c) {
+          if (c.prf) return fidSave(p.id, c.id, c.prf, raw).then(function () { toast("Face ID is on for " + name + "."); go(); });
+          // this phone gave no secret while making the passkey: one more Face ID to finish
+          head("One more Face ID to finish.");
+          var fin = el("button", null, "Finish with Face ID"); fin.type = "button";
+          var skip = el("button", "lock-back", "Skip"); skip.type = "button";
+          card.append(fin, skip, err);
+          skip.addEventListener("click", function () { plain(); });
+          fin.addEventListener("click", function () {
+            fin.disabled = true;
+            fidAssert(c.id).then(function (s) { return fidSave(p.id, c.id, s, raw); }).then(function () { toast("Face ID is on for " + name + "."); go(); }, function () {
+              plain("Face ID couldn't be set up on this phone, so the app will just remember you.");
+            });
+          });
+        }, function (e) {
+          if (e && e.name === "NotAllowedError") { on.disabled = false; no.disabled = false; err.textContent = "Face ID was cancelled. Try again, or tap Not now."; err.hidden = false; return; }
+          plain("Face ID couldn't be set up on this phone, so the app will just remember you.");
+        });
+      });
+    }
     var pre = pick && profileOf(files, pick);
     if (pre) ask(pre); else chooser();
   }
 
   function boot() {
     fetchBoth().then(function (files) {
-      return keyGet().then(function (saved) { lockScreen(files, null, null, saved); });
+      return Promise.all([keyGet(), fidGet("main"), fidGet("sam")]).then(function (r) {
+        var fids = {}; if (r[1]) fids.main = r[1]; if (r[2]) fids.sam = r[2];
+        lockScreen(files, null, null, r[0], fids);
+      });
     }).catch(function () { bootEl.textContent = "Could not load. Check your internet and open the app again."; });
   }
 
@@ -380,7 +491,7 @@
       }).catch(function () { btn.textContent = "No internet right now"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); });
   }
   /* Log out: forget this profile on this phone, back to the profile chooser; its password is needed again */
-  function logOut() { keyDel(PROFILE).then(function () { location.reload(); }); }
+  function logOut() { Promise.all([keyDel(PROFILE), fidDel(PROFILE)]).then(function () { location.reload(); }); }
   window.TRIPAPP = {
     aboutButtons: function (h) {
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
@@ -391,13 +502,13 @@
     changes: changes,
     update: hardUpdate,
     logout: logOut,
-    lock: function () { location.reload(); } // back to the profile chooser; a remembered profile still opens without its password
+    lock: function () { location.reload(); } // back to the profile chooser; a remembered profile opens without its password, a Face ID one with Face ID
   };
 
   /* ---------- start the trip app ---------- */
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
   function start(bundle, cfg, key) {
-    VKEY = key;
+    VKEY = key; delete key.raw;
     BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {
