@@ -1239,6 +1239,43 @@ body::before { transition: none; }
 @keyframes tstout { to { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(.97); } }
 @media (min-width: 960px) { #toast { left: calc(50% + 124px); } }
 @media (prefers-reduced-motion: reduce) { #toast.pop, #toast.out { animation-duration: .01s; } #toast .tst-bar { animation-name: tstbar; } }
+/* ---------- SPLIT and DAY BY DAY up front, Dec 2026 ---------- */
+.splitc { position: relative; overflow: hidden; isolation: isolate; border-radius: 30px; padding: 20px 22px 22px; color: #fff; background: linear-gradient(150deg, var(--forest2, #17603F) 0%, var(--forest, #0E3B27) 100%); box-shadow: var(--lift); display: grid; gap: 4px; }
+.splitc::before { content: ""; position: absolute; z-index: -1; width: 280px; height: 280px; right: -120px; bottom: -150px; border-radius: 50%; background: radial-gradient(circle, rgba(201, 242, 122, .35), transparent 65%); }
+.splitc .sp-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.splitc .k { font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .75); }
+.sp-sync { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .12); border-radius: 999px; padding: 5px 10px; border: 0; }
+.sp-sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime, #C9F27A); }
+.sp-sync.s-offline i, .sp-sync.s-busy i, .sp-sync.s-idle i { background: #FFC56B; }
+.sp-sync.s-local i, .sp-sync.s-auth i { background: #FF8A7A; }
+.splitc .sp-who { margin: 10px 0 0; font-size: 17px; font-weight: 600; }
+.splitc .sp-v { margin: 0; font: 800 48px/1.05 var(--round, var(--font)); letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.splitc .sp-v small { font-size: 24px; font-weight: 700; opacity: .7; letter-spacing: -.02em; }
+.splitc .sp-acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.splitc .btn { background: var(--lime, #C9F27A); color: var(--forest, #0E3B27); }
+.splitc .btn.ghost { background: rgba(255, 255, 255, .14); color: #fff; }
+.sp-amt { display: inline-grid; justify-items: end; gap: 1px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sp-amt small { font-size: 11px; font-weight: 600; color: var(--sec); }
+.sp-amt.plus { color: var(--accent); }
+.sp-amt.minus { color: #D9603B; }
+.sp-amt.n { color: var(--sec); font-weight: 500; font-size: 13px; }
+.sp-q { display: grid; gap: 8px; }
+.sp-q .lb2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--sec); text-transform: uppercase; letter-spacing: .04em; }
+.sp-res { margin: 0; font-size: 17px; font-weight: 700; color: var(--accent); min-height: 1.2em; }
+.pfeat { display: grid; gap: 10px; margin: 18px 0 6px; }
+.pf-top { display: grid; gap: 8px; text-align: left; width: 100%; border: 0; font: inherit; color: var(--ink); background: var(--card); border-radius: 26px; padding: 18px 18px 16px; box-shadow: var(--shadow); cursor: pointer;
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--c, var(--accent)) 14%, transparent), transparent 60%); }
+.pf-k { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.pf-k .ic svg { width: 16px; height: 16px; }
+.pf-t { font: 700 24px/1.15 var(--serif); letter-spacing: -.01em; }
+.pf-tl { display: grid; gap: 6px; padding-left: 2px; }
+.pf-tl > span { display: grid; grid-template-columns: 52px 1fr; gap: 8px; font-size: 15px; line-height: 1.3; }
+.pf-tl b { font-weight: 700; color: var(--sec); font-variant-numeric: tabular-nums; }
+.pf-go { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: var(--accent); }
+.pf-go .ic svg { width: 16px; height: 16px; }
+.pf-strip { padding-bottom: 4px; }
+.pf-all { text-decoration: none; background: var(--fill); }
+@media (min-width: 960px) { .pfeat { margin-top: 22px; } }
 </style>
 </head>
 <body>
@@ -1253,6 +1290,6 @@ body::before { transition: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=b0199b6cad"></script>
+<script src="shell.js?v=fc1b6b381a"></script>
 </body>
 </html>
