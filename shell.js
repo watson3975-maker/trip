@@ -674,6 +674,56 @@
 
   /* ---------- start the trip app ---------- */
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
+  /* Pull down from the top of any page to check for an update, like Mail. A new app version or new trip data
+     reloads the app (same as "Get the newest version"); otherwise it says you are up to date. */
+  function pullToUpdate(cfg) {
+    if (pullToUpdate.on) return; pullToUpdate.on = true;
+    var ind = document.createElement("div"); ind.className = "ptr"; ind.setAttribute("aria-hidden", "true");
+    ind.innerHTML = '<i class="ptr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path class="pa" d="M12 5v13M6 12l6 6 6-6"/><path class="ps" d="M20 12a8 8 0 1 1-3-6.2"/><path class="pk" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span class="ptr-t">Pull to update</span>';
+    document.body.appendChild(ind);
+    var live = document.createElement("span"); live.className = "pin-live"; live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
+    var t = ind.querySelector(".ptr-t"), y0 = null, x0 = 0, pull = 0, busy = false, armed = false, MAX = 120, GO = 72;
+    function blocked(el) {
+      if (document.querySelector("dialog[open], .lock") || document.getElementById("shell").hidden) return true;
+      return !!(el && el.closest && el.closest(".mapbox, .g-dock, .g-log, input, textarea, select, .tabs, .dests, .chips, [data-noptr]"));
+    }
+    function show(p) {
+      ind.style.transform = "translate3d(-50%," + (p - 56).toFixed(1) + "px,0)";
+      ind.style.opacity = String(Math.min(1, p / 40));
+      ind.style.setProperty("--turn", Math.min(1, p / GO) * 180 + "deg");
+      var a = p >= GO; if (a !== armed) { armed = a; ind.classList.toggle("armed", a); t.textContent = a ? "Release to update" : "Pull to update"; if (a && navigator.vibrate) navigator.vibrate(8); }
+    }
+    function reset() { ind.classList.add("back"); ind.classList.remove("armed", "spin", "ok"); armed = false; show(0); setTimeout(function () { ind.classList.remove("back"); t.textContent = "Pull to update"; }, 300); }
+    document.addEventListener("touchstart", function (e) {
+      if (busy || e.touches.length !== 1 || window.scrollY > 0 || blocked(e.target)) { y0 = null; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pull = 0;
+    }, { passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (y0 === null) return;
+      var dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+      if (pull === 0 && (dy <= 0 || dx > dy || window.scrollY > 0)) { if (dy < 0 || dx > 10) y0 = null; return; }
+      if (e.cancelable) e.preventDefault(); // stop the page bouncing while pulling
+      pull = Math.min(MAX, dy * 0.55); show(pull);
+    }, { passive: false });
+    function end() {
+      if (y0 === null) return; y0 = null;
+      if (!armed) { reset(); return; }
+      busy = true; ind.classList.add("spin", "back"); show(GO); t.textContent = "Checking…"; live.textContent = "Checking for updates";
+      var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
+      reg.then(function (r) { return r && r.update(); }).catch(function () {})
+        .then(function () { return fetch("config.json", { cache: "no-store" }); })
+        .then(function (r) { return r.json(); })
+        .then(function (c) {
+          var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
+          if (c.v !== cfg.v || pc.build !== BUILD_ID) { t.textContent = "Updating…"; live.textContent = "Updating"; hardUpdate(); return; }
+          ind.classList.remove("spin"); ind.classList.add("ok"); t.textContent = "You're up to date"; live.textContent = "You're up to date";
+          setTimeout(function () { busy = false; reset(); }, 1100);
+        })
+        .catch(function () { ind.classList.remove("spin"); t.textContent = "No internet right now"; setTimeout(function () { busy = false; reset(); }, 1400); });
+    }
+    document.addEventListener("touchend", end, { passive: true });
+    document.addEventListener("touchcancel", function () { if (y0 !== null) { y0 = null; reset(); } }, { passive: true });
+  }
   function start(bundle, cfg, key) {
     VKEY = key; delete key.raw;
     BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
@@ -687,6 +737,7 @@
         return Promise.resolve(null);
       } };
       bootEl.hidden = true; document.getElementById("shell").hidden = false;
+      pullToUpdate(cfg);
       return loadScript("app.js?v=" + (cfg.v || ""));
     }).catch(function () { bootEl.hidden = false; bootEl.textContent = "Something went wrong. Close the app and open it again."; });
   }
