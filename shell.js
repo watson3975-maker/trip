@@ -212,6 +212,20 @@
   }
   function profileOf(files, id) { return files.profiles.filter(function (p) { return p.id === id; })[0] || null; }
 
+  /* Opening the app: the lock screen stays until the first page is drawn underneath, then it lifts away
+     (fades and grows slightly) while the page settles into place. */
+  function leave(wrap) {
+    var t0 = Date.now();
+    wrap.classList.add("lock-hold"); document.body.classList.add("app-enter");
+    (function wait() {
+      var v = document.getElementById("view");
+      if (!(v && v.children.length) && Date.now() - t0 < 3000) { requestAnimationFrame(wait); return; }
+      requestAnimationFrame(function () {
+        wrap.classList.add("lock-out"); document.body.classList.add("app-in");
+        setTimeout(function () { wrap.remove(); document.body.classList.remove("app-enter", "app-in"); }, 800);
+      });
+    })();
+  }
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
   /* how many digits each profile's passcode has; a profile not listed types a word passcode */
@@ -241,7 +255,7 @@
           if (fids[p.id]) {
             var rec = fids[p.id], fk;
             return fidUnlock(rec, p.id).then(function (k) { fk = k; return openVault(k, p.buf); }).then(function (bundle) {
-              PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, fk);
+              PROFILE = p.id; leave(wrap); start(bundle, p.cfg, fk);
             }, function (e) {
               if (fk) { delete fids[p.id]; fidDel(p.id); msg = "Your password changed. Please type the new one, then turn " + BIO + " on again."; }
               else if (rec.native && e && e.code === "21") { delete fids[p.id]; fidDel(p.id); msg = BIO + " needs setting up again. Type your password first."; }
@@ -252,7 +266,7 @@
           if (!saved[p.id]) return ask(p);
           b.disabled = true;
           var sk = saved[p.id];
-          openVault(sk, p.buf).then(function (bundle) { PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, sk); }, function () {
+          openVault(sk, p.buf).then(function (bundle) { PROFILE = p.id; leave(wrap); start(bundle, p.cfg, sk); }, function () {
             delete saved[p.id]; keyDel(p.id); msg = "Your password changed. Please type the new one."; ask(p);
           });
         });
@@ -277,7 +291,7 @@
         PROFILE = p.id;
         return fidAvailable().then(function (ok) {
           if (ok && !fids[p.id]) return offerFaceId(p, bundle, key);
-          return keyPut(key, p.id).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
+          return keyPut(key, p.id).then(function () { leave(wrap); start(bundle, p.cfg, key); });
         });
       }
       function check(value, fail) {
@@ -380,7 +394,7 @@
     /* After a password unlock: offer Face ID for next time. Each Face ID prompt needs its own tap on iPhone. */
     function offerFaceId(p, bundle, key) {
       var name = NAMES[p.id] || p.id, raw = key.raw;
-      function go() { wrap.remove(); start(bundle, p.cfg, key); }
+      function go() { leave(wrap); start(bundle, p.cfg, key); }
       function plain(note) { return keyPut(key, p.id).then(function () { if (note) toast(note); go(); }); }
       head("Open " + name + "'s profile with " + BIO + " next time?");
       var on = el("button", null, "Use " + BIO); on.type = "button";
@@ -721,6 +735,19 @@
         })
         .catch(function () { ind.classList.remove("spin"); t.textContent = "No internet right now"; setTimeout(function () { busy = false; reset(); }, 1400); });
     }
+    // coming back to the app: quietly check for a new version and offer it on the same pill
+    var lastCheck = Date.now();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible" || busy || Date.now() - lastCheck < 60000 || !navigator.onLine) return;
+      lastCheck = Date.now();
+      fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
+        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
+        if (c.v === cfg.v && pc.build === BUILD_ID) return;
+        busy = true; ind.classList.add("back", "avail", "armed"); show(GO); t.textContent = "Update ready · tap to load";
+        ind.onclick = function () { t.textContent = "Updating…"; ind.classList.add("spin"); hardUpdate(); };
+        setTimeout(function () { if (!ind.classList.contains("spin")) { ind.classList.remove("avail"); ind.onclick = null; busy = false; reset(); } }, 8000);
+      }).catch(function () {});
+    });
     document.addEventListener("touchend", end, { passive: true });
     document.addEventListener("touchcancel", function () { if (y0 !== null) { y0 = null; reset(); } }, { passive: true });
   }
