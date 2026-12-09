@@ -733,7 +733,22 @@
     var by = {}; all.forEach(function (x) { (by[x.grp] = by[x.grp] || []).push(x); });
     var out = [large("Packing", done + " of " + all.length + " ticked, one 20 kg suitcase", [h("a", { class: "btn sm soft", href: "#tasks" }, ic("check2"), "Tasks")]),
       h("div", { class: "progress" }, h("i", { style: "width:" + (done / (all.length || 1) * 100) + "%" }))];
+    var mode = S.packMode === "bag" ? "bag" : "type";
+    var seg = h("div", { class: "pk-seg", role: "group", "aria-label": "Sort the list" }, [["type", "By type"], ["bag", "By bag"]].map(function (m) {
+      return h("button", { type: "button", "aria-pressed": String(mode === m[0]), onclick: function () { S.packMode = m[0]; paint(true); } }, m[1]);
+    }));
+    out.push(seg);
     var cols = [[], []];
+    if (mode === "bag") {
+      var BAGS = [["wear", "Wear on flying days", "Coat, boots, jumper, jeans: 2 to 3 kg the scales never see"], ["cabin", "Backpack", "7 kg or less in total on Peach and VietJet. Everything valuable lives here"],
+        ["bag", "Suitcase", "20 kg or less on Peach, Airlink, VietJet and Jetstar. Nothing valuable"], ["buy", "Buy on the way", "Heavy or cheap things to get there, not carry from home"], ["do", "Jobs", "Before you leave and along the way"]];
+      BAGS.forEach(function (b, i) {
+        var l = all.filter(function (x) { return x.tag === b[0]; }), n = l.filter(function (x) { return x.done; }).length;
+        if (l.length) cols[i < 2 ? 0 : 1].push(group(b[1], h("span", { class: "r" }, n + " of " + l.length), list(l.map(packCell)), "bag-" + b[0], b[2]));
+      });
+      out.push(h("div", { class: "cols" }, h("div", { class: "col" }, cols[0]), h("div", { class: "col" }, cols[1])));
+      return out;
+    }
     cols[0].push(group("The plan", null, h("div", { class: "list pk-plan" }, h("ol", null, P.plan.map(function (t) { return h("li", null, t); }))), "plan"));
     P.groups.forEach(function (g, i) {
       var list_ = by[g.id] || [], n = list_.filter(function (x) { return x.done; }).length;

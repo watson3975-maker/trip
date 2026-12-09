@@ -1049,6 +1049,9 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 :root[data-theme="dark"] .pk-tag.t-wear { color: #FFB340; } :root[data-theme="dark"] .pk-tag.t-cabin { color: #64A8FF; } :root[data-theme="dark"] .pk-tag.t-buy { color: #5FD47F; } :root[data-theme="dark"] .pk-tag.t-do { color: #D29BF0; }
 .cell.pk label { cursor: pointer; min-width: 0; }
 .pk-plan ol { margin: 0; padding: 14px 16px 14px 34px; display: grid; gap: 10px; font-size: 15px; line-height: 1.4; }
+.pk-seg { display: inline-flex; gap: 2px; padding: 2px; margin: 4px 0 8px; border-radius: 10px; background: var(--fill); }
+.pk-seg button { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 8px; color: var(--sec); cursor: pointer; }
+.pk-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .pk-plan li::marker { color: var(--sec); font-weight: 600; }
 </style>
 </head>
@@ -1064,6 +1067,6 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=096eba065f"></script>
+<script src="shell.js?v=827f261786"></script>
 </body>
 </html>
