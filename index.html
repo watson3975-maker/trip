@@ -1315,6 +1315,8 @@ body.app-in #view { transform: none; }
 body.app-in .tabs { translate: 0 0; }
 .ptr.avail { pointer-events: auto; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .boot img, .boot span, .lock-card > *, .lock-profs .lock-prof { animation: none; } .lock, body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .2s; } body.app-enter #view, body.app-enter .tabs { transform: none; translate: none; } }
+/* pull to update: the page moves with the finger, springs back after */
+#view.ptr-back, .top.ptr-back { transition: transform .45s var(--spring); }
 </style>
 </head>
 <body>
@@ -1329,6 +1331,6 @@ body.app-in .tabs { translate: 0 0; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=9d9cf29879"></script>
+<script src="shell.js?v=f8a9fcc4ee"></script>
 </body>
 </html>

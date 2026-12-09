@@ -701,8 +701,18 @@
       if (document.querySelector("dialog[open], .lock") || document.getElementById("shell").hidden) return true;
       return !!(el && el.closest && el.closest(".mapbox, .g-dock, .g-log, input, textarea, select, .tabs, .dests, .chips, [data-noptr]"));
     }
-    function show(p) {
-      ind.style.transform = "translate3d(-50%," + (p - 56).toFixed(1) + "px,0)";
+    // the page itself follows the finger, and the pill sits in the gap it opens above, like Mail
+    var page = [document.getElementById("view"), document.querySelector(".top")];
+    function movePage(p, anim) {
+      page.forEach(function (el) {
+        if (!el) return;
+        el.classList.toggle("ptr-back", !!anim);
+        el.style.transform = p > 0 ? "translate3d(0," + p.toFixed(1) + "px,0)" : "";
+      });
+    }
+    function show(p, still) {
+      if (!still) movePage(p, ind.classList.contains("back"));
+      ind.style.transform = "translate3d(-50%," + (still ? p - 56 : Math.max(p / 2 - 20, p - 56)).toFixed(1) + "px,0)";
       ind.style.opacity = String(Math.min(1, p / 40));
       ind.style.setProperty("--turn", Math.min(1, p / GO) * 180 + "deg");
       var a = p >= GO; if (a !== armed) { armed = a; ind.classList.toggle("armed", a); t.textContent = a ? "Release to update" : "Pull to update"; if (a && navigator.vibrate) navigator.vibrate(8); }
@@ -743,7 +753,7 @@
       fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
         var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
         if (c.v === cfg.v && pc.build === BUILD_ID) return;
-        busy = true; ind.classList.add("back", "avail", "armed"); show(GO); t.textContent = "Update ready · tap to load";
+        busy = true; ind.classList.add("back", "avail", "armed"); show(GO, true); t.textContent = "Update ready · tap to load";
         ind.onclick = function () { t.textContent = "Updating…"; ind.classList.add("spin"); hardUpdate(); };
         setTimeout(function () { if (!ind.classList.contains("spin")) { ind.classList.remove("avail"); ind.onclick = null; busy = false; reset(); } }, 8000);
       }).catch(function () {});
