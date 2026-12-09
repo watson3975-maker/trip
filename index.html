@@ -1317,6 +1317,28 @@ body.app-in .tabs { translate: 0 0; }
 @media (prefers-reduced-motion: reduce) { .boot img, .boot span, .lock-card > *, .lock-profs .lock-prof { animation: none; } .lock, body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .2s; } body.app-enter #view, body.app-enter .tabs { transform: none; translate: none; } }
 /* pull to update: the page moves with the finger, springs back after */
 #view.ptr-back, .top.ptr-back { transition: transform .45s var(--spring); }
+/* ---------- profile picker, Dec 2026: quieter and more refined. Small mark, serif title, two large portrait
+   avatars with a soft glass ring, no boxes; the globe lines drift slowly behind ---------- */
+.lock::before { animation: globedrift 120s linear infinite; }
+@keyframes globedrift { to { rotate: 360deg; } }
+.lock-card.choose { max-width: 360px; gap: 0; }
+.lock-card.choose > img { width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 22px; box-shadow: 0 14px 34px rgba(0, 0, 0, .4), 0 0 0 .5px rgba(255, 255, 255, .14); }
+.lock-card .lock-eyebrow { font: 700 11px/1 var(--font); letter-spacing: .28em; text-transform: uppercase; color: var(--lime, #C9F27A); opacity: .85; margin-bottom: 10px; }
+.lock-card.choose h1 { font-size: 40px; letter-spacing: -.025em; line-height: 1.05; }
+.lock-card.choose > p { margin-top: 10px; font-size: 16px; color: rgba(255, 255, 255, .62); letter-spacing: .005em; }
+.lock-card.choose .lock-profs { grid-template-columns: repeat(2, 128px); justify-content: center; gap: 28px; margin-top: 44px; }
+.lock-card.choose .lock-prof { padding: 0; gap: 12px; background: none; box-shadow: none; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform .35s var(--spring); }
+.lock-card.choose .lock-prof:active { background: none; transform: scale(.94); }
+.lock-card.choose .lock-prof .av { position: relative; width: 112px; height: 112px; font: 600 44px/1 var(--serif); letter-spacing: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .18), 0 0 0 7px rgba(255, 255, 255, .05), 0 22px 44px -12px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .35);
+  transition: box-shadow .3s; }
+.lock-card.choose .lock-prof .av::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(160deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 45%); pointer-events: none; }
+.lock-card.choose .lock-prof:active .av { box-shadow: 0 0 0 1px rgba(201, 242, 122, .6), 0 0 0 7px rgba(201, 242, 122, .14), 0 16px 34px -12px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.lock-card.choose .lock-prof .nm { font: 600 17px/1.2 var(--font); letter-spacing: .01em; }
+.lock-card.choose .lock-prof .rm { margin-top: -6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); }
+.lock-card.choose .lock-err { margin-top: 26px; }
+@media (max-height: 640px) { .lock-card.choose .lock-profs { margin-top: 30px; } .lock-card.choose .lock-prof .av { width: 96px; height: 96px; font-size: 38px; } }
+@media (prefers-reduced-motion: reduce) { .lock::before { animation: none; } }
 </style>
 </head>
 <body>
@@ -1331,6 +1353,6 @@ body.app-in .tabs { translate: 0 0; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=b4cb3e5bf5"></script>
+<script src="shell.js?v=c27328387f"></script>
 </body>
 </html>
