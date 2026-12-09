@@ -479,7 +479,7 @@
       foot = [pf("Check in", fd(it.date)), pf("Nights", String(gap(pd(it.date), pd(it.end)))), pf("Ref", it.status === "free" ? "Not needed" : it.ref)];
     } else {
       body = h("div", null, h("p", { class: "pt" }, it.title), it.price ? h("p", { class: "pm" }, it.price) : null);
-      foot = [pf("My share", it.low !== undefined ? range(it.low, it.high) : "Free"), pf("Who", it.who === "both" ? "Both of us" : "Just me"), pf("Ref", it.ref)];
+      foot = [pf("My share", it.low !== undefined ? range(it.low, it.high) : it.status === "payhotel" ? "Pay there" : "Free"), pf("Who", it.who === "both" ? "Both of us" : "Just me"), pf("Ref", it.ref)];
     }
     var extra = needsAction(it) ? h("p", { class: "pmiss" }, STATUS[it.status]) : missingText(it) ? h("p", { class: "pmiss" }, missingText(it)) : null;
     return h("button", { class: "pass", type: "button", "data-ch": it.ch, "aria-label": it.title, onclick: function () { openItem(it.id); } }, head, body, h("i", { class: "perf", "aria-hidden": "true" }), h("div", { class: "pf" }, foot), extra);
