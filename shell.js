@@ -239,12 +239,13 @@
     var card = document.createElement("div"); card.className = "lock-card"; wrap.appendChild(card);
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
     function head(sub) {
-      card.replaceChildren(); card.classList.remove("pin", "busy", "shake");
+      card.replaceChildren(); card.classList.remove("pin", "busy", "shake", "choose");
       var img = el("img"); img.src = "icon-180.png"; img.alt = "";
       card.append(img, el("h1", null, "World Tour"), el("p", null, sub));
     }
     function chooser() {
-      head("Who's opening the app?");
+      head("Who's travelling?"); card.classList.add("choose");
+      card.insertBefore(el("span", "lock-eyebrow", "EOY 2026"), card.children[1]);
       var row = el("div", "lock-profs");
       files.profiles.forEach(function (p) {
         var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
@@ -273,9 +274,6 @@
         row.appendChild(b);
       });
       card.appendChild(row);
-      var up = el("button", "lock-back", "Get the newest version"); up.type = "button";
-      up.addEventListener("click", function () { hardUpdate(up); });
-      card.appendChild(up);
       if (msg) { var e = el("p", "lock-err", msg); card.appendChild(e); msg = null; }
     }
     /* iPhone style passcode: a number pad for numeric codes, a passcode field for word codes */
