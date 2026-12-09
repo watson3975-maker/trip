@@ -12,7 +12,7 @@
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  var STATUS = { paid: "Paid", payhotel: "Pay at hotel", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
+  var STATUS = { paid: "Paid", payhotel: "Pay there", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
   var KIND = { flight: "Flight", train: "Train", stay: "Stay", car: "Car", other: "Admin", cost: "Cost" };
   var KIND_IC = { flight: "plane", train: "train", stay: "bed", car: "car", other: "doc", cost: "doc" };
   var FILE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf" };
@@ -500,7 +500,7 @@
       foot = [pf("Check in", fd(it.date)), pf("Nights", String(gap(pd(it.date), pd(it.end)))), pf("Ref", it.status === "free" ? "Not needed" : it.ref)];
     } else {
       body = h("div", null, h("p", { class: "pt" }, it.title), it.price ? h("p", { class: "pm" }, it.price) : null);
-      foot = [pf("My share", it.low !== undefined ? range(it.low, it.high) : "Free"), pf("Who", it.who === "both" ? "Both of us" : "Just me"), pf("Ref", it.ref)];
+      foot = [pf("My share", it.low !== undefined ? range(it.low, it.high) : it.status === "payhotel" ? "Pay there" : "Free"), pf("Who", it.who === "both" ? "Both of us" : "Just me"), pf("Ref", it.ref)];
     }
     var extra = needsAction(it) ? h("p", { class: "pmiss" }, STATUS[it.status]) : missingText(it) ? h("p", { class: "pmiss" }, missingText(it)) : null;
     return h("button", { class: "pass", type: "button", "data-ch": it.ch, "aria-label": it.title, onclick: function () { openItem(it.id); } }, head, body, h("i", { class: "perf", "aria-hidden": "true" }), h("div", { class: "pf" }, foot), extra);
@@ -1312,7 +1312,7 @@
   function itemSheet(it) {
     var c = chapter(it.ch), kids = [shead(KIND_IC[it.kind], it.ch, it.title, [KIND[it.kind], c ? c.name : "Whole trip", it.who === "both" ? "both of us" : "just me"].join(", "))];
     kids.push(h("div", { class: "seg", role: "group", "aria-label": "Status" }, Object.keys(STATUS).map(function (k) {
-      return h("button", { type: "button", "aria-pressed": String(it.status === k), disabled: !S.db || null, onclick: function () { setStatus(it, k); } }, k === "payhotel" ? "At hotel" : k === "decide" ? "Decide" : k === "free" ? "Free" : STATUS[k]);
+      return h("button", { type: "button", "aria-pressed": String(it.status === k), disabled: !S.db || null, onclick: function () { setStatus(it, k); } }, k === "payhotel" ? "Pay there" : k === "decide" ? "Decide" : k === "free" ? "Free" : STATUS[k]);
     })));
     if (it.kind === "flight") kids.push(h("div", { style: "display:grid;gap:8px" }, it.legs.map(function (l) {
       return h("div", { class: "legcard", "data-ch": it.ch }, h("span", { class: "when" }, fd(l.date || it.date) + (l.no ? ", " + l.no : "") + (l.plus ? ", lands the next day" : "")),
