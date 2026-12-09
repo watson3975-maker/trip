@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EOY Trip 2.0</title>
+<title>World Tour</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Trip">
-<meta name="theme-color" content="#F3F4F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#07080B" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="World Tour">
+<meta name="theme-color" content="#EEF3EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050D09" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -1053,6 +1053,143 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 .pk-seg button { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 8px; color: var(--sec); cursor: pointer; }
 .pk-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .pk-plan li::marker { color: var(--sec); font-weight: 600; }
+/* ---------- WORLD TOUR, Dec 2026: evergreen. Sage ground, forest green accent, explorer serif titles,
+   a forest hero card, liquid glass tab bar and an iPhone style passcode screen ---------- */
+:root {
+  --bg: #EEF3EE; --card: #FFFFFF; --fill: #E0E9E2; --fill2: #E8EFE9; --ink: #0B1A12; --ink2: #22352A; --sec: rgba(28, 52, 38, .62); --ter: rgba(28, 52, 38, .3);
+  --sep: rgba(28, 52, 38, .12); --blue: #0F8A55; --blue-bg: rgba(15, 138, 85, .11); --accent: #0F8A55;
+  --forest: #0E3B27; --forest2: #17603F; --mint: #9BE7B8; --lime: #C9F27A;
+  --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --shadow: 0 1px 2px rgba(12, 40, 24, .05), 0 8px 26px rgba(12, 40, 24, .07);
+  --lift: 0 2px 6px rgba(12, 40, 24, .07), 0 18px 40px rgba(12, 40, 24, .14);
+  --glass: color-mix(in srgb, #FFFFFF 62%, transparent);
+  --glass-edge: inset 0 .5px 0 rgba(255, 255, 255, .9), 0 0 0 .5px rgba(12, 40, 24, .1);
+  --c-home: #0F8A55; --c2-home: #5CC98B; --c-trip: #4F6B5B; --c-air: #4F6B5B; --c2-air: #8AA595;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #050D09; --card: #0F1A14; --fill: #1B2A21; --fill2: #14211A; --ink: #EDF6F0; --ink2: #D2E2D8; --sec: rgba(220, 238, 226, .6); --ter: rgba(220, 238, 226, .28);
+  --sep: rgba(220, 238, 226, .1); --blue: #3DD68C; --blue-bg: rgba(61, 214, 140, .15); --accent: #3DD68C;
+  --forest: #0C3322; --forest2: #145A3A;
+  --shadow: 0 0 0 .5px rgba(255, 255, 255, .06); --lift: 0 0 0 .5px rgba(255, 255, 255, .08), 0 20px 50px rgba(0, 0, 0, .5);
+  --glass: color-mix(in srgb, #16251C 58%, transparent); --glass-edge: inset 0 .5px 0 rgba(255, 255, 255, .14), 0 0 0 .5px rgba(255, 255, 255, .08);
+  --c-home: #3DD68C; --c2-home: #8BE8B4;
+} }
+:root[data-theme="dark"] {
+  --bg: #050D09; --card: #0F1A14; --fill: #1B2A21; --fill2: #14211A; --ink: #EDF6F0; --ink2: #D2E2D8; --sec: rgba(220, 238, 226, .6); --ter: rgba(220, 238, 226, .28);
+  --sep: rgba(220, 238, 226, .1); --blue: #3DD68C; --blue-bg: rgba(61, 214, 140, .15); --accent: #3DD68C; --forest: #0C3322; --forest2: #145A3A;
+  --glass: color-mix(in srgb, #16251C 58%, transparent); --glass-edge: inset 0 .5px 0 rgba(255, 255, 255, .14), 0 0 0 .5px rgba(255, 255, 255, .08);
+}
+body[data-view] { --accent: var(--blue); }
+body::before { opacity: .8; background: radial-gradient(120% 70% at 10% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 70%), radial-gradient(80% 50% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 70%); }
+body[data-view="today"]::before { opacity: .6; }
+
+/* explorer serif for the big titles */
+.lt h1, .hplace, .lock-card h1, .side .app, .top-in .app-n { font-family: var(--serif); font-weight: 700; letter-spacing: -.02em; }
+.lt h1 { font-size: 38px; }
+.lt .date { color: var(--accent); }
+.side .app i { background: linear-gradient(160deg, #2FB673, #0E5A39); }
+.nb.add { background: var(--forest); color: #fff; box-shadow: 0 6px 16px -4px rgba(14, 59, 39, .45); }
+.nb.ask-btn { background: linear-gradient(135deg, #5CC98B, #0F8A55 55%, #0E3B27); box-shadow: 0 6px 16px -6px #0F8A55; }
+
+/* Today hero: a forest card, the stop in serif, lime details */
+.hero { color: #fff; background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c, #0F8A55) 45%, transparent), transparent 60%), linear-gradient(160deg, var(--forest2), var(--forest) 70%);
+  box-shadow: 0 24px 50px -22px rgba(14, 59, 39, .7), 0 2px 6px rgba(0, 0, 0, .08); }
+.hero::before { background: radial-gradient(circle, rgba(201, 242, 122, .22), transparent 65%); }
+.hero::after { opacity: .35; filter: invert(1) brightness(2); }
+.hero-main, .hero .hplace { color: #fff; }
+.hero-top .hdate { color: rgba(255, 255, 255, .75); }
+.hero-top .hpct { background: rgba(201, 242, 122, .16); color: var(--lime); }
+.hk { color: var(--lime); }
+.hcount span, .jlabels { color: rgba(255, 255, 255, .7); }
+.jstrip b { background: #fff; box-shadow: 0 0 0 3px var(--forest); }
+.hstats a { color: #fff; background: rgba(255, 255, 255, .09); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .2), inset 0 0 0 .5px rgba(255, 255, 255, .08); }
+.hstats a:active { background: rgba(255, 255, 255, .18); }
+.hstats span { color: rgba(255, 255, 255, .7); }
+
+/* controls in green */
+.chips button[aria-pressed="true"] { background: var(--forest); color: #fff; }
+:root[data-theme="dark"] .chips button[aria-pressed="true"] { background: var(--accent); color: #04140B; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chips button[aria-pressed="true"] { background: var(--accent); color: #04140B; } }
+.seg button[aria-pressed="true"] { color: var(--forest); }
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { color: var(--ink); } }
+.app-btns button.pri { background: var(--forest); color: #fff; }
+
+/* money: forest card */
+.total { background: linear-gradient(155deg, var(--forest2), var(--forest) 60%, #08261A); }
+.total::before { background: radial-gradient(circle, rgba(201, 242, 122, .28), transparent 65%); }
+
+/* ---------- liquid glass tab bar ---------- */
+@media (max-width: 959px) {
+  .tabs { touch-action: none; isolation: isolate; padding: 5px; border-radius: 36px; background: var(--glass);
+    -webkit-backdrop-filter: blur(14px) saturate(1.9) brightness(1.04); backdrop-filter: blur(14px) saturate(1.9) brightness(1.04);
+    box-shadow: var(--glass-edge), inset 0 -1px 1px rgba(255, 255, 255, .25), 0 16px 40px -8px rgba(12, 40, 24, .22), 0 2px 6px rgba(12, 40, 24, .06); }
+  .tabs::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 42%); mix-blend-mode: soft-light; }
+  .tabs a { z-index: 1; background: none !important; color: var(--sec); transition: color .25s, transform .35s var(--spring); }
+  .tabs a[aria-current="page"] { color: var(--accent); }
+  .tabs a.hot { color: var(--accent); }
+  .tabs.drag a[aria-current="page"]:not(.hot) { color: var(--sec); }
+  .tabs .lens { position: absolute; z-index: 0; left: 0; top: 5px; bottom: 5px; border-radius: 30px; pointer-events: none; opacity: 0;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .55)), color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, .2)));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 1px rgba(255, 255, 255, .35), inset 0 0 0 .5px color-mix(in srgb, var(--accent) 25%, transparent), 0 1px 3px rgba(12, 40, 24, .08);
+    transition: transform .5s var(--spring), width .4s var(--spring), opacity .2s, scale .35s var(--spring), box-shadow .3s, background .3s; }
+  .tabs.still .lens { transition: none; }
+  /* pressed: the glass lifts off the bar, grows and turns clear like a lens */
+  .tabs.press .lens.lens { scale: 1.16 1.22; background: rgba(255, 255, 255, .16); -webkit-backdrop-filter: blur(2px) saturate(2.2) brightness(1.08); backdrop-filter: blur(2px) saturate(2.2) brightness(1.08);
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 0 -2px 3px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 0 18px rgba(255, 255, 255, .25), 0 10px 26px -6px rgba(12, 40, 24, .3); }
+  .tabs.drag .lens { transition: transform .12s linear, width .3s var(--spring), scale .35s var(--spring), box-shadow .3s, background .3s; }
+  .tabs.press a.hot .ic { transform: scale(1.14); }
+  .tabs a:active .ic { transform: none; }
+}
+:root[data-theme="dark"] .tabs .lens { background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tabs .lens { background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); } }
+@media (prefers-reduced-motion: reduce) { .tabs .lens { transition: opacity .2s; } }
+
+/* ---------- lock screen: evergreen with a faint globe ---------- */
+.lock { background:
+  radial-gradient(80% 55% at 15% 0%, rgba(92, 201, 139, .45), transparent 60%),
+  radial-gradient(70% 50% at 100% 35%, rgba(201, 242, 122, .18), transparent 60%),
+  radial-gradient(90% 60% at 30% 105%, rgba(15, 138, 85, .5), transparent 60%), #06170F; }
+.lock::before { content: ""; position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; translate: -50% -50%; pointer-events: none; opacity: .09;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='white' stroke-width='.6'%3E%3Ccircle cx='100' cy='100' r='96'/%3E%3Cellipse cx='100' cy='100' rx='40' ry='96'/%3E%3Cellipse cx='100' cy='100' rx='72' ry='96'/%3E%3Cpath d='M4 100h192M14 56h172M14 144h172M40 22h120M40 178h120'/%3E%3C/svg%3E"); }
+.lock-card { position: relative; }
+.lock-card button { color: var(--forest, #0E3B27); }
+.lock-prof .av { background: linear-gradient(135deg, #5CC98B, #0F6B43); }
+.lock-prof .av-sam { background: linear-gradient(135deg, #C9F27A, #4FA65A); color: #0E3B27; }
+
+/* passcode */
+.lock-card.pin { max-width: 320px; gap: 0; justify-items: center; }
+.lock-card.pin .av { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font: 800 22px/1 var(--font); color: #fff; background: linear-gradient(135deg, #5CC98B, #0F6B43); box-shadow: 0 8px 20px rgba(0, 0, 0, .25); }
+.lock-card.pin .av-sam { background: linear-gradient(135deg, #C9F27A, #4FA65A); color: #0E3B27; }
+.lock-card .pin-t { font: 400 21px/1.2 var(--font); letter-spacing: 0; margin-top: 14px; }
+.lock-card .pin-s { font-size: 14px; margin-top: 4px; color: rgba(255, 255, 255, .6); }
+.pin-dots { display: flex; gap: 22px; justify-content: center; margin: 26px 0 8px; height: 14px; }
+.pin-dots i { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px rgba(255, 255, 255, .9); transition: background-color .12s, transform .2s var(--spring); }
+.pin-dots i.on { background: #fff; }
+.busy .pin-dots i.on { animation: pinwait 1s ease-in-out infinite; }
+.busy .pin-dots i:nth-child(2) { animation-delay: .12s; } .busy .pin-dots i:nth-child(3) { animation-delay: .24s; } .busy .pin-dots i:nth-child(4) { animation-delay: .36s; }
+@keyframes pinwait { 50% { opacity: .35; transform: scale(.8); } }
+.shake { animation: pinshake .42s cubic-bezier(.36, .07, .19, .97); }
+@keyframes pinshake { 15%, 85% { translate: -12px 0; } 30%, 70% { translate: 12px 0; } 45% { translate: -9px 0; } 60% { translate: 6px 0; } }
+.pin-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lock-card .pin-err { min-height: 20px; font-size: 14px; margin: 4px 0 6px; }
+.lock-card .pin-err[hidden] { display: block !important; visibility: hidden; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 78px); gap: 16px 26px; justify-content: center; margin-top: 10px; }
+.lock-card .pin-key { width: 78px; height: 78px; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 0; padding: 0; color: #fff;
+  background: rgba(255, 255, 255, .13); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .25);
+  transition: background-color .35s ease-out; }
+.lock-card .pin-key:active { background: rgba(255, 255, 255, .42); transition: none; }
+.pin-key b { font: 400 36px/1 var(--font); letter-spacing: 0; }
+.pin-key small { font: 600 10px/1 var(--font); letter-spacing: .2em; margin-top: 2px; padding-left: .2em; min-height: 10px; opacity: .9; }
+.pin-key[data-k="0"] { padding-bottom: 8px; }
+.lock-card .pin-rm { height: 78px; background: none; color: #fff; font-weight: 400; font-size: 17px; }
+.lock-card .pin-back { margin-top: 22px; font-size: 15px; }
+.lock-card .pin-word { display: flex; grid-template-columns: none; gap: 8px; width: 100%; margin-top: 22px; }
+.lock-card .pin-word input[type=password] { flex: 1; height: 50px; border-radius: 14px; text-align: center; letter-spacing: .1em; font-size: 18px; }
+.lock-card .pin-go { flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; padding: 0; background: #fff; color: var(--forest, #0E3B27); }
+.pin-word + .pin-err { margin-top: 10px; }
+@media (max-height: 640px) { .pin-pad { grid-template-columns: repeat(3, 68px); gap: 12px 22px; } .lock-card .pin-key, .lock-card .pin-rm { width: 68px; height: 68px; } .pin-key b { font-size: 30px; } .pin-dots { margin-top: 18px; } }
 </style>
 </head>
 <body>
@@ -1067,6 +1204,6 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=29d57f4c54"></script>
+<script src="shell.js?v=649992ca8c"></script>
 </body>
 </html>
