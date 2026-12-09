@@ -1055,7 +1055,7 @@
     var out = [];
     function hit() { var hay = Array.prototype.join.call(arguments, " ").toLowerCase(); return !q || q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; }); }
     var actions = [["New task", "check2", openNewTask], ["Log spending", "coins", openSpend], ["Attach a ticket", "clip", openAttach], ["Calendar", "cal", function () { S.tripMode = "cal"; remember(); if (S.view === "trip") paint(true); else location.hash = "trip"; }]];
-    if (G.sample) actions.push(["Ask the trip guide", "spark", guideOpen]);
+    actions.push(["Ask the trip guide", "spark", guideOpen]);
     var m = /(\d{1,2})\s*(dec|jan|feb)/.exec(q) || /(dec|jan|feb)\w*\s*(\d{1,2})/.exec(q);
     if (m) {
       var digitsFirst = /\d/.test(m[1]), dnum = +(digitsFirst ? m[1] : m[2]), mon = digitsFirst ? m[2] : m[1];
@@ -1560,6 +1560,7 @@
     }
     G.turns.forEach(function (t, i) {
       if (t.role === "user") log.appendChild(h("div", { class: "msg me" + (t.voice ? " voice" : "") }, t.voice ? ic("mic") : null, t.content));
+      else if (t.hand) log.appendChild(handCard(t));
       else {
         var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }), body = h("div", { class: "ai-body" });
         renderAnswer(body, t.content, false); b.appendChild(body);
@@ -1592,23 +1593,24 @@
     G.speaking = idx; speechSynthesis.speak(u); drawLog();
   }
   function speakStop() { if (window.speechSynthesis) speechSynthesis.cancel(); G.speaking = null; drawLog(); }
-  function micSet(on) {
+  function micSet(on, finishing, sending) {
     G.listening = on;
-    var dock = $("#g-dock"), mic = $("#g-mic"), wave = $("#g-wave");
-    if (dock) dock.classList.toggle("listening", on);
-    if (mic) { mic.classList.toggle("on", on); mic.setAttribute("aria-label", on ? "Stop and send" : "Ask by voice"); }
+    var dock = $("#g-dock"), mic = $("#g-mic"), wave = $("#g-wave"), lab = $("#g-lab"), input = $("#g-in");
+    if (dock) { dock.classList.toggle("listening", on); dock.classList.toggle("finishing", !!finishing); }
+    if (mic) { mic.classList.toggle("on", on); mic.replaceChildren(ic(on ? "stop" : "mic")); mic.setAttribute("aria-label", on ? "Stop listening" : "Ask by voice"); }
     if (wave) wave.hidden = !on;
-    var input = $("#g-in"); if (input) input.placeholder = on ? "Listening… tap to send, or just stop talking" : "Ask about the trip…";
+    if (lab) { lab.hidden = !on; lab.textContent = finishing ? (sending ? "Finishing, then sending…" : "Finishing…") : "Listening…"; }
+    if (input) { input.readOnly = on; input.placeholder = on ? "Start talking…" : "Ask about the trip…"; grow(input); if (input.value) input.scrollTop = input.scrollHeight; }
   }
   /* Dictation. iPhone's speech recognition is unreliable: stop() often never fires onend (above all in the
      home-screen app), results repeat, and nothing stops it on silence. So the app keeps its own state:
      stopping ends listening at once and sends what is in the box, without waiting for the recogniser,
      and a silence timer stops it by itself. Text updates are batched to one per frame so taps stay free. */
-  var MIC_SILENCE = 1800, MIC_NOTHING = 8000, MIC_MAX = 60000;
+  var MIC_SILENCE = 2600, MIC_NOTHING = 9000, MIC_MAX = 90000, MIC_TAIL = 900, MIC_TAIL_MAX = 3000;
   function micTimers(clear) {
     clearTimeout(G.recQuiet); clearTimeout(G.recCap); G.recQuiet = G.recCap = null;
-    if (clear) return;
-    G.recQuiet = setTimeout(function () { micStop(!!(G.recHeard && G.recText.trim())); }, G.recHeard ? MIC_SILENCE : MIC_NOTHING);
+    if (clear || G.recFinishing) return;
+    G.recQuiet = setTimeout(function () { if (G.recHeard && G.recText.trim()) micStop(true); else micFinish(false); }, G.recHeard ? MIC_SILENCE : MIC_NOTHING);
     G.recCap = setTimeout(function () { micStop(true); }, Math.max(1000, MIC_MAX - (Date.now() - G.recT0)));
   }
   function micJoin(results) {
@@ -1624,6 +1626,10 @@
     }
     return acc;
   }
+  function micShow(input) {
+    var v = G.recBase + G.recText;
+    if (input.value !== v) { input.value = v; grow(input); input.scrollTop = input.scrollHeight; }
+  }
   function micStart() {
     var input = $("#g-in");
     if (!SR) { toast("Voice isn't available here. Use the mic on your keyboard instead."); if (input) input.focus(); return; }
@@ -1632,54 +1638,70 @@
     if (input) input.blur();
     var rec;
     try { rec = new SR(); } catch (err) { toast("Voice could not start. Try again."); return; }
-    G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recText = ""; G.recHeard = false; G.recT0 = Date.now(); G.recRaf = 0;
+    G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recText = ""; G.recHeard = false; G.recT0 = Date.now(); G.recRaf = 0; G.recFinishing = false;
     rec.lang = "en-AU"; rec.interimResults = true; rec.continuous = true;
     rec.onresult = function (e) {
       if (G.rec !== rec) return;
       var t = micJoin(e.results);
-      if (t && t !== G.recText) { G.recText = t; G.recHeard = true; micTimers(); }
-      if (!G.recRaf) G.recRaf = requestAnimationFrame(function () {
-        G.recRaf = 0;
-        if (G.rec !== rec) return;
-        var v = G.recBase + G.recText;
-        if (input.value !== v) { input.value = v; grow(input); }
-      });
+      if (t && t !== G.recText) {
+        G.recText = t; G.recHeard = true;
+        if (G.recFinishing) micTail(); else micTimers();
+      }
+      if (!G.recRaf) G.recRaf = requestAnimationFrame(function () { G.recRaf = 0; if (G.rec === rec) micShow(input); });
     };
     rec.onerror = function (e) {
       if (G.rec !== rec) return;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Allow the microphone for this app in Settings to ask by voice."); micStop(false); }
-      else if (e.error === "no-speech" || e.error === "aborted") micStop(!!G.recText.trim());
-      else { toast("Voice stopped. Try again."); micStop(false); }
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Allow the microphone for this app in Settings to ask by voice."); micFinish(false); }
+      else if (e.error === "no-speech" || e.error === "aborted") micFinish(G.recFinishing ? G.recSendAfter : !!G.recText.trim());
+      else { toast("Voice stopped. Try again."); micFinish(false); }
     };
-    rec.onend = function () { if (G.rec === rec) micStop(true); };
+    rec.onend = function () { if (G.rec === rec) micFinish(G.recFinishing ? G.recSendAfter : true); };
     try { rec.start(); } catch (err) { G.rec = null; toast("Voice could not start. Try again."); return; }
     micSet(true); micTimers();
     if (navigator.vibrate) navigator.vibrate(8);
   }
-  // Ends listening right away (the UI never waits for the recogniser) and sends the words if asked.
+  // While finishing, wait until the words stop changing (or the recogniser ends), with a hard limit.
+  function micTail() {
+    clearTimeout(G.recTail);
+    var left = MIC_TAIL_MAX - (Date.now() - G.recStopT);
+    G.recTail = setTimeout(function () { micFinish(G.recSendAfter); }, Math.max(0, Math.min(MIC_TAIL, left)));
+  }
+  // send: stop listening, but let the last words come through first. A second tap sends at once.
   function micStop(send) {
+    send = send !== false;
+    if (!G.rec && !G.listening) return;
+    if (!G.rec) { micFinish(send); return; }
+    if (G.recFinishing) { if (send) { G.recSendAfter = true; micFinish(true); } return; }
+    G.recFinishing = true; G.recSendAfter = send; G.recStopT = Date.now(); micTimers(true);
+    micSet(true, true, send);
+    try { G.rec.stop(); } catch (e) { micFinish(send); return; }
+    micTail();
+  }
+  function micFinish(send) {
     var rec = G.rec, input = $("#g-in");
     if (!rec && !G.listening) return;
-    G.rec = null; micTimers(true);
+    G.rec = null; G.recFinishing = false; micTimers(true); clearTimeout(G.recTail);
     if (G.recRaf) { cancelAnimationFrame(G.recRaf); G.recRaf = 0; }
     if (rec) {
       rec.onresult = rec.onerror = rec.onend = null;
-      try { rec.stop(); } catch (e) { /* ignore */ }
-      setTimeout(function () { try { rec.abort(); } catch (e) { /* ignore */ } }, 400);
+      setTimeout(function () { try { rec.abort(); } catch (e) { /* ignore */ } }, 300);
     }
-    if (input && G.recText) { input.value = G.recBase + G.recText; grow(input); }
+    if (input && G.recText) micShow(input);
     micSet(false);
     var q = input ? input.value.trim() : "";
     if (send !== false && q) { G.voiceAsk = !!G.recText; ask(q); }
     G.recText = "";
   }
-  document.addEventListener("visibilitychange", function () { if (document.hidden && G.listening) micStop(false); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && G.listening) micFinish(false); });
 
   function guideOpen() {
     closeFab(); closePal();
-    G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on");
+    G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on"); guideKey();
     var c = $("#g-ctx"); if (c) c.textContent = items().length + " bookings, " + todos().length + " tasks, all costs";
     drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
+  }
+  function guideKey() {
+    if (window.claude && typeof window.claude.use === "function") window.claude.use("haskey").then(function (k) { G.hasKey = !!k; }).catch(function () { G.hasKey = false; });
   }
   function guideClose() { micStop(false); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
   function guideInit() {
@@ -1700,27 +1722,94 @@
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
       h("div", { id: "g-dock", class: "g-dock" }, chips,
         h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else if (G.listening) micStop(true); else ask(input.value); } },
-          h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(true) : micStart(); } }, ic("mic")),
+          h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(false) : micStart(); } }, ic("mic")),
           h("span", { id: "g-wave", class: "g-wave", hidden: true, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i")),
+          h("span", { id: "g-lab", class: "g-lab", hidden: true, "aria-live": "polite" }),
           input, h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send"))),
-        h("p", { class: "g-foot" }, "Answers come from your trip data. Tap the mic and speak. It sends when you stop talking.")));
+        h("p", { class: "g-foot" }, "Tap the mic and speak, then tap send. It also sends by itself after a pause.")));
     document.body.appendChild(panel);
+    Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; });
     if (!window.claude || typeof window.claude.use !== "function") return;
-    window.claude.use("sample").then(function (s) { if (s) { G.sample = s; Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; }); } }).catch(function () {});
+    window.claude.use("sample").then(function (s) { if (s) G.sample = s; }).catch(function () {});
+    guideKey();
+  }
+  /* ---------- no API key: hand the question to the Claude app with the trip details it needs ---------- */
+  var HAND_URL_MAX = 3200; // characters of text in the link (it grows about 1.5x when encoded); the full version goes to the clipboard
+  function handLines() {
+    var P = phaseNow(), out = {};
+    out.nights = segments().map(function (s) { return (s.ch === "air" ? "Overnight flight" : s.label) + ": " + fd(s.from) + " to " + fd(s.to) + " (" + s.n + " night" + (s.n === 1 ? "" : "s") + ")"; });
+    out.bookings = items().map(function (it) {
+      var c = (chapter(it.ch) || { name: "" }).name, bits = [it.date ? fd(it.date) + (it.end && it.end !== it.date ? " to " + fd(it.end) : "") : "date open", it.title];
+      if (c) bits.push(c);
+      ["carrier", "place", "from", "to", "time", "dur", "bags", "seats", "ref"].forEach(function (k) { if (it[k]) bits.push(k + " " + it[k]); });
+      if (it.legs) bits.push(it.legs.map(function (l) { return [l.no, l.from + " " + (l.dep || "") + " to " + l.to + " " + (l.arr || "") + (l.plus ? " +1" : ""), l.date ? fd(l.date) : ""].filter(Boolean).join(" "); }).join("; "));
+      bits.push(STATUS[it.status] || it.status);
+      if (it.who !== "both") bits.push("Philipp only");
+      var g = gaps(it); if (g.length) bits.push("missing " + g.join(", "));
+      if (it.note) bits.push("note: " + String(it.note).replace(/\s+/g, " ").slice(0, 160));
+      return { date: it.date || "9999", text: bits.join(" | "), soon: it.date && it.date >= P.iso };
+    });
+    out.tasks = todos().filter(function (x) { return !x.done; }).map(function (x) { return (x.due ? "due " + fd(x.due) + ": " : "") + x.text; });
+    return out;
+  }
+  function handText(q, max) {
+    var P = phaseNow(), L = handLines(), seg = P.phase === "during" ? whereOn(P.iso) : null;
+    var head = [
+      q,
+      "",
+      "(Context from my travel app. I'm Philipp, I go by Bob. My friend Sam travels with me from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are me alone. Today is " + fd(P.iso) + " " + P.now.getFullYear() + (seg ? ", I'm in " + (seg.ch === "air" ? "the air" : seg.label) : "") + ". Trip: " + fd(T.start) + " to " + fd(T.end) + ". Answer briefly from these details and say if something isn't in them. Money in A$.)",
+      "",
+      "WHERE I SLEEP", L.nights.join("\n")
+    ].join("\n");
+    // Bookings that match words in the question come first, then upcoming ones, then the rest.
+    var words = q.toLowerCase().match(/[a-z0-9]{3,}/g) || [], stop = { the: 1, and: 1, for: 1, what: 1, when: 1, where: 1, which: 1, how: 1, are: 1, can: 1, get: 1, from: 1, with: 1, this: 1, that: 1, have: 1, does: 1, our: 1, any: 1, there: 1, about: 1, just: 1, need: 1, yeah: 1, one: 1, best: 1 };
+    words = words.filter(function (w) { return !stop[w]; });
+    var bk = L.bookings.map(function (b, i) { var t = b.text.toLowerCase(), s = 0; words.forEach(function (w) { if (t.indexOf(w) >= 0) s += 3; }); return { b: b, i: i, s: s + (b.soon ? 1 : 0) }; });
+    bk.sort(function (a, b) { return b.s - a.s || (a.b.date < b.b.date ? -1 : a.b.date > b.b.date ? 1 : a.i - b.i); });
+    var body = head + "\n\nBOOKINGS", left = (max || Infinity) - body.length - 300, used = [];
+    bk.forEach(function (x) { if (x.b.text.length + 1 <= left) { used.push(x); left -= x.b.text.length + 1; } });
+    used.sort(function (a, b) { return a.b.date < b.b.date ? -1 : a.b.date > b.b.date ? 1 : a.i - b.i; });
+    body += "\n" + used.map(function (x) { return x.b.text; }).join("\n");
+    var tasks = [];
+    L.tasks.forEach(function (t) { if (t.length + 1 <= left) { tasks.push(t); left -= t.length + 1; } });
+    if (tasks.length) body += "\n\nOPEN TASKS\n" + tasks.join("\n");
+    if (used.length < bk.length) body += "\n\n(" + (bk.length - used.length) + " more bookings left out to keep this short.)";
+    return body;
+  }
+  function handoff(q) {
+    var full = handText(q), short = full.length <= HAND_URL_MAX ? full : handText(q, HAND_URL_MAX);
+    return { url: "https://claude.ai/new?q=" + encodeURIComponent(short), full: full, cut: short !== full };
+  }
+  function handCopy(text) {
+    try { return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }); }
+    catch (e) { return Promise.resolve(false); }
+  }
+  function handCard(t) {
+    var hd = handoff(t.q);
+    return h("div", { class: "msg ai hand" },
+      h("div", { class: "ai-body" },
+        h("p", null, "Ask Claude this in the Claude app. I've added your trip details to the question."),
+        h("div", { class: "hand-btns" },
+          h("a", { class: "hand-go", href: hd.url, target: "_blank", rel: "noopener", onclick: function () { handCopy(hd.full); } }, ic("spark"), "Ask in Claude"),
+          h("button", { type: "button", class: "hand-copy", onclick: function (e) { var x = e.currentTarget; handCopy(hd.full).then(function (ok) { toast(ok ? "Copied the question with all trip details. Paste it into Claude." : "Copy is blocked here."); if (ok) { x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1500); } }); } }, ic("copy"), "Copy")),
+        h("p", { class: "hand-note" }, hd.cut ? "The link carries the most relevant trip details. Tapping it also copies all of them, so you can paste the full version if Claude needs more." : "Tapping it also copies the question, in case Claude opens without it.")));
   }
   function ask(q) {
     q = String(q || "").trim();
     if (!q || G.busy) return;
-    if (!G.sample) { toast(G.off || "The guide is not available here."); return; }
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
     var byVoice = !!G.voiceAsk; G.voiceAsk = false;
     G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined });
+    if (!G.sample || !G.hasKey) {
+      G.turns.push({ role: "assistant", hand: true, q: q.slice(0, 1000), content: "" });
+      keepTurns(); drawLog(); return;
+    }
     drawLog();
     var log = $("#g-log"), inner = h("div", { class: "ai-body" }, h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i"))), bubble = h("div", { class: "msg ai" }, inner);
     log.appendChild(bubble); log.scrollTop = log.scrollHeight;
     setBusy(true);
     G.ctl = new AbortController();
-    var hist = G.turns.filter(function (t) { return !t.error; }).slice(-10);
+    var hist = G.turns.filter(function (t) { return !t.error && !t.hand; }).slice(-10);
     while (hist.length && hist[0].role !== "user") hist.shift();
     var convo = [{ role: "user", content: guidePrompt() }, { role: "assistant", content: "Ready. I will answer from the trip data, briefly, and end with jump links." }].concat(hist.map(function (t) { return { role: t.role, content: t.content }; }));
     G.sample(convo, { modelTier: "quick", cache: false, signal: G.ctl.signal,
@@ -1736,7 +1825,7 @@
       }
     }).then(function () { setBusy(false); keepTurns(); drawLog(); var last = G.turns[G.turns.length - 1]; if (byVoice && G.autoRead && last && last.role === "assistant" && !last.error) speak(last.content, G.turns.length - 1); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
   }
-  function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+  function grow(t) { var max = G.listening ? Math.round(window.innerHeight * .34) : 120; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, max) + "px"; }
   /* ---------- paint and routing ---------- */
   var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo, packing: viewPacking };
   function typing(a) { return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file"; }
@@ -1789,12 +1878,12 @@
       window.TRIPAPP && window.TRIPAPP.update ? h("button", { class: "si", type: "button", onclick: function (e) { window.TRIPAPP.update(e.currentTarget.querySelector("span")); } }, ic("refresh"), h("span", null, "Update app")) : null,
       window.TRIPAPP && window.TRIPAPP.lock ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.lock(); } }, ic("left"), "Switch profile") : null,
       window.TRIPAPP && window.TRIPAPP.logout ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.logout(); } }, ic("out"), "Log out") : null,
-      h("button", { class: "si ask-btn", type: "button", hidden: true, onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark"), "Ask the guide"),
+      h("button", { class: "si ask-btn", type: "button", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark"), "Ask the guide"),
       h("a", { id: "side-info", href: "#info" }, ic("shield"), "Info and emergency"),
       h("div", { class: "foot" }, h("span", { class: "sync", "data-state": "wait" }), h("span", { id: "sync-text" }, "Connecting"))]);
     put($("#top"), [
       h("span", { class: "app-n" }, "EOY Trip 2.0"),
-      h("button", { class: "nb ask-btn", type: "button", hidden: true, "aria-label": "Ask the trip guide", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark")),
+      h("button", { class: "nb ask-btn", type: "button", "aria-label": "Ask the trip guide", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark")),
       h("button", { class: "nb", type: "button", "aria-label": "Search", onclick: openPal }, ic("search")),
       h("a", { class: "nb", href: "#info", "aria-label": "Info and emergency numbers" }, ic("shield"), h("span", { class: "sync", "data-state": "wait" })),
       h("button", { class: "nb add", type: "button", "aria-label": "New", onclick: function (e) { openMenu(e.currentTarget); } }, ic("plus"))]);

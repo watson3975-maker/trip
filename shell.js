@@ -336,7 +336,7 @@
       apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Tap the sparkle button at the top to ask."; });
     } }, "Save key");
     var del = h("button", { type: "button", onclick: function () { apiKeySet(null).then(function () { status.textContent = "Key removed."; }); } }, "Remove key");
-    return h("div", { class: "keybox" }, h("p", null, h("b", null, "AI guide. "), "Ask questions about the trip with the sparkle button. It uses your own Claude API key from platform.claude.com, kept only on this phone, and sends the trip details to Claude when you ask."), input, h("div", { class: "app-btns" }, save, del), status);
+    return h("div", { class: "keybox" }, h("p", null, h("b", null, "AI guide. "), "Ask questions about the trip with the sparkle button. Without a key, each question opens in the Claude app with your trip details added. Optional: add your own Claude API key from platform.claude.com to get answers right here in the app. The key stays only on this phone."), input, h("div", { class: "app-btns" }, save, del), status);
   }
 
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
@@ -405,6 +405,7 @@
         if (what === "db") return Promise.resolve(localDb);
         if (what === "assets") return Promise.resolve(window.caches ? localAssets : null);
         if (what === "sample") return Promise.resolve(sample);
+        if (what === "haskey") return apiKeyGet().then(function (k) { return !!k; });
         return Promise.resolve(null);
       } };
       bootEl.hidden = true; document.getElementById("shell").hidden = false;
