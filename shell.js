@@ -64,6 +64,49 @@
     });
   }
 
+  /* Extra passcodes. A wrap { salt, iv, ct } holds the vault key's raw bytes, AES-GCM encrypted under a key
+     derived from another passcode: cfg.alt in config.json (a universal code), or "o:<profile>" on this phone
+     (the passcode Sam chose himself). */
+  function codeUnwrap(code, w, iter) {
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(code.normalize("NFC")), "PBKDF2", false, ["deriveBits"]).then(function (base) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64(w.salt), iterations: iter, hash: "SHA-256" }, base, 256);
+    }).then(function (bits) {
+      return crypto.subtle.importKey("raw", bits, { name: "AES-GCM" }, false, ["decrypt"]);
+    }).then(function (wk) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(w.iv) }, wk, b64(w.ct));
+    }).then(function (raw) {
+      return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]).then(function (k) { k.raw = new Uint8Array(raw); return k; });
+    });
+  }
+  function codeWrap(code, raw, iter) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    function enc(u) { return btoa(String.fromCharCode.apply(null, new Uint8Array(u))); }
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(code.normalize("NFC")), "PBKDF2", false, ["deriveBits"]).then(function (base) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, base, 256);
+    }).then(function (bits) {
+      return crypto.subtle.importKey("raw", bits, { name: "AES-GCM" }, false, ["encrypt"]);
+    }).then(function (wk) {
+      return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, wk, raw);
+    }).then(function (ct) { return { salt: enc(salt), iv: enc(iv), ct: enc(ct) }; });
+  }
+  function ownGet(p) { return kget("o:" + p).catch(function () { return null; }); }
+  function ownPut(p, w) { return tx("keys", "readwrite", function (s) { s.put(w, "o:" + p); }); }
+  /* Try every way this code could open the profile, all at once. Once Sam has chosen his own passcode on this
+     phone, the starter code no longer opens it here. Resolves { key, bundle, kind: "own" | "alt" | "main" }. */
+  function unlockAny(code, p) {
+    return ownGet(p.id).then(function (own) {
+      var tries = [];
+      function add(kp, kind) { tries.push(kp.then(function (k) { return openVault(k, p.buf).then(function (b) { return { key: k, bundle: b, kind: kind }; }); })); }
+      if (own) add(codeUnwrap(code, own, p.cfg.iter), "own");
+      (p.cfg.alt || []).forEach(function (w) { add(codeUnwrap(code, w, p.cfg.iter), "alt"); });
+      if (!own) add(derive(code, p.cfg), "main");
+      return new Promise(function (res, rej) {
+        var left = tries.length;
+        tries.forEach(function (t) { t.then(res, function () { if (--left === 0) rej(new Error("wrong")); }); });
+      });
+    });
+  }
+
   /* ---------- Face ID: a passkey on this phone with the PRF extension gives a secret only Face ID releases.
      That secret encrypts the vault key, stored as "f:<profile>" = { id, iv, ct }. The password always still works. ---------- */
   /* The same feature is called Touch ID on a Mac and Face ID on an iPhone (an iPad reports itself as a Mac but has touch points) */
@@ -223,7 +266,7 @@
     }
     /* iPhone style passcode: a number pad for numeric codes, a passcode field for word codes */
     function ask(p) {
-      var name = NAMES[p.id] || p.id, n = PIN[p.id], busy = false, code = "", rm;
+      var name = NAMES[p.id] || p.id, n = PIN[p.id], busy = false, code = "", rm, dots, mode = "enter", onFull;
       card.replaceChildren(); card.classList.add("pin");
       var av = el("span", "av av-" + p.id, name.charAt(0));
       var title = el("h1", "pin-t", "Enter Passcode");
@@ -239,13 +282,43 @@
       }
       function check(value, fail) {
         busy = true; err.hidden = true; card.classList.add("busy");
-        var key;
         // let the last dot paint before the key derivation takes over the phone for a moment
         setTimeout(function () {
-          derive(value, p.cfg).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
-            card.classList.remove("busy"); card.classList.remove("pin"); document.removeEventListener("keydown", onKey); return opened(key, bundle);
+          unlockAny(value, p).then(function (r) {
+            busy = false; card.classList.remove("busy");
+            if (r.kind === "main" && p.cfg.choose && n) return choose(r, value);
+            card.classList.remove("pin"); document.removeEventListener("keydown", onKey); return opened(r.key, r.bundle);
           }).catch(function () { busy = false; card.classList.remove("busy"); fail(); });
         }, 60);
+      }
+      /* opened with the starter code: choose your own passcode (twice), kept on this phone */
+      function choose(r, starter) {
+        var first = null;
+        mode = "new"; back.hidden = true; err.hidden = true;
+        title.textContent = "Create a Passcode"; sub.textContent = "Choose your own " + n + "-digit passcode for " + name + "'s profile";
+        code = ""; paint();
+        onFull = function (c) {
+          if (first === null) {
+            if (c === starter) { bad("Choose a different passcode from the one you were given."); return; }
+            first = c; title.textContent = "Verify Passcode"; sub.textContent = "Type the same passcode again"; err.hidden = true;
+            setTimeout(function () { code = ""; paint(); }, 150); return;
+          }
+          if (c !== first) { first = null; title.textContent = "Create a Passcode"; sub.textContent = "Choose your own " + n + "-digit passcode for " + name + "'s profile"; bad("Passcodes didn't match. Try again."); return; }
+          busy = true; card.classList.add("busy");
+          setTimeout(function () {
+            codeWrap(c, r.key.raw, p.cfg.iter).then(function (w) { return ownPut(p.id, w); }).then(function () {
+              busy = false; card.classList.remove("busy", "pin"); document.removeEventListener("keydown", onKey);
+              toast("Your passcode is set. Use it to open " + name + "'s profile.");
+              return opened(r.key, r.bundle);
+            }).catch(function (e) { console.error("passcode save", e); busy = false; card.classList.remove("busy"); first = null; title.textContent = "Create a Passcode"; sub.textContent = "Choose your own " + n + "-digit passcode for " + name + "'s profile"; bad("That didn't save. Try again."); });
+          }, 60);
+        };
+      }
+      function bad(text) {
+        dots.classList.remove("shake"); void dots.offsetWidth; dots.classList.add("shake");
+        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+        err.textContent = text; err.hidden = false;
+        setTimeout(function () { code = ""; paint(); }, 380);
       }
       var back = el("button", "lock-back pin-back", "Choose another profile"); back.type = "button";
       back.hidden = files.profiles.length < 2;
@@ -275,26 +348,22 @@
         setTimeout(function () { input.focus(); }, 50);
         return;
       }
-      var dots = el("div", "pin-dots"); dots.setAttribute("aria-hidden", "true");
+      dots = el("div", "pin-dots"); dots.setAttribute("aria-hidden", "true");
       for (var i = 0; i < n; i++) dots.appendChild(el("i"));
       var live = el("span", "pin-live"); live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite");
       function paint() {
         Array.prototype.forEach.call(dots.children, function (d, j) { d.classList.toggle("on", j < code.length); });
         rm.textContent = code.length ? "Delete" : "Cancel";
-        rm.style.visibility = code.length || files.profiles.length > 1 ? "visible" : "hidden";
+        rm.style.visibility = code.length || (mode === "enter" && files.profiles.length > 1) ? "visible" : "hidden";
         live.textContent = code.length + " of " + n + " digits";
       }
       function press(d) {
         if (busy || code.length >= n) return;
         code += d; paint();
-        if (code.length === n) check(code, function () {
-          dots.classList.remove("shake"); void dots.offsetWidth; dots.classList.add("shake");
-          if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
-          err.textContent = "Wrong passcode. Try again."; err.hidden = false;
-          setTimeout(function () { code = ""; paint(); }, 380);
-        });
+        if (code.length === n) onFull(code);
       }
-      function del() { if (busy) return; if (!code) { if (files.profiles.length > 1) back.click(); return; } code = code.slice(0, -1); paint(); }
+      onFull = function (c) { check(c, function () { bad("Wrong passcode. Try again."); }); };
+      function del() { if (busy) return; if (!code) { if (mode === "enter" && files.profiles.length > 1) back.click(); return; } code = code.slice(0, -1); paint(); }
       var pad = el("div", "pin-pad"), LET = ["", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"];
       [1, 2, 3, 4, 5, 6, 7, 8, 9, null, 0, "rm"].forEach(function (k) {
         if (k === null) { pad.appendChild(el("span")); return; }

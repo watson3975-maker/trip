@@ -1,1 +1,1 @@
-{"salt": "42tzuG6yaXajjtDk7dSQFQ==", "iter": 600000, "build": "edf04b4e6c10", "v": "d198d5be26", "profiles": {"sam": {"salt": "YRXphqUDzu76PFELJscpFQ==", "build": "4221ff24e243", "vault": "vault-sam.bin"}}}
+{"salt": "42tzuG6yaXajjtDk7dSQFQ==", "iter": 600000, "build": "edf04b4e6c10", "v": "649992ca8c", "profiles": {"sam": {"salt": "YRXphqUDzu76PFELJscpFQ==", "build": "4221ff24e243", "vault": "vault-sam.bin", "alt": [{"salt": "rprrkvV0msc5ZhYzlJRhuw==", "iv": "UtJlw7Q/45k25fSw", "ct": "forJYW6ITrUiLewrzlsAvi8F9PN8aLy7BfV1Zd9/kl2LK0V8CBxDc/ncHK48o10F"}], "choose": true}}}
