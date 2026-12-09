@@ -8,7 +8,7 @@
   var PR = T.profile || null, ME = PR ? PR.me : "Philipp", OTHER = PR ? PR.other : "Sam", ENDS = PR ? PR.endText : null;
   var DAY = 86400000;
   var NAV = [["today", "Today", "sun"], ["trip", "Trip", "route"], ["wallet", "Wallet", "wallet"], ["tasks", "Tasks", "check2"], ["money", "Money", "coins"]];
-  var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info", "packing"];
+  var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info", "packing", "plan"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -578,6 +578,7 @@
     var gl = unfinished();
     if (gl.length) left.push(group("Tickets", null, list(cell({ lead: tile("ticket", "trip"), title: plural(gl.length, "booking needs", "bookings need") + " details", sub: "Booking refs, seats or ticket files. Next: " + gl[0].title + ".", onclick: function () { S.filter = "gaps"; S.query = ""; location.hash = "wallet"; } })), "tickets"));
 
+    var pc = planTodayCard(P.iso || toIso(today())); if (pc) right.push(pc);
     if (next) right.push(group("Up next", rlink("Wallet", "#wallet"), pass(next), "next"));
     right.push(group("Destinations", rlink("Map", null, function () { go("trip/map"); }), h("div", { class: "dests" }, T.chapters.map(function (c) {
       var cur = P.phase === "during" && P.iso >= c.from && P.iso < c.to, past = P.iso >= c.to;
@@ -603,6 +604,7 @@
   }
   function itinerary() {
     var rank = { stay: 2, car: 3, other: 4 }, out = [];
+    if (T.plan && planDays().length) out.push(group(null, null, list(cell({ lead: tile("route", "japan"), title: "Seoul and Japan, day by day", sub: "Sam's hour by hour plan for " + planDays().length + " days, with the omakase night", href: "#plan" })), "dayplan"));
     var all = items().filter(function (it) { return it.kind !== "cost"; })
       .sort(function (a, b) { return a.date.localeCompare(b.date) || (rank[a.kind] || 1) - (rank[b.kind] || 1) || depTime(a).localeCompare(depTime(b)); });
     T.chapters.concat([{ id: "trip", name: "Whole trip" }]).forEach(function (c) {
@@ -762,6 +764,117 @@
       h("div", { class: "dis-b" }, h("div", { class: "rows" }, P.weather.map(function (r) { return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }), h("span", { class: "rs" }, r[1])); })))));
     out.push(h("div", { class: "cols" }, h("div", { class: "col" }, cols[0]), h("div", { class: "col" }, cols[1])));
     return out;
+  }
+
+  /* ---------- Day by day plan (Seoul and Japan) ---------- */
+  var PLAN_TAG = { booked: "Booked", food: "Food", sight: "See", travel: "Getting there", night: "Night", optional: "Optional", todo: "To book" };
+  function planCss() {
+    if (document.getElementById("plan-css")) return;
+    var st = document.createElement("style"); st.id = "plan-css";
+    st.textContent = [
+      ".pl-chips{display:flex;gap:8px;margin:2px 0 12px;flex-wrap:wrap}",
+      ".pl-chips button{border:0;border-radius:999px;padding:7px 14px;font:600 14px/1 inherit;font-family:inherit;background:var(--fill);color:var(--ink);cursor:pointer}",
+      ".pl-chips button[aria-pressed=true]{background:var(--forest,var(--accent));color:#fff}",
+      ".pl-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -2px;scroll-snap-type:x proximity;scrollbar-width:none}",
+      ".pl-strip::-webkit-scrollbar{display:none}",
+      ".pl-d{flex:0 0 auto;scroll-snap-align:start;width:58px;border:0;border-radius:16px;padding:9px 0 8px;background:var(--card);color:var(--ink);display:grid;gap:3px;justify-items:center;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05);font-family:inherit}",
+      ".pl-d .w{font-size:11px;font-weight:600;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}",
+      ".pl-d .n{font:700 21px/1 var(--serif,inherit)}",
+      ".pl-d .c{font-size:10px;color:var(--sec)}",
+      ".pl-d.today .w{color:var(--accent)}",
+      ".pl-d[aria-pressed=true]{background:var(--forest,var(--accent));color:#fff}",
+      ".pl-d[aria-pressed=true] .w,.pl-d[aria-pressed=true] .c{color:rgba(255,255,255,.75)}",
+      ".pl-head{border-radius:22px;padding:18px 18px 16px;color:#fff;margin-bottom:12px;background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--lime,#9BE7B8) 28%,transparent),transparent 60%),linear-gradient(160deg,var(--forest2,#17603F),var(--forest,#0E3B27) 75%)}",
+      ".pl-head .k{margin:0;font-size:13px;font-weight:600;opacity:.75;letter-spacing:.02em}",
+      ".pl-head h2{margin:4px 0 2px;font:700 26px/1.15 var(--serif,inherit);letter-spacing:-.02em}",
+      ".pl-head p{margin:0;font-size:14px;opacity:.8}",
+      ".pl-nav{display:flex;gap:8px;margin-top:12px}",
+      ".pl-nav button{border:0;border-radius:999px;padding:6px 12px;background:rgba(255,255,255,.16);color:#fff;font:600 13px/1 inherit;font-family:inherit;cursor:pointer}",
+      ".pl-nav button:disabled{opacity:.35}",
+      ".pl-tl{list-style:none;margin:0;padding:6px 16px;background:var(--card);border-radius:20px}",
+      ".pl-s{display:grid;grid-template-columns:50px 14px 1fr;gap:0 10px;padding:11px 0;position:relative}",
+      ".pl-s+.pl-s{border-top:1px solid var(--sep)}",
+      ".pl-s .t{font:600 14px/1.3 inherit;font-variant-numeric:tabular-nums;color:var(--ink2,var(--ink))}",
+      ".pl-s .dot{width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--k,var(--ter));box-shadow:0 0 0 3px color-mix(in srgb,var(--k,var(--ter)) 22%,transparent)}",
+      ".pl-s .b{min-width:0}",
+      ".pl-s .tt{font-weight:600;font-size:15.5px;line-height:1.3}",
+      ".pl-s .nt{margin-top:2px;font-size:13.5px;line-height:1.4;color:var(--sec)}",
+      ".pl-s .pill{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent)}",
+      ".pl-s.opt .tt{color:var(--sec)}",
+      ".pl-box{background:color-mix(in srgb,var(--lime,#C9F27A) 22%,var(--card));border-radius:18px;padding:12px 16px;margin-top:10px}",
+      ".pl-box h3{margin:0 0 4px;font-size:14px}",
+      ".pl-box ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.45;color:var(--ink2,var(--ink))}",
+      ".pl-warn{background:color-mix(in srgb,var(--orange,#FF9500) 16%,var(--card));border-radius:18px;padding:12px 16px;margin-bottom:10px;font-size:14px}",
+      ".pl-notes ul{margin:0;padding:12px 16px 12px 32px;font-size:14px;line-height:1.5}",
+      ".pl-today .tl{display:grid;gap:6px;padding:12px 16px}",
+      ".pl-today .tl div{display:grid;grid-template-columns:48px 1fr;gap:10px;font-size:14.5px}",
+      ".pl-today .tl b{font-variant-numeric:tabular-nums;color:var(--accent)}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+  var PLAN_K = { booked: "var(--accent,#0F8A55)", food: "var(--orange,#FF9500)", sight: "#2F7FD8", travel: "#7A8B83", night: "#8E5BD8", optional: "var(--ter)", todo: "var(--red,#FF3B30)" };
+  function planDays() { return (T.plan && T.plan.days) || []; }
+  function planDay(iso) { return planDays().filter(function (d) { return d.date === iso; })[0] || null; }
+  function planPick() {
+    var days = planDays(); if (!days.length) return null;
+    if (S.planDay && planDay(S.planDay)) return planDay(S.planDay);
+    var t = toIso(today());
+    return planDay(t) || (t < days[0].date ? days[0] : days[days.length - 1]);
+  }
+  function planStop(s) {
+    var k = PLAN_K[s[3]] || "var(--ter)";
+    return h("li", { class: "pl-s" + (s[3] === "optional" ? " opt" : ""), style: "--k:" + k },
+      h("span", { class: "t" }, s[0] || ""), h("i", { class: "dot" }),
+      h("div", { class: "b" }, h("div", { class: "tt" }, s[1]), s[2] ? h("div", { class: "nt" }, s[2]) : null,
+        PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null));
+  }
+  function viewPlan() {
+    planCss();
+    var days = planDays();
+    if (!days.length) return [large("Day by day", "No plan in this profile yet")];
+    var d = planPick(), idx = days.indexOf(d), city = d.city, cities = [];
+    days.forEach(function (x) { if (cities.indexOf(x.city) < 0) cities.push(x.city); });
+    var tIso = toIso(today());
+    function pick(iso) { S.planDay = iso; paint(true); var v = $("#view"); if (v && v.scrollIntoView) window.scrollTo({ top: 0, behavior: "smooth" }); }
+    var chips = h("div", { class: "pl-chips", role: "group", "aria-label": "City" }, cities.map(function (c) {
+      return h("button", { type: "button", "aria-pressed": String(c === city), onclick: function () { if (c !== city) pick(days.filter(function (x) { return x.city === c; })[0].date); } }, c);
+    }));
+    var strip = h("div", { class: "pl-strip", role: "group", "aria-label": "Day" }, days.map(function (x) {
+      var dt = pd(x.date);
+      return h("button", { type: "button", class: "pl-d" + (x.date === tIso ? " today" : ""), "data-date": x.date, "aria-pressed": String(x === d), onclick: function () { pick(x.date); } },
+        h("span", { class: "w" }, x.date === tIso ? "Today" : WD[dt.getDay()]), h("span", { class: "n" }, String(dt.getDate())), h("span", { class: "c" }, x.city));
+    }));
+    var head = h("header", { class: "pl-head", "data-anchor": "day" },
+      h("p", { class: "k" }, fd(d.date) + " · " + d.city + " · Day " + (idx + 1) + " of " + days.length),
+      h("h2", null, d.title), d.sub ? h("p", null, d.sub) : null,
+      h("div", { class: "pl-nav" },
+        h("button", { type: "button", disabled: idx === 0, onclick: function () { pick(days[idx - 1].date); } }, "‹ " + (idx > 0 ? fds(days[idx - 1].date) : "")),
+        h("button", { type: "button", disabled: idx === days.length - 1, onclick: function () { pick(days[idx + 1].date); } }, (idx < days.length - 1 ? fds(days[idx + 1].date) : "") + " ›")));
+    var left = [head];
+    if (d.warn) left.push(h("div", { class: "pl-warn" }, d.warn));
+    left.push(h("ol", { class: "pl-tl", "data-anchor": "timeline" }, d.stops.map(planStop)));
+    var right = [];
+    (d.boxes || []).forEach(function (b) { right.push(h("div", { class: "pl-box" }, h("h3", null, b.t), h("ul", null, b.l.map(function (x) { return h("li", null, x); })))); });
+    var nb = (T.plan.notes || []).filter(function (n) { return n.t === city || (city !== "Seoul" && n.t === "Japan"); })[0];
+    if (nb) right.push(h("details", { class: "dis group pl-notes", "data-anchor": "notes", style: "margin-top:12px" }, h("summary", { class: "gh" }, h("h2", null, nb.t + " tips"), h("span", { class: "r" }, chev())),
+      h("ul", null, nb.l.map(function (x) { return h("li", null, x); }))));
+    var todoN = days.reduce(function (a, x) { return a + x.stops.filter(function (s) { return s[3] === "todo"; }).length; }, 0);
+    var out = [large("Day by day", days.length + " days, " + fds(days[0].date) + " to " + fds(days[days.length - 1].date) + (todoN ? ", " + plural(todoN, "thing", "things") + " still to book" : ""),
+      [h("a", { class: "btn sm soft", href: "#trip" }, ic("route"), "Trip")]), chips, strip,
+      h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right.length ? right : [h("p", { class: "gf" }, T.plan.by || "")]))];
+    setTimeout(function () { var b = document.querySelector('.pl-d[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "center" }); }, 0);
+    return out;
+  }
+  function planTodayCard(iso) {
+    var days = planDays(); if (!days.length) return null;
+    planCss();
+    var d = planDay(iso), soon = !d && iso < days[0].date;
+    if (!d && !soon) return null;
+    if (soon) return group("Day by day", rlink("Open", "#plan"), list(cell({ lead: tile("route", days[0].ch), title: "Seoul and Japan, hour by hour", sub: days.length + " days planned from " + fd(days[0].date) + ". Omakase " + (days.filter(function (x) { return x.stops.some(function (s) { return /omakase/i.test(s[1]); }); }).map(function (x) { return fds(x.date); })[0] || "to pick") + ".", href: "#plan" })), "plan");
+    var nowT = clock(chapter(d.ch) ? chapter(d.ch).tz : "Asia/Tokyo"), up = d.stops.filter(function (s) { return !s[0] || s[0] >= nowT; }).slice(0, 4);
+    if (!up.length) up = d.stops.slice(-2);
+    return group("Today's plan", rlink("Whole day", null, function () { S.planDay = iso; go("plan"); }),
+      h("div", { class: "list pl-today" }, h("div", { class: "tl" }, up.map(function (s) { return h("div", null, h("b", null, s[0] || ""), h("span", null, s[1])); }))), "plan", d.title);
   }
 
   /* ---------- Money ---------- */
@@ -1426,6 +1539,7 @@
     "trip: itinerary by country. Anchors: korea, japan, sa, europe, bali, vietnam, trip (whole trip admin), calendar (day by day calendar)",
     "wallet: every booking as a pass. Anchors (filters): all, flight, stay, move (trains and cars), other (admin), action (still to book), gaps (missing ref, seat or ticket)",
     "money: costs. Anchors: total, due (still to book), budget (daily spending budget per stop), log (spending log), converter (currency converter), country (cost by country), sam (what Sam owes), paid",
+    "plan: day by day plan for Seoul and Japan, 11 to 23 Dec (Sam's plan). Anchors: day, timeline, notes",
     "packing: Philipp's packing list (only in his profile). Anchors: plan, now, docs, wear, clothes, cold, warm, wash, meds, tech, fly, pack, shop, safe (keeping the suitcase safe)",
     "info: Anchors: emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), about"
   ];
@@ -1844,7 +1958,7 @@
   }
   function grow(t) { var max = G.listening ? Math.round(window.innerHeight * .34) : 120; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, max) + "px"; }
   /* ---------- paint and routing ---------- */
-  var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo, packing: viewPacking };
+  var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo, packing: viewPacking, plan: viewPlan };
   function typing(a) { return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file"; }
   function paint(force) {
     var view = $("#view"), a = document.activeElement;
@@ -1927,7 +2041,7 @@
     if (!lens) { lens = h("i", { class: "lens", "aria-hidden": "true" }); tabs.appendChild(lens); glassTabs(tabs, lens); }
     Array.prototype.slice.call(tabs.children).forEach(function (c) { if (c !== lens) c.remove(); });
     put(tabs, links()); placeLens(tabs);
-    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); }
+    var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); if (T.plan) put(nav, [h("a", { href: "#plan", "aria-current": S.view === "plan" ? "page" : null }, ic("route"), h("span", null, "Day by day"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
   function route() {
