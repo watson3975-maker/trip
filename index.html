@@ -950,6 +950,23 @@ body[data-view="today"]::before { opacity: 0; }
 .g-wave i { width: 3px; height: 24px; border-radius: 2px; background: #F0444F; transform: scaleY(.42); }
 @media (prefers-reduced-motion: no-preference) { .g-wave i { animation: wv 1s ease-in-out infinite; } .g-wave i:nth-child(2) { animation-delay: .12s; } .g-wave i:nth-child(3) { animation-delay: .24s; } .g-wave i:nth-child(4) { animation-delay: .36s; } .g-wave i:nth-child(5) { animation-delay: .48s; } @keyframes wv { 50% { transform: scaleY(1); } } .g-wave i { will-change: transform; } }
 .g-dock.listening textarea::placeholder { color: #F0444F; }
+/* while listening the composer opens up: the words on top, full width, and a control row below */
+.g-lab { flex: 1; min-width: 0; align-self: center; font-size: 13.5px; font-weight: 600; color: #F0444F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.g-dock.listening .g-f { flex-wrap: wrap; align-items: center; border-radius: 24px; padding: 6px; box-shadow: 0 0 0 4px rgba(240, 68, 79, .12), inset 0 0 0 1px rgba(240, 68, 79, .45); }
+.g-dock.listening .g-f textarea { order: -1; flex: 1 0 100%; width: 100%; min-height: 52px; padding: 8px 10px 6px; font-size: 17px; line-height: 1.4; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: transparent; -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
+.g-dock.listening .g-wave { height: 40px; }
+.g-dock.listening .g-mic .ic svg { width: 17px; height: 17px; }
+.g-dock.finishing .g-wave i { animation-play-state: paused; opacity: .5; }
+.g-dock.finishing .g-lab { color: var(--sec); }
+/* hand-off to the Claude app (no API key) */
+.msg.hand .ai-body { padding: 14px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow), inset 0 0 0 .5px var(--sep); gap: 12px; }
+.hand-btns { display: flex; gap: 8px; }
+.hand-go { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 14px; color: #fff; font-size: 16px; font-weight: 700; text-decoration: none; background: linear-gradient(135deg, #8B7CF0, #4B3EA6 60%, #2E2670); box-shadow: 0 8px 20px -10px #4B3EA6; transition: transform .3s var(--spring); }
+.hand-go .ic svg { width: 18px; height: 18px; }
+.hand-copy { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 14px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ink); background: var(--fill); transition: transform .3s var(--spring); }
+.hand-copy .ic svg { width: 16px; height: 16px; } .hand-copy.ok { color: #4B3EA6; }
+.hand-go:active, .hand-copy:active { transform: scale(.96); }
+.msg.hand .hand-note { font-size: 13px; color: var(--sec); line-height: 1.4; }
 .g-foot { font-size: 11.5px; color: var(--ter); text-align: center; }
 /* the sparkle button in the top bar */
 .nb.ask-btn { color: #fff; background: linear-gradient(135deg, #8B7CF0, #4B3EA6 60%, #2E2670); box-shadow: 0 6px 16px -6px #4B3EA6; }
@@ -1047,6 +1064,6 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=22ed5fdd73"></script>
+<script src="shell.js?v=a2ea8ca98d"></script>
 </body>
 </html>
