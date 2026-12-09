@@ -15,4 +15,4 @@ The app opens that page, so every web update reaches the iPhone app too, with no
 - To regenerate with the Capacitor CLI (Node 24+): `npm i && npx cap sync ios`, then put the two vendor paths back in
   `ios/App/CapApp-SPM/Package.swift`.
 
-Bundle ID: `io.github.watson3975maker.trip`. iPhone only, portrait.
+Bundle ID: `com.contracapital.eoytrip`. iPhone only, portrait.
