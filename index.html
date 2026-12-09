@@ -1212,6 +1212,33 @@ body::before { transition: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tabs.press .lens.lens { background: rgba(255, 255, 255, .14); } }
 #view.enter { animation: viewin .22s ease-out; }
 @keyframes viewin { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+/* ---------- toast, Dec 2026: dark forest glass pill; with undo a lime tick, the task, an Undo pill and a timer line ---------- */
+#toast { left: 50%; transform: translate3d(-50%, 0, 0); width: max-content; max-width: min(420px, calc(100% - 24px)); min-height: 48px; padding: 6px 6px 6px 16px; gap: 10px;
+  border-radius: 999px; overflow: hidden; color: #fff; font-size: 15px; font-weight: 500;
+  background: color-mix(in srgb, #0B2A1C 94%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .18), 0 0 0 .5px rgba(255, 255, 255, .06), 0 14px 34px -8px rgba(6, 30, 18, .45); cursor: default; }
+#toast:not(.undo) { padding: 12px 20px; min-height: 0; }
+#toast.undo { padding-left: 7px; }
+:root[data-theme="dark"] #toast { background: color-mix(in srgb, #1C3A2A 86%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #toast { background: color-mix(in srgb, #1C3A2A 86%, transparent); } }
+#toast .tst-ic { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--lime, #C9F27A); color: #0E3B27; }
+#toast .tst-ic svg { width: 18px; height: 18px; stroke-width: 2.8; }
+#toast .tst-m { display: flex; align-items: baseline; gap: 6px; min-width: 0; line-height: 1.25; }
+#toast .tst-m b { flex: none; font-weight: 700; color: var(--lime, #C9F27A); }
+#toast .tst-m span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, .92); }
+#toast:not(.undo) .tst-m span { white-space: normal; }
+#toast .tst-undo { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 11px; border-radius: 999px; margin-left: 4px;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: 15px; font-weight: 650; box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .25); transition: background-color .15s, transform .2s var(--spring); }
+#toast .tst-undo svg { width: 17px; height: 17px; stroke-width: 2.3; }
+#toast .tst-undo:active { background: rgba(255, 255, 255, .28); transform: scale(.94); }
+#toast .tst-bar { position: absolute; left: 18px; right: 18px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--lime, #C9F27A); opacity: .7; transform-origin: left center; animation: tstbar linear forwards; }
+@keyframes tstbar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+#toast.pop { animation: tstin .42s var(--spring); }
+#toast.out { animation: tstout .22s ease-in forwards; }
+@keyframes tstin { from { opacity: 0; transform: translate3d(-50%, 16px, 0) scale(.94); } }
+@keyframes tstout { to { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(.97); } }
+@media (min-width: 960px) { #toast { left: calc(50% + 124px); } }
+@media (prefers-reduced-motion: reduce) { #toast.pop, #toast.out { animation-duration: .01s; } #toast .tst-bar { animation-name: tstbar; } }
 </style>
 </head>
 <body>
@@ -1226,6 +1253,6 @@ body::before { transition: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=b23e955925"></script>
+<script src="shell.js?v=b0199b6cad"></script>
 </body>
 </html>

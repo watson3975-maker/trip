@@ -49,6 +49,7 @@
     check: '<path d="M5 12.5 9.5 17 19 7.5"/>', wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h2M3 9.5h18"/>',
     spark: '<path class="f" d="M11 2.5c.4 3.8 2.7 6.1 6.5 6.5-3.8.4-6.1 2.7-6.5 6.5-.4-3.8-2.7-6.1-6.5-6.5 3.8-.4 6.1-2.7 6.5-6.5z"/><path class="f" d="M18 13.5c.25 2.1 1.4 3.25 3.5 3.5-2.1.25-3.25 1.4-3.5 3.5-.25-2.1-1.4-3.25-3.5-3.5 2.1-.25 3.25-1.4 3.5-3.5z"/>',
     send: '<path d="M12 19V5M6 11l6-6 6 6"/>', stop: '<rect class="f" x="7" y="7" width="10" height="10" rx="2"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     refresh: '<path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9M19.5 4v5h-5M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15M4.5 20v-5h5"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
     speaker: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
@@ -117,10 +118,29 @@
     return el;
   }
   var toastTimer;
+  /* toast: a small dark glass pill above the tab bar. With undo it shows a tick, the action, an Undo button and
+     a thin line that runs out while the undo is still possible. Tap the pill (not Undo) to dismiss it. */
+  var UNDO_MS = 3200, TOAST_MS = 2400;
+  function toastHide() {
+    var t = $("#toast"); clearTimeout(toastTimer);
+    if (!t.hasChildNodes()) return;
+    t.classList.add("out");
+    toastTimer = setTimeout(function () { t.classList.remove("out", "undo"); t.replaceChildren(); }, 220);
+  }
   function toast(msg, undo) {
-    var t = $("#toast"); t.replaceChildren(h("span", null, msg));
-    if (undo) t.appendChild(h("button", { type: "button", onclick: function () { t.textContent = ""; undo(); } }, "Undo"));
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.textContent = ""; }, undo ? 6000 : 3800);
+    var t = $("#toast"), ms = undo ? UNDO_MS : TOAST_MS, parts = String(msg).match(/^(Done): (.+)$/);
+    clearTimeout(toastTimer); t.classList.remove("out");
+    var body = parts ? h("span", { class: "tst-m" }, h("b", null, parts[1]), h("span", null, parts[2])) : h("span", { class: "tst-m" }, h("span", null, msg));
+    var kids = [undo ? h("i", { class: "tst-ic", "aria-hidden": "true" }, ic("check")) : null, body];
+    if (undo) {
+      kids.push(h("button", { type: "button", class: "tst-undo", onclick: function (e) { e.stopPropagation(); toastHide(); undo(); } }, ic("undo"), "Undo"));
+      kids.push(h("i", { class: "tst-bar", "aria-hidden": "true", style: "animation-duration:" + ms + "ms" }));
+    }
+    t.replaceChildren(); put(t, kids.filter(Boolean));
+    t.classList.toggle("undo", !!undo);
+    t.classList.remove("pop"); void t.offsetWidth; t.classList.add("pop");
+    if (!t._tap) { t._tap = true; t.addEventListener("click", function () { toastHide(); }); }
+    toastTimer = setTimeout(toastHide, ms);
   }
   function copy(text) {
     try { navigator.clipboard.writeText(text).then(function () { toast("Copied " + text); }, function () { toast("Copy is blocked here. Hold the text to copy it."); }); }
