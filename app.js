@@ -57,7 +57,7 @@
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
   };
 
-  var S = { view: "today", tripMode: "map", filter: "all", query: "", edits: {}, added: {}, db: null, assets: null, live: false,
+  var S = { view: "today", tripMode: "list", filter: "all", query: "", edits: {}, added: {}, db: null, assets: null, live: false,
             sheet: null, showDone: false, dirty: false, sheetDirty: false, armed: null, viewer: null, pickFor: null };
   try { var ui = JSON.parse(localStorage.getItem("eoy-ui") || "{}"); if (ui.tripMode === "cal" || ui.tripMode === "list") S.tripMode = ui.tripMode; } catch (e) { /* storage blocked */ }
   function remember() { try { localStorage.setItem("eoy-ui", JSON.stringify({ tripMode: S.tripMode })); } catch (e) { /* ignore */ } }
@@ -172,6 +172,7 @@
   function totals() {
     var paid = 0, lo = 0, hi = 0, spentAll = 0, spentBudget = 0, bLo = 0, bHi = 0;
     spends().forEach(function (s) { var a = num(s.amount, 0); spentAll += a; if (s.cat !== "Shopping") spentBudget += a; });
+    spAll().forEach(function (e) { var a = myShare(e); spentAll += a; if (e.cat !== "Shopping") spentBudget += a; });
     items().forEach(function (it) {
       if (it.low === undefined) return;
       if (it.status === "paid") paid += it.low;
@@ -192,7 +193,7 @@
   function ledger() {
     return T.ledger.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; var e = S.edits[l.id]; if (e && typeof e.settled === "boolean") o.settled = e.settled; return o; });
   }
-  function samOwes() { var s = 0; ledger().forEach(function (l) { if (!l.settled) s += l.aud; }); return s; }
+  function samOwes() { var b = spBalance(); return PR ? -b : b; }
   function oweText(lead) { var o = samOwes(); if (!o) return ""; return o > 0 ? (PR ? "You owe " + (lead ? OTHER + " " : "") : (lead ? "Sam owes " : "Owes ")) + money(o) : (PR ? OTHER + " owes you " : "You owe " + OTHER + " ") + money(-o); }
   function segments() {
     var d = pd(T.start), out = [];
@@ -578,6 +579,8 @@
         ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null));
     }
 
+    var pf = planFeature(P.iso || toIso(today())); if (pf) out.push(pf);
+
     var all = todos(), open = all.filter(function (t) { return !t.done; }), soon = toIso(addDays(P.now, 14));
     var focus = open.filter(function (t) { return t.due && t.due <= soon; });
     if (focus.length < 5) focus = open.slice(0, 5);
@@ -598,7 +601,6 @@
     var gl = unfinished();
     if (gl.length) left.push(group("Tickets", null, list(cell({ lead: tile("ticket", "trip"), title: plural(gl.length, "booking needs", "bookings need") + " details", sub: "Booking refs, seats or ticket files. Next: " + gl[0].title + ".", onclick: function () { S.filter = "gaps"; S.query = ""; location.hash = "wallet"; } })), "tickets"));
 
-    var pc = planTodayCard(P.iso || toIso(today())); if (pc) right.push(pc);
     if (next) right.push(group("Up next", rlink("Wallet", "#wallet"), pass(next), "next"));
     right.push(group("Destinations", rlink("Map", null, function () { go("trip/map"); }), h("div", { class: "dests" }, T.chapters.map(function (c) {
       var cur = P.phase === "during" && P.iso >= c.from && P.iso < c.to, past = P.iso >= c.to;
@@ -617,14 +619,14 @@
   /* ---------- Trip ---------- */
   function viewTrip() {
     var ctl = h("div", { class: "seg", role: "group", "aria-label": "View", style: "min-width:300px" },
-      [["map", "Map"], ["list", "Itinerary"], ["cal", "Calendar"]].map(function (m) {
+      [["list", "Itinerary"], ["cal", "Calendar"], ["map", "Map"]].map(function (m) {
         return h("button", { type: "button", "aria-pressed": String(S.tripMode === m[0]), onclick: function () { S.tripMode = m[0]; remember(); paint(true); } }, m[1]);
       }));
     return [large("Trip", totalNights() + " nights, " + fd(T.start) + " to " + fd(T.end), ctl)].concat(S.tripMode === "cal" ? calendar() : S.tripMode === "map" ? [viewMap()] : itinerary());
   }
   function itinerary() {
     var rank = { stay: 2, car: 3, other: 4 }, out = [];
-    if (T.plan && planDays().length) out.push(group(null, null, list(cell({ lead: tile("route", "japan"), title: "Seoul and Japan, day by day", sub: "Sam's hour by hour plan for " + planDays().length + " days, with the omakase night", href: "#plan" })), "dayplan"));
+    var pf = T.plan ? planFeature(toIso(today())) : null; if (pf) out.push(pf);
     var all = items().filter(function (it) { return it.kind !== "cost"; })
       .sort(function (a, b) { return a.date.localeCompare(b.date) || (rank[a.kind] || 1) - (rank[b.kind] || 1) || depTime(a).localeCompare(depTime(b)); });
     T.chapters.concat([{ id: "trip", name: "Whole trip" }]).forEach(function (c) {
@@ -885,16 +887,27 @@
     setTimeout(function () { var b = document.querySelector('.pl-d[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "center" }); }, 0);
     return out;
   }
-  function planTodayCard(iso) {
+  /* Day by day, up front: today's (or the first) planned day with its next stops and a strip of the days ahead. */
+  function planFeature(iso) {
     var days = planDays(); if (!days.length) return null;
     planCss();
-    var d = planDay(iso), soon = !d && iso < days[0].date;
-    if (!d && !soon) return null;
-    if (soon) return group("Day by day", rlink("Open", "#plan"), list(cell({ lead: tile("route", days[0].ch), title: "Seoul and Japan, hour by hour", sub: days.length + " days planned from " + fd(days[0].date) + ". Omakase " + (days.filter(function (x) { return x.stops.some(function (s) { return /omakase/i.test(s[1]); }); }).map(function (x) { return fds(x.date); })[0] || "to pick") + ".", href: "#plan" })), "plan");
-    var nowT = clock(chapter(d.ch) ? chapter(d.ch).tz : "Asia/Tokyo"), up = d.stops.filter(function (s) { return !s[0] || s[0] >= nowT; }).slice(0, 4);
-    if (!up.length) up = d.stops.slice(-2);
-    return group("Today's plan", rlink("Whole day", null, function () { S.planDay = iso; go("plan"); }),
-      h("div", { class: "list pl-today" }, h("div", { class: "tl" }, up.map(function (s) { return h("div", null, h("b", null, s[0] || ""), h("span", null, s[1])); }))), "plan", d.title);
+    var d = planDay(iso), cur = d || (iso < days[0].date ? days[0] : days.filter(function (x) { return x.date > iso; })[0]);
+    if (!cur) return null;
+    var stops = cur.stops;
+    if (d) { var nowT = clock(chapter(d.ch) ? chapter(d.ch).tz : "Asia/Tokyo"); stops = d.stops.filter(function (s) { return !s[0] || s[0] >= nowT; }); if (!stops.length) stops = d.stops.slice(-2); }
+    function open(x) { S.planDay = x; go("plan"); }
+    var ahead = days.filter(function (x) { return x.date >= cur.date; }).slice(0, 12);
+    return h("section", { class: "pfeat", "data-anchor": "plan", "data-ch": cur.ch },
+      h("button", { class: "pf-top", type: "button", onclick: function () { open(cur.date); } },
+        h("span", { class: "pf-k" }, ic("route"), d ? "Today in " + cur.city : (iso < days[0].date ? "Day by day starts " : "Next planned day, ") + fd(cur.date)),
+        h("span", { class: "pf-t" }, cur.title),
+        h("span", { class: "pf-tl" }, stops.slice(0, 4).map(function (s) { return h("span", null, h("b", null, s[0] || "·"), h("span", null, s[1])); })),
+        h("span", { class: "pf-go" }, d ? "Open today's plan" : "Open the day", ic("right"))),
+      h("div", { class: "pl-strip pf-strip", role: "group", "aria-label": "Days" }, ahead.map(function (x) {
+        var dt = pd(x.date);
+        return h("button", { type: "button", class: "pl-d" + (x.date === iso ? " today" : ""), "aria-pressed": String(x === cur), onclick: function () { open(x.date); } },
+          h("span", { class: "w" }, x.date === iso ? "Today" : WD[dt.getDay()]), h("span", { class: "n" }, String(dt.getDate())), h("span", { class: "c" }, x.city));
+      }), h("a", { class: "pl-d pf-all", href: "#plan" }, h("span", { class: "w" }, "All"), h("span", { class: "n" }, String(days.length)), h("span", { class: "c" }, "days"))));
   }
 
   /* ---------- Money ---------- */
@@ -945,23 +958,298 @@
         trail: h("span", { class: "tr" }, money(num(s.amount, 0)), twoTap("spend-" + s.id, "Delete", function () { dropEntry(s.id); }, "danger")) });
     }), cell({ cls: "blue", title: "Log spending", onclick: openSpend, trail: h("span") })]);
 
-    var samList = list(ledger().map(function (l) {
-      return cell({ title: l.text, sub: l.detail, clamp: true, trail: h("span", { class: "tr" }, l.aud ? money(Math.abs(l.aud)) : null,
-        h("button", { class: "toggle", type: "button", "aria-pressed": String(!!l.settled), onclick: function () { saveEdit(l.id, { settled: !l.settled }); } }, l.settled ? "Settled" : "Open")) });
-    }));
-
-    var left = [total,
+    var shared = spAll().reduce(function (a, e) { return a + myShare(e); }, 0);
+    var left = [splitCard(), splitGroup(6), total,
       group("Still to book", h("span", { class: "r" }, range(dueLo, dueHi)), list(due.map(amountCell)), "due"),
       group("Daily budget", h("span", { class: "r" }, range(t.bLo, t.bHi)), list(daysB.map(function (it) {
         return cell({ lead: tile("coins", it.ch), title: it.title, sub: it.price, trail: h("span", { class: "tr" }, range(it.low, it.high), chev()), onclick: function () { openItem(it.id); } });
       })), "budget", "Food, local transport, activities and extras, researched from local prices. A sensible target is about " + money((t.bLo + t.bHi) / 2) + ". Tap a stop for prices."),
-      group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. Shopping is not counted against it.")];
+      group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. " + (shared ? "Includes " + money(shared) + ", your half of shared expenses. " : "") + "Shopping is not counted against it.")];
     var right = [group("Converter", null, converter, "converter"),
       group("By country", null, countries, "country"),
-      group(OTHER, h("span", { class: "r" }, samOwes() ? oweText(false) : "All settled"), samList, "sam"),
+      oldLedger(),
       h("details", { class: "dis group", "data-anchor": "paid" }, h("summary", { class: "gh" }, h("h2", null, "Paid"), h("span", { class: "r" }, money(t.booked), " ", chev())), list(paid.map(amountCell)))];
-    return [large("Money", "Every amount is my share in A$", h("button", { class: "btn sm soft", type: "button", onclick: openSpend }, ic("plus"), "Spending")),
+    return [large("Money", "Every amount is my share in A$", [h("button", { class: "btn sm soft", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Shared"), h("button", { class: "btn sm soft", type: "button", onclick: openSpend }, ic("plus"), "Spending")]),
       h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right))];
+  }
+
+  /* ---------- Split: shared expenses between the two of us, synced to a private GitHub file ----------
+     Every entry: { kind: "exp" | "pay", what, date, cur, orig, aud, paidBy: "phil" | "sam", shares: { phil, sam } (A$ each one owes
+     for it), mode, cat, by, at, del }. A payment is the payer covering the receiver's whole share, so one formula gives the balance:
+     what Sam owes Phil = sum of shares.sam where Phil paid, minus shares.phil where Sam paid.
+     Entries merge by id, newest `at` wins, deletes are kept as del:true so they reach the other phone. */
+  var MEID = PR ? "sam" : "phil", OTID = PR ? "phil" : "sam";
+  var SPK = "wt-split:" + MEID;
+  var SP = { entries: {}, dirty: {}, sha: null, etag: null, last: 0, status: "idle", msg: "", busy: false, timer: null, fails: 0 };
+  try { var spSaved = JSON.parse(localStorage.getItem(SPK) || "null"); if (spSaved) { SP.entries = spSaved.entries || {}; SP.dirty = spSaved.dirty || {}; SP.sha = spSaved.sha || null; SP.etag = spSaved.etag || null; SP.last = spSaved.last || 0; } } catch (e) { /* storage blocked */ }
+  function spSave() { try { localStorage.setItem(SPK, JSON.stringify({ entries: SP.entries, dirty: SP.dirty, sha: SP.sha, etag: SP.etag, last: SP.last })); } catch (e) { /* ignore */ } }
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function nameOf(id) { return id === MEID ? "You" : OTHER; }
+  function syncCfg() {
+    var o = {}; try { o = JSON.parse(localStorage.getItem("wt-sync") || "{}") || {}; } catch (e) { o = {}; }
+    var b = T.sync || {};
+    return { repo: o.repo || b.repo || "watson3975-maker/trip-expenses", path: b.path || "split.json", token: o.token || b.token || "" };
+  }
+  /* The open items of the old ledger become the first entries, the same on both phones. */
+  function seedEntries() {
+    var out = {};
+    (T.ledger || []).forEach(function (l) {
+      if (l.settled) return;
+      var a = Math.abs(l.aud || 0), sam = (l.aud || 0) < 0;
+      var w = l.text.replace(/^Sam paid /, "").replace(/ for both$/, "");
+      out["seed-" + l.id] = { kind: "exp", what: w.charAt(0).toUpperCase() + w.slice(1), note: l.detail, date: "2026-12-01", cur: "AUD", orig: r2(a * 2), aud: r2(a * 2),
+        paidBy: sam || !l.aud ? "sam" : "phil", shares: { phil: a, sam: a }, mode: "half", cat: "Activities", by: "phil", at: 1, pre: true, open: !l.aud };
+    });
+    return out;
+  }
+  function spAll() {
+    var seeds = seedEntries(), out = [], id;
+    for (id in seeds) if (!SP.entries[id]) out.push(spWith(id, seeds[id]));
+    for (id in SP.entries) out.push(spWith(id, SP.entries[id]));
+    return out.filter(function (e) { return !e.del; }).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.made, 0) - num(a.made, 0)) || (b.at - a.at); });
+  }
+  function spWith(id, e) { var o = { id: id }; for (var k in e) o[k] = e[k]; return o; }
+  function spGet(id) { var e = SP.entries[id] || seedEntries()[id]; return e ? spWith(id, e) : null; }
+  /* Positive: OTHER owes me. */
+  function spBalance() {
+    var s = 0;
+    spAll().forEach(function (e) {
+      var sh = e.shares || {};
+      if (e.paidBy === MEID) s += num(sh[OTID], 0); else s -= num(sh[MEID], 0);
+    });
+    return r2(s);
+  }
+  function myShare(e) { return e.kind === "exp" && !e.pre ? num((e.shares || {})[MEID], 0) : 0; }
+  function spPut(id, data) {
+    var prev = SP.entries[id] || seedEntries()[id] || {}, o = {}, k;
+    for (k in prev) o[k] = prev[k];
+    for (k in data) o[k] = data[k];
+    o.at = Date.now(); o.by = o.by || MEID; o.ed = MEID;
+    if (!o.made) o.made = o.at;
+    SP.entries[id] = o; SP.dirty[id] = o.at; spSave(); paint(); spSync(true);
+  }
+  function spNewId() { return MEID + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  /* GitHub file sync. GET with If-None-Match is cheap when nothing changed; PUT needs the file's sha, and on a clash
+     we fetch again, merge and retry. */
+  function b64e(s) { return btoa(unescape(encodeURIComponent(s))); }
+  function b64d(s) { return decodeURIComponent(escape(atob(String(s).replace(/\s/g, "")))); }
+  function spUrl(c) { return "https://api.github.com/repos/" + c.repo + "/contents/" + c.path.split("/").map(encodeURIComponent).join("/"); }
+  function spHeaders(c, extra) { var hd = { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }; for (var k in extra || {}) hd[k] = extra[k]; return hd; }
+  function spMerge(remote) {
+    var changed = false;
+    for (var id in remote) {
+      var r = remote[id], l = SP.entries[id];
+      if (!r || typeof r !== "object") continue;
+      if (!l || num(r.at, 0) > num(l.at, 0)) { SP.entries[id] = r; changed = true; if (SP.dirty[id] && num(r.at, 0) >= SP.dirty[id]) delete SP.dirty[id]; }
+      else if (l && num(r.at, 0) === num(l.at, 0) && SP.dirty[id]) delete SP.dirty[id];
+    }
+    return changed;
+  }
+  function spStatus(st, msg) { var ch = SP.status !== st || SP.msg !== msg; SP.status = st; SP.msg = msg || ""; if (ch && (S.view === "money" || S.view === "today")) paint(); }
+  function spPull(c, fresh) {
+    var hd = fresh || !SP.etag ? {} : { "If-None-Match": SP.etag };
+    return fetch(spUrl(c), { headers: spHeaders(c, hd), cache: "no-store" }).then(function (r) {
+      if (r.status === 304) return false;
+      if (r.status === 404) { SP.sha = null; SP.etag = null; return "missing"; }
+      if (r.status === 401 || r.status === 403) throw { auth: true, status: r.status };
+      if (!r.ok) throw { status: r.status };
+      SP.etag = r.headers.get("ETag") || null;
+      return r.json().then(function (j) {
+        SP.sha = j.sha;
+        var doc = {}; try { doc = JSON.parse(b64d(j.content || "")) || {}; } catch (e) { doc = {}; }
+        return spMerge(doc.entries || {});
+      });
+    });
+  }
+  function spPush(c, tries) {
+    var ids = Object.keys(SP.dirty);
+    if (!ids.length) return Promise.resolve();
+    var sent = {}; ids.forEach(function (id) { sent[id] = SP.dirty[id]; });
+    var keys = Object.keys(SP.entries).sort(), ent = {};
+    keys.forEach(function (k) { ent[k] = SP.entries[k]; });
+    var first = SP.entries[ids[0]] || {}, who = MEID === "phil" ? (PR ? PR.me : "Phil") : "Sam";
+    var msg = who + ": " + (first.del ? "removed " : "") + str(first.what || (first.kind === "pay" ? "Settled up" : "expense")).slice(0, 60) + (first.aud ? " A$" + first.aud : "") + (ids.length > 1 ? " and " + (ids.length - 1) + " more" : "");
+    var body = { message: msg, content: b64e(JSON.stringify({ v: 1, note: "World Tour shared expenses. Written by the app, newest 'at' wins per entry.", entries: ent }, null, 1)) };
+    if (SP.sha) body.sha = SP.sha;
+    return fetch(spUrl(c), { method: "PUT", headers: spHeaders(c, { "Content-Type": "application/json" }), body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 409 || r.status === 422) {
+        if (tries >= 3) throw { status: r.status };
+        return spPull(c, true).then(function () { return spPush(c, tries + 1); });
+      }
+      if (r.status === 401 || r.status === 403 || r.status === 404) throw { auth: true, status: r.status };
+      if (!r.ok) throw { status: r.status };
+      return r.json().then(function (j) {
+        SP.sha = j.content && j.content.sha; SP.etag = null;
+        ids.forEach(function (id) { if (SP.dirty[id] === sent[id]) delete SP.dirty[id]; });
+      });
+    });
+  }
+  function spSync(soon) {
+    var c = syncCfg();
+    clearTimeout(SP.timer);
+    if (!c.token) { spStatus("local", "Only on this phone. Add the sync key in Info, About this app."); return; }
+    if (SP.busy) { SP.again = true; return; }
+    if (soon === "later") { SP.timer = setTimeout(spSync, Math.min(120000, 15000 * Math.pow(2, SP.fails))); return; }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { spStatus("offline", "Offline"); SP.timer = setTimeout(spSync, 20000); return; }
+    SP.busy = true; SP.again = false;
+    spPull(c).then(function (ch) {
+      if (ch === true) paint();
+      return spPush(c, 0);
+    }).then(function () {
+      SP.fails = 0; SP.last = Date.now(); spSave(); SP.status = "ok"; SP.msg = ""; if (S.view === "money" || S.view === "today" || S.view === "info") paint();
+    }, function (err) {
+      SP.fails = Math.min(SP.fails + 1, 3); spSave();
+      spStatus(err && err.auth ? "auth" : "offline", err && err.auth ? "The sync key was refused (" + err.status + "). Check it in Info, About this app." : "Can't reach the sync right now");
+    }).then(function () {
+      SP.busy = false;
+      if (SP.again) spSync(); else if (!document.hidden) spSync("later");
+    });
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) spSync(); });
+  window.addEventListener("online", function () { spSync(); });
+  function spAgo() {
+    if (!SP.last) return "";
+    var m = Math.round((Date.now() - SP.last) / 60000);
+    return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
+  }
+  function spLine() {
+    var n = Object.keys(SP.dirty).length;
+    if (SP.status === "local") return "Only on this phone";
+    if (SP.status === "auth") return "Sync key refused";
+    if (n) return plural(n, "change", "changes") + " waiting to sync";
+    if (SP.status === "offline") return "Offline" + (SP.last ? ", synced " + spAgo() : "");
+    return SP.last ? "Synced with " + OTHER + " " + spAgo() : "Syncing";
+  }
+
+  /* ---------- Split UI ---------- */
+  var CAT_IC = { Food: "coins", Transport: "train", Activities: "ticket", Shopping: "bag", Stay: "bed", Other: "doc" };
+  function owedLine(b) { return !b ? "All square" : b > 0 ? OTHER + " owes you" : "You owe " + OTHER; }
+  function splitCard(compact) {
+    var b = spBalance(), st = SP.status;
+    return h("section", { class: "splitc" + (compact ? " sm" : ""), "data-anchor": "sam" },
+      h("div", { class: "sp-top" }, h("span", { class: "k" }, "Split with " + OTHER),
+        h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine())),
+      h("p", { class: "sp-who" }, owedLine(b)),
+      h("p", { class: "sp-v" }, "A$" + Math.floor(Math.abs(b) + 1e-9).toLocaleString("en-AU"), h("small", null, "." + ("0" + Math.round(Math.abs(b) * 100) % 100).slice(-2))),
+      h("div", { class: "sp-acts" },
+        h("button", { class: "btn sm", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Add expense"),
+        h("button", { class: "btn sm ghost", type: "button", disabled: !b || null, onclick: openSettle }, "Settle up")));
+  }
+  function spCell(e) {
+    var sh = e.shares || {}, mine = e.paidBy === MEID, amt = mine ? num(sh[OTID], 0) : num(sh[MEID], 0);
+    var orig = e.cur && e.cur !== "AUD" ? Number(e.orig).toLocaleString("en-AU") + " " + e.cur : money(e.aud);
+    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + ", " + fd(e.date)
+      : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.date ? ", " + fds(e.date) : "");
+    var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, money(e.aud))
+      : e.open ? h("span", { class: "tr" }, h("span", { class: "tag s-tobook" }, "Add price"), chev())
+      : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
+      : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), r2(amt).toLocaleString("en-AU", { style: "currency", currency: "AUD", currencyDisplay: "narrowSymbol" }).replace("$", "A$"));
+    return cell({ lead: tile(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins", "trip"), title: str(e.what) || (e.kind === "pay" ? "Settled up" : "Expense"), sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+  }
+  function splitGroup(limit) {
+    var all = spAll(), shown = limit && !S.spAll ? all.slice(0, limit) : all;
+    var kids = shown.map(spCell);
+    if (all.length > shown.length) kids.push(cell({ cls: "blue", title: "Show all " + all.length, onclick: function () { S.spAll = true; paint(true); }, trail: h("span") }));
+    if (!all.length) kids.push(h("p", { class: "gf", style: "padding:14px 16px" }, "Nothing shared yet. Paid for dinner? Add it and the app keeps the score."));
+    return group("Shared expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), list(kids), "split");
+  }
+  function oldLedger() {
+    var done = (T.ledger || []).filter(function (l) { return l.settled; });
+    if (!done.length) return null;
+    return h("details", { class: "dis group", "data-anchor": "ledger" }, h("summary", { class: "gh" }, h("h2", null, "Settled before the trip"), h("span", { class: "r" }, plural(done.length, "item", "items"), " ", chev())),
+      list(done.map(function (l) { return cell({ title: l.text, sub: l.detail, clamp: true, trail: h("span", { class: "tr" }, l.aud ? money(Math.abs(l.aud)) : "", " ", h("span", { class: "tag s-paid" }, "Settled")) }); })));
+  }
+  function openSplit(id) { S.sheet = { t: "split", id: id || null, paidBy: null, mode: null }; showSheet(); if (!id) setTimeout(function () { var a = $("#xs-amt"); if (a) a.focus(); }, 80); }
+  function openSettle(id) { S.sheet = { t: "settle", id: typeof id === "string" ? id : null }; showSheet(); }
+  function segBtns(label, opts, cur, fn) {
+    return h("div", { class: "seg", role: "group", "aria-label": label }, opts.map(function (o) {
+      return h("button", { type: "button", "aria-pressed": String(cur === o[0]), onclick: function () { fn(o[0]); } }, o[1]);
+    }));
+  }
+  function splitSheet() {
+    var sh = S.sheet, e = sh.id ? spGet(sh.id) : null;
+    var ac = activeChapter(), P = phaseNow(), cur0 = e ? e.cur : P.phase === "during" && ac ? ac.cur : "AUD";
+    if (!sh.paidBy) sh.paidBy = e ? e.paidBy : MEID;
+    if (!sh.mode) sh.mode = e ? e.mode || "half" : "half";
+    var payer = sh.paidBy, other = payer === MEID ? OTID : MEID;
+    var out = h("span", { class: "val" }, ""), shareOut = h("p", { class: "sp-res" }, "");
+    function vals() {
+      var a = num($("#xs-amt").value, 0), c = $("#xs-cur").value, rate = rateOf(c), aud = r2(a / rate), s = {};
+      if (sh.mode === "full") { s[payer] = 0; s[other] = aud; }
+      else if (sh.mode === "exact") { var mineO = Math.min(a, num($("#xs-mine") && $("#xs-mine").value, 0)), m = r2(mineO / rate); s[MEID] = m; s[OTID] = r2(aud - m); }
+      else { s.phil = r2(aud / 2); s.sam = r2(aud - s.phil); }
+      return { a: a, c: c, aud: aud, s: s };
+    }
+    function upd() {
+      var v = vals();
+      out.textContent = v.a && v.c !== "AUD" ? "About " + money(v.aud) : "";
+      var owe = payer === MEID ? v.s[OTID] : v.s[MEID];
+      shareOut.textContent = !v.a ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + "A$" + owe.toFixed(2) + ".";
+    }
+    function rerender() { var keep = {}; ["xs-amt", "xs-cur", "xs-what", "xs-cat", "xs-date", "xs-mine"].forEach(function (k) { var el = $("#" + k); if (el) keep[k] = el.value; }); sh.keep = keep; drawSheet(); }
+    var k = sh.keep || {};
+    var mineVal = k["xs-mine"] !== undefined ? k["xs-mine"] : e && e.mode === "exact" ? String(r2(num((e.shares || {})[MEID], 0) * rateOf(e.cur))) : "";
+    var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
+      ev.preventDefault();
+      var v = vals(), what = $("#xs-what").value.trim();
+      if (!what || v.a <= 0) { toast("Add what it was and the amount."); return; }
+      spPut(sh.id || spNewId(), { kind: "exp", what: what.slice(0, 120), date: $("#xs-date").value || toIso(today()), cur: v.c, orig: v.a, aud: v.aud, paidBy: payer, shares: v.s, mode: sh.mode, cat: $("#xs-cat").value, open: false, del: false });
+      toast(sh.id ? "Saved" : "Added " + money(v.aud)); closeSheet();
+    } },
+      list([
+        h("div", { class: "frow" }, h("label", { for: "xs-amt" }, "Amount"), h("input", { type: "number", id: "xs-amt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: upd })),
+        h("div", { class: "frow" }, h("label", { for: "xs-cur" }, "Currency"), h("select", { id: "xs-cur", onchange: upd, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(k["xs-cur"] || cur0))),
+        h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), out),
+        h("div", { class: "frow" }, h("label", { for: "xs-what" }, "What"), h("input", { type: "text", id: "xs-what", placeholder: "Dinner in Hongdae", maxlength: "120", required: true, value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, CATS.map(function (c) { return h("option", { value: c, selected: c === (k["xs-cat"] || (e ? e.cat : "Food")) }, c); }))),
+        h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: k["xs-date"] || (e ? e.date : toIso(today())) }))]),
+      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid"), segBtns("Who paid", [[MEID, "You"], [OTID, OTHER]], payer, function (v) { sh.paidBy = v; rerender(); })),
+      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Split"), segBtns("Split", [["half", "Half each"], ["full", other === MEID ? "All yours" : "All " + OTHER + "'s"], ["exact", "Exact"]], sh.mode, function (v) { sh.mode = v; rerender(); }),
+        sh.mode === "exact" ? list(h("div", { class: "frow" }, h("label", { for: "xs-mine" }, "Your part"), h("input", { type: "number", id: "xs-mine", min: "0", step: "any", inputmode: "decimal", placeholder: "In the same currency", value: mineVal, oninput: upd }))) : null,
+        h("p", { class: "gf", style: "margin:0" }, sh.mode === "full" ? (payer === MEID ? "You paid for " + OTHER + " only." : OTHER + " paid for you only.") : sh.mode === "exact" ? "Type your part. " + OTHER + " gets the rest." : "Split 50/50.")),
+      shareOut,
+      h("button", { class: "btn", type: "submit" }, e ? "Save" : "Add expense"),
+      e ? h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
+        h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + new Date(e.made).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")),
+        twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted", function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null);
+    setTimeout(upd, 0);
+    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at the stored rate, synced with " + OTHER), form];
+  }
+  function settleSheet() {
+    var sh = S.sheet, e = sh.id ? spGet(sh.id) : null, b = spBalance();
+    if (!sh.from) sh.from = e ? e.paidBy : b < 0 ? MEID : OTID;
+    var from = sh.from, to = from === MEID ? OTID : MEID;
+    var amt0 = e ? e.aud : Math.abs(b);
+    var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
+      ev.preventDefault();
+      var a = r2(num($("#st-amt").value, 0));
+      if (a <= 0) { toast("Add the amount."); return; }
+      var s = {}; s[from] = 0; s[to] = a;
+      spPut(sh.id || spNewId(), { kind: "pay", what: $("#st-what").value.trim().slice(0, 120) || (from === MEID ? "You paid " + OTHER : OTHER + " paid you"), date: $("#st-date").value || toIso(today()), cur: "AUD", orig: a, aud: a, paidBy: from, shares: s, mode: "full", cat: "Other", del: false });
+      toast("Settled " + money(a)); closeSheet();
+    } },
+      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid whom"), segBtns("Who paid", [[MEID, "You paid " + OTHER], [OTID, OTHER + " paid you"]], from, function (v) { sh.from = v; drawSheet(); })),
+      list([
+        h("div", { class: "frow" }, h("label", { for: "st-amt" }, "Amount in A$"), h("input", { type: "number", id: "st-amt", min: "0", step: "0.01", inputmode: "decimal", required: true, value: amt0 ? String(r2(amt0)) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "st-what" }, "Note"), h("input", { type: "text", id: "st-what", placeholder: "Wise transfer", maxlength: "120", value: e ? str(e.what) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "st-date" }, "Date"), h("input", { type: "date", id: "st-date", value: e ? e.date : toIso(today()) }))]),
+      h("p", { class: "gf", style: "margin:0" }, !b ? "You're all square." : owedLine(b) + " " + money(Math.abs(b)) + " right now."),
+      h("button", { class: "btn", type: "submit" }, e ? "Save" : "Record payment"),
+      e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); closeSheet(); }, "danger")) : null);
+    return [shead("check", "trip", "Settle up", "Log money sent between you, so the balance goes back to zero"), form];
+  }
+  function syncSettings() {
+    var c = syncCfg(), own = {}; try { own = JSON.parse(localStorage.getItem("wt-sync") || "{}") || {}; } catch (e) { own = {}; }
+    var inp = h("input", { type: "password", id: "sync-key", placeholder: c.token ? "Key saved" : "github_pat_...", autocomplete: "off", style: "width:100%;padding:10px 12px;border-radius:12px;border:0;background:var(--fill);font:inherit;color:var(--ink)" });
+    return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" },
+      h("p", { class: "sec-t", style: "margin:0;font-weight:600" }, "Shared expenses sync"),
+      h("p", { style: "margin:0" }, spLine() + ". " + (c.token ? (own.token ? "Using the key saved on this phone." : "The key came with the app.") : "Paste the sync key so " + OTHER + "'s phone and yours share one list.")),
+      inp,
+      h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+        h("button", { class: "btn sm", type: "button", onclick: function () { var v = inp.value.trim(); if (!v) { toast("Paste the key first."); return; } own.token = v; try { localStorage.setItem("wt-sync", JSON.stringify(own)); } catch (e) { /* ignore */ } SP.etag = null; toast("Saved. Syncing"); spSync(); } }, "Save key"),
+        own.token ? h("button", { class: "btn sm soft", type: "button", onclick: function () { delete own.token; try { localStorage.setItem("wt-sync", JSON.stringify(own)); } catch (e) { /* ignore */ } toast("Removed"); spSync(); paint(true); } }, "Remove") : null,
+        h("button", { class: "btn sm soft", type: "button", onclick: function () { SP.etag = null; spSync(); toast("Syncing"); } }, "Sync now")));
   }
 
   /* ---------- Info ---------- */
@@ -1001,7 +1289,7 @@
         })), "passports"),
         dis("clock", "trip", "Time zones", "Live clocks", h("div", { class: "rows" }, zones.map(function (z) { return h("div", null, h("span", null, z[0]), h("span", { class: "rv", "data-tz": z[1] }, clock(z[1]))); })), "zones"),
         dis("globe", "trip", "Money and local tips", "Currency and good to know", rows(I.tips), "tips"),
-        dis("info", "trip", "About this app", "Updated " + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
+        dis("info", "trip", "About this app", "Updated " + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
   }
 
   /* ---------- sheets ---------- */
@@ -1017,7 +1305,7 @@
   function drawSheet() {
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
-    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : itemSheet(item(S.sheet.id));
+    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
   function frow(label, value) { return h("div", { class: "frow" }, h("span", { class: "lb" }, label), h("span", { class: "val" }, value)); }
@@ -1204,7 +1492,7 @@
     q = q.trim().toLowerCase();
     var out = [];
     function hit() { var hay = Array.prototype.join.call(arguments, " ").toLowerCase(); return !q || q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; }); }
-    var actions = [["New task", "check2", openNewTask], ["Log spending", "coins", openSpend], ["Attach a ticket", "clip", openAttach], ["Calendar", "cal", function () { S.tripMode = "cal"; remember(); if (S.view === "trip") paint(true); else location.hash = "trip"; }]];
+    var actions = [["New task", "check2", openNewTask], ["Shared expense", "plus", function () { openSplit(); }], ["Log spending", "coins", openSpend], ["Attach a ticket", "clip", openAttach], ["Calendar", "cal", function () { S.tripMode = "cal"; remember(); if (S.view === "trip") paint(true); else location.hash = "trip"; }]];
     actions.push(["Ask the trip guide", "spark", guideOpen]);
     var m = /(\d{1,2})\s*(dec|jan|feb)/.exec(q) || /(dec|jan|feb)\w*\s*(\d{1,2})/.exec(q);
     if (m) {
@@ -1588,7 +1876,7 @@
       packing: T.packing ? { plan: T.packing.plan, cabinLimits: T.packing.cabin, items: packItems().map(function (x) { return [x.grp, x.text, x.note, PK_TAG[x.tag], x.done ? "ticked" : "not yet"].join(" | "); }) } : undefined,
       money: { paidAUD: Math.round(t.paid), stillToPayAUD: Math.round(t.lo) + (t.hi > t.lo ? " to " + Math.round(t.hi) : ""), wholeTripAUD: Math.round(t.paid + t.lo) + (t.hi > t.lo ? " to " + Math.round(t.paid + t.hi) : ""),
         spentOnTripAUD: Math.round(t.spentAll), samOwesAUD: samOwes(), ratesPerAUD: T.rates, recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
-      sam: ledger().map(function (l) { return { what: l.text, detail: l.detail, aud: l.aud, status: l.settled ? "settled" : "open" }; }),
+      sam: { balanceAUD: spBalance(), meaning: owedLine(spBalance()), shared: spAll().slice(0, 40).map(function (e) { return { what: e.what, date: e.date, kind: e.kind, paidBy: nameOf(e.paidBy), totalAUD: e.aud, myShareAUD: num((e.shares || {})[MEID], 0) }; }), settledBeforeTrip: (T.ledger || []).filter(function (l) { return l.settled; }).map(function (l) { return l.text; }) },
       info: T.info
     });
   }
@@ -1637,7 +1925,7 @@
     if (isNarrow() && G.open) guideClose();
     if (g.type === "item") { openItem(g.id); return; }
     if (g.type === "day") { openDay(g.id); return; }
-    if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" || !g.anchor ? "map" : "list"; remember(); }
+    if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : "list"; remember(); }
     if (g.view === "wallet") { S.query = ""; S.filter = WFILTERS.some(function (f) { return f[0] === g.anchor; }) ? g.anchor : "all"; }
     if (S.sheet) closeSheet();
     if (S.view !== g.view) { pendingAnchor = g.anchor || null; location.hash = g.view; }
@@ -2145,6 +2433,7 @@
     setInterval(function () { Array.prototype.forEach.call(document.querySelectorAll("[data-tz]"), function (el) { el.textContent = clock(el.getAttribute("data-tz")); }); }, 15000);
     route();
     connect();
+    setTimeout(spSync, 300);
     guideInit();
   }
   var hot = window.claude && window.claude.hot;
