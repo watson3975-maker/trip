@@ -1,6 +1,6 @@
 {
   "appId": "io.github.watson3975maker.trip",
-  "appName": "Trip",
+  "appName": "World Tour",
   "webDir": "www",
   "server": {
     "url": "https://watson3975-maker.github.io/trip/",
