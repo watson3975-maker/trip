@@ -1,0 +1,11 @@
+App/build
+App/Pods
+App/output
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+capacitor-cordova-ios-plugins
+
+# App/App/public, capacitor.config.json and config.xml are committed on purpose,
+# so the Mac can build with Xcode alone (no Node, no `cap sync`).

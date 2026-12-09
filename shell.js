@@ -71,12 +71,28 @@
   var BIO = IS_MAC ? "Touch ID" : "Face ID", DEVICE = IS_MAC ? "this Mac" : "this phone";
   var FID_SALT = new TextEncoder().encode("eoytrip-faceid-v1");
   function u8(b) { return b instanceof Uint8Array ? b : new Uint8Array(b); }
+  /* In the iPhone app (the TestFlight build) passkeys don't work inside the app, so Face ID uses the iPhone's keychain:
+     the vault key is saved there behind Face ID, and "f:<profile>" only records { native: true }. */
+  var NAT = (function () {
+    var C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+    return function (method, opts) {
+      var P = C.Plugins && C.Plugins.NativeBiometric;
+      return P && P[method] ? P[method](opts || {}) : C.nativePromise("NativeBiometric", method, opts || {});
+    };
+  })();
+  function natServer(p) { return "eoytrip.vault." + p; }
+  function natCancelled(e) { return !!e && (e.code === "16" || /cancel/i.test(e.message || "")); }
   function fidAvailable() {
+    if (NAT) return NAT("isAvailable").then(function (r) { return !!(r && r.isAvailable); }, function () { return false; });
     if (!window.PublicKeyCredential || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
     return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
   }
   function fidGet(p) { return tx("keys", "readonly", function (s) { return s.get("f:" + p); }).catch(function () { return null; }); }
-  function fidDel(p) { return tx("keys", "readwrite", function (s) { s.delete("f:" + p); }).catch(function () {}); }
+  function fidDel(p) {
+    var nat = NAT ? NAT("deleteCredentials", { server: natServer(p) }).catch(function () {}) : null;
+    return Promise.all([nat, tx("keys", "readwrite", function (s) { s.delete("f:" + p); }).catch(function () {})]);
+  }
   function toast(msg) {
     setTimeout(function () {
       var t = document.getElementById("toast"); if (!t) return;
@@ -119,7 +135,13 @@
       return tx("keys", "readwrite", function (s) { s.put({ id: id, iv: iv, ct: new Uint8Array(ct) }, "f:" + p); s.delete("k:" + p); });
     });
   }
-  function fidUnlock(rec) {
+  function fidUnlock(rec, p) {
+    if (rec && rec.native) {
+      if (!NAT) return Promise.reject(new Error("nonative"));
+      return NAT("getSecureCredentials", { server: natServer(p), reason: "Open the trip app" }).then(function (c) {
+        return crypto.subtle.importKey("raw", b64(c.password), { name: "AES-GCM" }, false, ["decrypt"]);
+      });
+    }
     return fidAssert(rec.id).then(wrapKey).then(function (w) { return crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv }, w, rec.ct); })
       .then(function (raw) { return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]); });
   }
@@ -173,10 +195,11 @@
         b.addEventListener("click", function () {
           if (fids[p.id]) {
             var rec = fids[p.id], fk;
-            return fidUnlock(rec).then(function (k) { fk = k; return openVault(k, p.buf); }).then(function (bundle) {
+            return fidUnlock(rec, p.id).then(function (k) { fk = k; return openVault(k, p.buf); }).then(function (bundle) {
               PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, fk);
             }, function (e) {
               if (fk) { delete fids[p.id]; fidDel(p.id); msg = "Your password changed. Please type the new one, then turn " + BIO + " on again."; }
+              else if (rec.native && e && e.code === "21") { delete fids[p.id]; fidDel(p.id); msg = BIO + " needs setting up again. Type your password first."; }
               else msg = BIO + " didn't open it. Type your password instead.";
               ask(p);
             });
@@ -242,6 +265,22 @@
       no.addEventListener("click", function () { plain(); });
       on.addEventListener("click", function () {
         on.disabled = true; no.disabled = true;
+        if (NAT) {
+          var server = natServer(p.id), sraw = btoa(String.fromCharCode.apply(null, raw));
+          // save the key behind Face ID, then read it back once so Face ID is set up and known to work
+          NAT("setCredentials", { server: server, username: p.id, password: sraw, accessControl: 2 })
+            .then(function () { return NAT("getSecureCredentials", { server: server, reason: "Turn on Face ID for the trip app" }); })
+            .then(function (c) {
+              if (!c || c.password !== sraw) throw new Error("mismatch");
+              return tx("keys", "readwrite", function (s) { s.put({ native: true }, "f:" + p.id); s.delete("k:" + p.id); });
+            })
+            .then(function () { toast(BIO + " is on for " + name + "."); go(); }, function (e) {
+              NAT("deleteCredentials", { server: server }).catch(function () {});
+              if (natCancelled(e)) { on.disabled = false; no.disabled = false; err.textContent = BIO + " was cancelled. Try again, or tap Not now."; err.hidden = false; return; }
+              plain(BIO + " couldn't be set up on " + DEVICE + ", so the app will just remember you.");
+            });
+          return;
+        }
         fidCreate(p.id).then(function (c) {
           if (c.prf) return fidSave(p.id, c.id, c.prf, raw).then(function () { toast(BIO + " is on for " + name + "."); go(); });
           // this phone gave no secret while making the passkey: one more Face ID to finish

@@ -1,0 +1,16 @@
+{
+	"appId": "io.github.watson3975maker.trip",
+	"appName": "Trip",
+	"webDir": "www",
+	"server": {
+		"url": "https://watson3975-maker.github.io/trip/",
+		"errorPath": "offline.html"
+	},
+	"ios": {
+		"limitsNavigationsToAppBoundDomains": true,
+		"backgroundColor": "#ffffff"
+	},
+	"packageClassList": [
+		"NativeBiometricPlugin"
+	]
+}
