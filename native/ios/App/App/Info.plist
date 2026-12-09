@@ -44,6 +44,7 @@
 	<key>WKAppBoundDomains</key>
 	<array>
 		<string>watson3975-maker.github.io</string>
+		<string>api.github.com</string>
 		<string>localhost</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
