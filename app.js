@@ -1,4 +1,4 @@
-/* EOY Trip 2.0. Trip facts live in data.js. Changes made in the app are stored in the
+/* World Tour (EOY trip app). Trip facts live in data.js. Changes made in the app are stored in the
    artifact database: edits/<id> (status, ref, seats, note, amounts, files, done, settled)
    and added/<auto id> (spending and extra tasks). */
 (function () {
@@ -1461,7 +1461,7 @@
   function guidePrompt() {
     var P = phaseNow();
     return [
-      PR && PR.guide ? PR.guide : "You are the trip guide inside our travel app \"EOY Trip 2.0\". The app belongs to Philipp (he goes by Bob). His friend Sam travels with him from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are Philipp alone. Answer Philipp's questions about the trip.",
+      PR && PR.guide ? PR.guide : "You are the trip guide inside our travel app \"World Tour\". The app belongs to Philipp (he goes by Bob). His friend Sam travels with him from Sydney until the Ngala safari, then stays in South Africa. Europe, Bali and Vietnam are Philipp alone. Answer Philipp's questions about the trip.",
       "Today is " + fd(P.iso) + " " + P.now.getFullYear() + ". The current time is given at the end.",
       "",
       "How to answer:",
@@ -1861,6 +1861,60 @@
     if (S.sheet) { if (typing(a) && $("#sheet").contains(a)) S.sheetDirty = true; else { S.sheetDirty = false; drawSheet(); } }
     drawNav();
   }
+  /* Liquid glass tab bar: a glass lens sits on the current tab. Press and slide along the bar,
+     the lens lifts and follows your finger, and letting go opens the tab under it. */
+  function tabLinks(tabs) { return Array.prototype.filter.call(tabs.children, function (c) { return c.tagName === "A"; }); }
+  function lensTo(tabs, a, x) {
+    var lens = tabs.querySelector(".lens"); if (!lens) return;
+    if (!a) { lens.style.opacity = "0"; return; }
+    var w = a.offsetWidth, left = x == null ? a.offsetLeft : Math.max(tabs.clientLeft + 4, Math.min(x - w / 2, tabs.clientWidth - w - 4));
+    lens.style.opacity = "1"; lens.style.width = w + "px"; lens.style.transform = "translateX(" + left + "px)";
+  }
+  function placeLens(tabs) {
+    var cur = tabLinks(tabs).filter(function (a) { return a.getAttribute("aria-current") === "page"; })[0];
+    if (!tabs.dataset.placed && cur) { tabs.classList.add("still"); lensTo(tabs, cur); void tabs.offsetWidth; tabs.classList.remove("still"); tabs.dataset.placed = "1"; return; }
+    lensTo(tabs, cur);
+  }
+  function glassTabs(tabs, lens) {
+    var drag = null, eat = false;
+    function nearest(x) {
+      var best = null, bd = 1e9;
+      tabLinks(tabs).forEach(function (a) { var r = a.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - x); if (d < bd) { bd = d; best = a; } });
+      return best;
+    }
+    function hot(a) { tabLinks(tabs).forEach(function (b) { b.classList.toggle("hot", b === a); }); }
+    function local(x) { return x - tabs.getBoundingClientRect().left; }
+    tabs.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 || window.innerWidth >= 960) return;
+      var a = nearest(e.clientX);
+      drag = { id: e.pointerId, x0: e.clientX, moved: false, a: a };
+      try { tabs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      tabs.classList.add("press"); hot(a); lensTo(tabs, a);
+    });
+    tabs.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 8) return;
+      drag.moved = true; tabs.classList.add("drag");
+      drag.a = nearest(e.clientX); hot(drag.a); lensTo(tabs, drag.a, local(e.clientX));
+    });
+    function end(e, cancel) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null;
+      tabs.classList.remove("press", "drag"); hot(null);
+      if (cancel) { placeLens(tabs); return; }
+      eat = true; setTimeout(function () { eat = false; }, 400);
+      if (d.a) {
+        lensTo(tabs, d.a);
+        var to = d.a.getAttribute("href");
+        if (location.hash !== to) location.hash = to; else placeLens(tabs);
+      }
+    }
+    tabs.addEventListener("pointerup", function (e) { end(e, false); });
+    tabs.addEventListener("pointercancel", function (e) { end(e, true); });
+    // the pointer handler has already opened the tab, so skip the link's own click
+    tabs.addEventListener("click", function (e) { if (eat && e.detail) { e.preventDefault(); eat = false; } }, true);
+    window.addEventListener("resize", function () { tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
+  }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   function drawNav() {
     var u = urgentCount();
@@ -1869,7 +1923,10 @@
         return h("a", { href: "#" + x[0], "aria-current": x[0] === S.view ? "page" : null }, ic(x[2]), h("span", null, x[1]), x[0] === "tasks" && u ? h("span", { class: "badge", "aria-label": u + " due this week" }, String(u)) : null);
       });
     };
-    $("#tabs").replaceChildren(); put($("#tabs"), links());
+    var tabs = $("#tabs"), lens = tabs.querySelector(".lens");
+    if (!lens) { lens = h("i", { class: "lens", "aria-hidden": "true" }); tabs.appendChild(lens); glassTabs(tabs, lens); }
+    Array.prototype.slice.call(tabs.children).forEach(function (c) { if (c !== lens) c.remove(); });
+    put(tabs, links()); placeLens(tabs);
     var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
@@ -1885,7 +1942,7 @@
   function shellInit() {
     var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     put($("#side"), [
-      h("a", { class: "app", href: "#today", style: "background:none;color:inherit" }, h("i", null, ic("plane")), "EOY Trip 2.0"),
+      h("a", { class: "app", href: "#today", style: "background:none;color:inherit" }, h("i", null, ic("globe")), "World Tour"),
       h("div", { id: "side-nav", style: "display:grid;gap:2px" }),
       h("div", { class: "gap" }),
       h("button", { class: "si", type: "button", onclick: openPal }, ic("search"), "Search", h("kbd", null, mac ? "⌘K" : "Ctrl K")),
@@ -1899,7 +1956,7 @@
       h("a", { id: "side-info", href: "#info" }, ic("shield"), "Info and emergency"),
       h("div", { class: "foot" }, h("span", { class: "sync", "data-state": "wait" }), h("span", { id: "sync-text" }, "Connecting"))]);
     put($("#top"), [
-      h("span", { class: "app-n" }, "EOY Trip 2.0"),
+      h("span", { class: "app-n" }, "World Tour"),
       h("button", { class: "nb ask-btn", type: "button", "aria-label": "Ask the trip guide", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark")),
       h("button", { class: "nb", type: "button", "aria-label": "Search", onclick: openPal }, ic("search")),
       h("a", { class: "nb", href: "#info", "aria-label": "Info and emergency numbers" }, ic("shield"), h("span", { class: "sync", "data-state": "wait" })),

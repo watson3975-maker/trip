@@ -1,4 +1,4 @@
-/* Home screen app shell for EOY Trip 2.0. Unlocks the encrypted trip bundle (vault.bin),
+/* Home screen app shell for World Tour (the EOY trip app). Unlocks the encrypted trip bundle (vault.bin),
    then runs the trip app with a small stand-in for the Claude artifact runtime:
    window.claude.use("db") and use("assets") are backed by storage on this phone.
    Nothing personal lives in this file. */
@@ -119,7 +119,7 @@
   function fidCreate(p) {
     var name = NAMES[p] || p;
     return navigator.credentials.create({ publicKey: {
-      rp: { name: "EOY Trip 2.0" }, user: { id: rnd(16), name: name + " (EOY Trip)", displayName: name },
+      rp: { name: "World Tour" }, user: { id: rnd(16), name: name + " (EOY Trip)", displayName: name },
       challenge: rnd(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
       timeout: 60000, extensions: { prf: { eval: { first: FID_SALT } } }
@@ -171,6 +171,8 @@
 
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
   var NAMES = { main: "Phil", sam: "Sam" };
+  /* how many digits each profile's passcode has; a profile not listed types a word passcode */
+  var PIN = { main: 4, sam: 4 };
   function lockScreen(files, msg, pick, saved, fids) {
     saved = saved || {}; fids = fids || {};
     bootEl.hidden = true;
@@ -180,9 +182,9 @@
     var card = document.createElement("div"); card.className = "lock-card"; wrap.appendChild(card);
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
     function head(sub) {
-      card.replaceChildren();
+      card.replaceChildren(); card.classList.remove("pin", "busy", "shake");
       var img = el("img"); img.src = "icon-180.png"; img.alt = "";
-      card.append(img, el("h1", null, "EOY Trip 2.0"), el("p", null, sub));
+      card.append(img, el("h1", null, "World Tour"), el("p", null, sub));
     }
     function chooser() {
       head("Who's opening the app?");
@@ -219,38 +221,92 @@
       card.appendChild(up);
       if (msg) { var e = el("p", "lock-err", msg); card.appendChild(e); msg = null; }
     }
+    /* iPhone style passcode: a number pad for numeric codes, a passcode field for word codes */
     function ask(p) {
-      var name = NAMES[p.id] || p.id;
-      head("Hi " + name + ". Type your password.");
-      var form = el("form"); form.setAttribute("autocomplete", "on");
-      var user = el("input"); user.type = "text"; user.name = "username"; user.value = name; user.autocomplete = "username"; user.hidden = true;
-      var input = el("input"); input.type = "password"; input.name = "password"; input.autocomplete = "current-password"; input.placeholder = name + "'s password"; input.setAttribute("aria-label", "Password"); input.required = true;
-      input.autocapitalize = "off"; input.setAttribute("autocorrect", "off"); input.spellcheck = false;
-      var lab = el("label"), remember = el("input"); remember.type = "checkbox"; remember.checked = true; lab.append(remember, " Remember on " + DEVICE);
-      var btn = el("button", null, "Open"); btn.type = "submit";
-      form.append(user, input, lab, btn);
-      var err = el("p", "lock-err"); err.hidden = true;
+      var name = NAMES[p.id] || p.id, n = PIN[p.id], busy = false, code = "", rm;
+      card.replaceChildren(); card.classList.add("pin");
+      var av = el("span", "av av-" + p.id, name.charAt(0));
+      var title = el("h1", "pin-t", "Enter Passcode");
+      var sub = el("p", "pin-s", name + "'s profile");
+      var err = el("p", "lock-err pin-err"); err.hidden = true;
       if (msg) { err.textContent = msg; err.hidden = false; msg = null; }
-      var back = el("button", "lock-back", files.profiles.length > 1 ? "Not " + name + "? Choose another profile" : ""); back.type = "button";
-      back.hidden = files.profiles.length < 2;
-      back.addEventListener("click", chooser);
-      card.append(form, err, back);
-      form.addEventListener("submit", function (ev) {
-        ev.preventDefault(); btn.disabled = true; btn.textContent = "Opening…"; err.hidden = true;
-        var key;
-        derive(input.value, p.cfg).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
-          PROFILE = p.id;
-          if (!remember.checked) { fidDel(p.id); keyDel(p.id); wrap.remove(); start(bundle, p.cfg, key); return; }
-          return fidAvailable().then(function (ok) {
-            if (ok && !fids[p.id]) return offerFaceId(p, bundle, key);
-            return keyPut(key, p.id).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
-          });
-        }).catch(function () {
-          btn.disabled = false; btn.textContent = "Open";
-          err.textContent = "That password did not work. Please try again."; err.hidden = false; input.select();
+      function opened(key, bundle) {
+        PROFILE = p.id;
+        return fidAvailable().then(function (ok) {
+          if (ok && !fids[p.id]) return offerFaceId(p, bundle, key);
+          return keyPut(key, p.id).then(function () { wrap.remove(); start(bundle, p.cfg, key); });
         });
+      }
+      function check(value, fail) {
+        busy = true; err.hidden = true; card.classList.add("busy");
+        var key;
+        // let the last dot paint before the key derivation takes over the phone for a moment
+        setTimeout(function () {
+          derive(value, p.cfg).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
+            card.classList.remove("busy"); card.classList.remove("pin"); document.removeEventListener("keydown", onKey); return opened(key, bundle);
+          }).catch(function () { busy = false; card.classList.remove("busy"); fail(); });
+        }, 60);
+      }
+      var back = el("button", "lock-back pin-back", "Choose another profile"); back.type = "button";
+      back.hidden = files.profiles.length < 2;
+      back.addEventListener("click", function () { document.removeEventListener("keydown", onKey); card.classList.remove("pin"); chooser(); });
+      function onKey(e) {
+        if (!n || !document.body.contains(wrap) || e.metaKey || e.ctrlKey) return;
+        if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(e.key); }
+        else if (e.key === "Backspace") { e.preventDefault(); del(); }
+      }
+      if (!n) {
+        // word passcode (like iOS "Custom Alphanumeric Code")
+        var form = el("form", "pin-word"); form.setAttribute("autocomplete", "on");
+        var user = el("input"); user.type = "text"; user.name = "username"; user.value = name; user.autocomplete = "username"; user.hidden = true;
+        var input = el("input"); input.type = "password"; input.name = "password"; input.autocomplete = "current-password"; input.placeholder = "Passcode"; input.setAttribute("aria-label", "Passcode"); input.required = true;
+        input.autocapitalize = "off"; input.setAttribute("autocorrect", "off"); input.spellcheck = false; input.enterKeyHint = "go";
+        var go = el("button", "pin-go"); go.type = "submit"; go.setAttribute("aria-label", "Open");
+        go.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+        form.append(user, input, go);
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault(); if (busy || !input.value) return;
+          check(input.value, function () {
+            card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+            err.textContent = "Wrong passcode. Try again."; err.hidden = false; input.select();
+          });
+        });
+        card.append(av, title, sub, form, err, back);
+        setTimeout(function () { input.focus(); }, 50);
+        return;
+      }
+      var dots = el("div", "pin-dots"); dots.setAttribute("aria-hidden", "true");
+      for (var i = 0; i < n; i++) dots.appendChild(el("i"));
+      var live = el("span", "pin-live"); live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite");
+      function paint() {
+        Array.prototype.forEach.call(dots.children, function (d, j) { d.classList.toggle("on", j < code.length); });
+        rm.textContent = code.length ? "Delete" : "Cancel";
+        rm.style.visibility = code.length || files.profiles.length > 1 ? "visible" : "hidden";
+        live.textContent = code.length + " of " + n + " digits";
+      }
+      function press(d) {
+        if (busy || code.length >= n) return;
+        code += d; paint();
+        if (code.length === n) check(code, function () {
+          dots.classList.remove("shake"); void dots.offsetWidth; dots.classList.add("shake");
+          if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+          err.textContent = "Wrong passcode. Try again."; err.hidden = false;
+          setTimeout(function () { code = ""; paint(); }, 380);
+        });
+      }
+      function del() { if (busy) return; if (!code) { if (files.profiles.length > 1) back.click(); return; } code = code.slice(0, -1); paint(); }
+      var pad = el("div", "pin-pad"), LET = ["", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"];
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, null, 0, "rm"].forEach(function (k) {
+        if (k === null) { pad.appendChild(el("span")); return; }
+        if (k === "rm") { rm = el("button", "pin-rm", "Cancel"); rm.type = "button"; rm.addEventListener("click", del); pad.appendChild(rm); return; }
+        var b = el("button", "pin-key"); b.type = "button"; b.dataset.k = String(k); b.setAttribute("aria-label", String(k));
+        b.append(el("b", null, String(k)), el("small", null, LET[k]));
+        b.addEventListener("click", function () { press(String(k)); });
+        pad.appendChild(b);
       });
-      setTimeout(function () { input.focus(); }, 50);
+      card.append(av, title, sub, dots, live, err, pad);
+      paint();
+      document.addEventListener("keydown", onKey);
     }
     /* After a password unlock: offer Face ID for next time. Each Face ID prompt needs its own tap on iPhone. */
     function offerFaceId(p, bundle, key) {
@@ -495,7 +551,7 @@
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
   var BUILD = "", BUILD_ID = "", BAKED = {}, VKEY = null;
   function changes() {
-    var out = { app: "EOY Trip 2.0", build: BUILD, sent: now(), changes: {} };
+    var out = { app: "World Tour", build: BUILD, sent: now(), changes: {} };
     Object.keys(docs).forEach(function (p) {
       var d = docs[p], b = BAKED[p];
       if (b && b.at === d.at) return; // unchanged since Claude's last update
