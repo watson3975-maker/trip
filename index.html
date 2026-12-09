@@ -1276,6 +1276,20 @@ body::before { transition: none; }
 .pf-strip { padding-bottom: 4px; }
 .pf-all { text-decoration: none; background: var(--fill); }
 @media (min-width: 960px) { .pfeat { margin-top: 22px; } }
+/* ---------- pull to update: a small glass pill drops from the top ---------- */
+.ptr { position: fixed; z-index: 40; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 6px); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 6px;
+  border-radius: 999px; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; will-change: transform, opacity;
+  transform: translate3d(-50%, -56px, 0); background: color-mix(in srgb, #0B2A1C 92%, transparent); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .18), 0 10px 26px -8px rgba(6, 30, 18, .45); }
+.ptr.back { transition: transform .32s var(--spring), opacity .25s; }
+.ptr-ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: #fff; transition: background-color .2s, color .2s; }
+.ptr-ic svg { width: 16px; height: 16px; transform: rotate(var(--turn, 0deg)); transition: transform .08s linear; }
+.ptr.armed .ptr-ic, .ptr.spin .ptr-ic, .ptr.ok .ptr-ic { background: var(--lime, #C9F27A); color: #0E3B27; }
+.ptr.spin .ptr-ic svg { animation: ptrspin .8s linear infinite; }
+.ptr .ps, .ptr .pk, .ptr.spin .pa, .ptr.ok .pa, .ptr.ok .ps { display: none; }
+.ptr.spin .ps, .ptr.ok .pk { display: inline; }
+.ptr.ok .ptr-ic svg { transform: none; }
+@keyframes ptrspin { to { transform: rotate(360deg); } }
+@media (min-width: 960px) { .ptr { left: calc(50% + 124px); } }
 </style>
 </head>
 <body>
@@ -1290,6 +1304,6 @@ body::before { transition: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=fc1b6b381a"></script>
+<script src="shell.js?v=96835e88ea"></script>
 </body>
 </html>
