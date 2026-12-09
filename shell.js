@@ -66,6 +66,9 @@
 
   /* ---------- Face ID: a passkey on this phone with the PRF extension gives a secret only Face ID releases.
      That secret encrypts the vault key, stored as "f:<profile>" = { id, iv, ct }. The password always still works. ---------- */
+  /* The same feature is called Touch ID on a Mac and Face ID on an iPhone (an iPad reports itself as a Mac but has touch points) */
+  var IS_MAC = /Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+  var BIO = IS_MAC ? "Touch ID" : "Face ID", DEVICE = IS_MAC ? "this Mac" : "this phone";
   var FID_SALT = new TextEncoder().encode("eoytrip-faceid-v1");
   function u8(b) { return b instanceof Uint8Array ? b : new Uint8Array(b); }
   function fidAvailable() {
@@ -165,7 +168,7 @@
       files.profiles.forEach(function (p) {
         var name = NAMES[p.id] || p.id, b = el("button", "lock-prof"); b.type = "button";
         b.append(el("span", "av av-" + p.id, name.charAt(0)), el("span", "nm", name));
-        if (fids[p.id]) b.appendChild(el("span", "rm", "Face ID"));
+        if (fids[p.id]) b.appendChild(el("span", "rm", BIO));
         else if (saved[p.id]) b.appendChild(el("span", "rm", "Remembered"));
         b.addEventListener("click", function () {
           if (fids[p.id]) {
@@ -173,8 +176,8 @@
             return fidUnlock(rec).then(function (k) { fk = k; return openVault(k, p.buf); }).then(function (bundle) {
               PROFILE = p.id; wrap.remove(); start(bundle, p.cfg, fk);
             }, function (e) {
-              if (fk) { delete fids[p.id]; fidDel(p.id); msg = "Your password changed. Please type the new one, then turn Face ID on again."; }
-              else msg = "Face ID didn't open it. Type your password instead.";
+              if (fk) { delete fids[p.id]; fidDel(p.id); msg = "Your password changed. Please type the new one, then turn " + BIO + " on again."; }
+              else msg = BIO + " didn't open it. Type your password instead.";
               ask(p);
             });
           }
@@ -200,7 +203,7 @@
       var user = el("input"); user.type = "text"; user.name = "username"; user.value = name; user.autocomplete = "username"; user.hidden = true;
       var input = el("input"); input.type = "password"; input.name = "password"; input.autocomplete = "current-password"; input.placeholder = name + "'s password"; input.setAttribute("aria-label", "Password"); input.required = true;
       input.autocapitalize = "off"; input.setAttribute("autocorrect", "off"); input.spellcheck = false;
-      var lab = el("label"), remember = el("input"); remember.type = "checkbox"; remember.checked = true; lab.append(remember, " Remember on this phone");
+      var lab = el("label"), remember = el("input"); remember.type = "checkbox"; remember.checked = true; lab.append(remember, " Remember on " + DEVICE);
       var btn = el("button", null, "Open"); btn.type = "submit";
       form.append(user, input, lab, btn);
       var err = el("p", "lock-err"); err.hidden = true;
@@ -231,8 +234,8 @@
       var name = NAMES[p.id] || p.id, raw = key.raw;
       function go() { wrap.remove(); start(bundle, p.cfg, key); }
       function plain(note) { return keyPut(key, p.id).then(function () { if (note) toast(note); go(); }); }
-      head("Open " + name + "'s profile with Face ID next time?");
-      var on = el("button", null, "Use Face ID"); on.type = "button";
+      head("Open " + name + "'s profile with " + BIO + " next time?");
+      var on = el("button", null, "Use " + BIO); on.type = "button";
       var no = el("button", "lock-back", "Not now (just remember me)"); no.type = "button";
       var err = el("p", "lock-err"); err.hidden = true;
       card.append(el("p", null, "Your password still works too."), on, no, err);
@@ -240,22 +243,22 @@
       on.addEventListener("click", function () {
         on.disabled = true; no.disabled = true;
         fidCreate(p.id).then(function (c) {
-          if (c.prf) return fidSave(p.id, c.id, c.prf, raw).then(function () { toast("Face ID is on for " + name + "."); go(); });
+          if (c.prf) return fidSave(p.id, c.id, c.prf, raw).then(function () { toast(BIO + " is on for " + name + "."); go(); });
           // this phone gave no secret while making the passkey: one more Face ID to finish
-          head("One more Face ID to finish.");
-          var fin = el("button", null, "Finish with Face ID"); fin.type = "button";
+          head("One more " + BIO + " to finish.");
+          var fin = el("button", null, "Finish with " + BIO); fin.type = "button";
           var skip = el("button", "lock-back", "Skip"); skip.type = "button";
           card.append(fin, skip, err);
           skip.addEventListener("click", function () { plain(); });
           fin.addEventListener("click", function () {
             fin.disabled = true;
-            fidAssert(c.id).then(function (s) { return fidSave(p.id, c.id, s, raw); }).then(function () { toast("Face ID is on for " + name + "."); go(); }, function () {
-              plain("Face ID couldn't be set up on this phone, so the app will just remember you.");
+            fidAssert(c.id).then(function (s) { return fidSave(p.id, c.id, s, raw); }).then(function () { toast(BIO + " is on for " + name + "."); go(); }, function () {
+              plain(BIO + " couldn't be set up on " + DEVICE + ", so the app will just remember you.");
             });
           });
         }, function (e) {
-          if (e && e.name === "NotAllowedError") { on.disabled = false; no.disabled = false; err.textContent = "Face ID was cancelled. Try again, or tap Not now."; err.hidden = false; return; }
-          plain("Face ID couldn't be set up on this phone, so the app will just remember you.");
+          if (e && e.name === "NotAllowedError") { on.disabled = false; no.disabled = false; err.textContent = BIO + " was cancelled. Try again, or " + (IS_MAC ? "click" : "tap") + " Not now."; err.hidden = false; return; }
+          plain(BIO + " couldn't be set up on " + DEVICE + ", so the app will just remember you.");
         });
       });
     }
