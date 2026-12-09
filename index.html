@@ -940,13 +940,15 @@ body[data-view="today"]::before { opacity: 0; }
 .g-mic { color: var(--ink2); } .g-mic:hover { background: var(--fill); }
 .g-mic .ic svg { width: 21px; height: 21px; }
 .g-mic.on { background: #F0444F; color: #fff; }
-@media (prefers-reduced-motion: no-preference) { .g-mic.on { animation: micp 1.4s ease-in-out infinite; } @keyframes micp { 0%, 100% { box-shadow: 0 0 0 0 rgba(240, 68, 79, .45); } 50% { box-shadow: 0 0 0 8px rgba(240, 68, 79, 0); } } }
+.g-mic, .g-send { position: relative; z-index: 1; -webkit-tap-highlight-color: transparent; }
+.g-mic.on::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(240, 68, 79, .35); pointer-events: none; z-index: -1; }
+@media (prefers-reduced-motion: no-preference) { .g-mic.on::after { animation: micp 1.4s ease-out infinite; will-change: transform, opacity; } @keyframes micp { from { transform: scale(1); opacity: 1; } to { transform: scale(1.45); opacity: 0; } } }
 .g-send { background: var(--ink); color: var(--bg); } .g-send:active, .g-mic:active { transform: scale(.9); }
 .g-send.stop { background: #F0444F; color: #fff; }
 .g-send .ic svg { width: 18px; height: 18px; stroke-width: 2.6; }
-.g-wave { display: flex; align-items: center; gap: 3px; height: 40px; padding: 0 4px; }
-.g-wave i { width: 3px; height: 10px; border-radius: 2px; background: #F0444F; }
-@media (prefers-reduced-motion: no-preference) { .g-wave i { animation: wv 1s ease-in-out infinite; } .g-wave i:nth-child(2) { animation-delay: .12s; } .g-wave i:nth-child(3) { animation-delay: .24s; } .g-wave i:nth-child(4) { animation-delay: .36s; } .g-wave i:nth-child(5) { animation-delay: .48s; } @keyframes wv { 50% { height: 24px; } } }
+.g-wave { display: flex; align-items: center; gap: 3px; height: 40px; padding: 0 4px; pointer-events: none; flex: none; }
+.g-wave i { width: 3px; height: 24px; border-radius: 2px; background: #F0444F; transform: scaleY(.42); }
+@media (prefers-reduced-motion: no-preference) { .g-wave i { animation: wv 1s ease-in-out infinite; } .g-wave i:nth-child(2) { animation-delay: .12s; } .g-wave i:nth-child(3) { animation-delay: .24s; } .g-wave i:nth-child(4) { animation-delay: .36s; } .g-wave i:nth-child(5) { animation-delay: .48s; } @keyframes wv { 50% { transform: scaleY(1); } } .g-wave i { will-change: transform; } }
 .g-dock.listening textarea::placeholder { color: #F0444F; }
 .g-foot { font-size: 11.5px; color: var(--ter); text-align: center; }
 /* the sparkle button in the top bar */
@@ -1045,6 +1047,6 @@ dialog.docview::backdrop { background: rgba(0, 0, 0, .5); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=10ff4f2af3"></script>
+<script src="shell.js?v=22ed5fdd73"></script>
 </body>
 </html>

@@ -1598,33 +1598,82 @@
     if (dock) dock.classList.toggle("listening", on);
     if (mic) { mic.classList.toggle("on", on); mic.setAttribute("aria-label", on ? "Stop and send" : "Ask by voice"); }
     if (wave) wave.hidden = !on;
-    var input = $("#g-in"); if (input) input.placeholder = on ? "Listening… tap the mic to send" : "Ask about the trip…";
+    var input = $("#g-in"); if (input) input.placeholder = on ? "Listening… tap to send, or just stop talking" : "Ask about the trip…";
+  }
+  /* Dictation. iPhone's speech recognition is unreliable: stop() often never fires onend (above all in the
+     home-screen app), results repeat, and nothing stops it on silence. So the app keeps its own state:
+     stopping ends listening at once and sends what is in the box, without waiting for the recogniser,
+     and a silence timer stops it by itself. Text updates are batched to one per frame so taps stay free. */
+  var MIC_SILENCE = 1800, MIC_NOTHING = 8000, MIC_MAX = 60000;
+  function micTimers(clear) {
+    clearTimeout(G.recQuiet); clearTimeout(G.recCap); G.recQuiet = G.recCap = null;
+    if (clear) return;
+    G.recQuiet = setTimeout(function () { micStop(!!(G.recHeard && G.recText.trim())); }, G.recHeard ? MIC_SILENCE : MIC_NOTHING);
+    G.recCap = setTimeout(function () { micStop(true); }, Math.max(1000, MIC_MAX - (Date.now() - G.recT0)));
+  }
+  function micJoin(results) {
+    // iPhone often repeats earlier words in later results: take a result that starts with what we have as a replacement.
+    var acc = "";
+    for (var i = 0; i < results.length; i++) {
+      var t = String(results[i][0] && results[i][0].transcript || "").trim();
+      if (!t) continue;
+      var a = acc.toLowerCase(), b = t.toLowerCase();
+      if (!acc || b.indexOf(a) === 0) acc = t.length >= acc.length ? t : acc;
+      else if (a.slice(-b.length) === b) continue;
+      else acc += " " + t;
+    }
+    return acc;
   }
   function micStart() {
     var input = $("#g-in");
     if (!SR) { toast("Voice isn't available here. Use the mic on your keyboard instead."); if (input) input.focus(); return; }
-    if (G.busy) return;
+    if (G.busy || G.listening) return;
     speakStop();
-    var rec = new SR(); G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recSend = true;
+    if (input) input.blur();
+    var rec;
+    try { rec = new SR(); } catch (err) { toast("Voice could not start. Try again."); return; }
+    G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recText = ""; G.recHeard = false; G.recT0 = Date.now(); G.recRaf = 0;
     rec.lang = "en-AU"; rec.interimResults = true; rec.continuous = true;
     rec.onresult = function (e) {
-      var fin = "", tmp = "";
-      for (var i = 0; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else tmp += e.results[i][0].transcript; }
-      input.value = G.recBase + fin + tmp; grow(input);
+      if (G.rec !== rec) return;
+      var t = micJoin(e.results);
+      if (t && t !== G.recText) { G.recText = t; G.recHeard = true; micTimers(); }
+      if (!G.recRaf) G.recRaf = requestAnimationFrame(function () {
+        G.recRaf = 0;
+        if (G.rec !== rec) return;
+        var v = G.recBase + G.recText;
+        if (input.value !== v) { input.value = v; grow(input); }
+      });
     };
     rec.onerror = function (e) {
-      G.recSend = false;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Allow the microphone for this app in Settings to ask by voice.");
-      else if (e.error !== "aborted" && e.error !== "no-speech") toast("Voice stopped. Try again.");
+      if (G.rec !== rec) return;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Allow the microphone for this app in Settings to ask by voice."); micStop(false); }
+      else if (e.error === "no-speech" || e.error === "aborted") micStop(!!G.recText.trim());
+      else { toast("Voice stopped. Try again."); micStop(false); }
     };
-    rec.onend = function () {
-      micSet(false); G.rec = null;
-      var q = input.value.trim();
-      if (G.recSend && q) { G.voiceAsk = true; ask(q); }
-    };
-    try { rec.start(); micSet(true); if (navigator.vibrate) navigator.vibrate(8); } catch (err) { toast("Voice could not start. Try again."); }
+    rec.onend = function () { if (G.rec === rec) micStop(true); };
+    try { rec.start(); } catch (err) { G.rec = null; toast("Voice could not start. Try again."); return; }
+    micSet(true); micTimers();
+    if (navigator.vibrate) navigator.vibrate(8);
   }
-  function micStop(send) { if (G.rec) { G.recSend = send !== false; try { G.rec.stop(); } catch (e) { micSet(false); } } }
+  // Ends listening right away (the UI never waits for the recogniser) and sends the words if asked.
+  function micStop(send) {
+    var rec = G.rec, input = $("#g-in");
+    if (!rec && !G.listening) return;
+    G.rec = null; micTimers(true);
+    if (G.recRaf) { cancelAnimationFrame(G.recRaf); G.recRaf = 0; }
+    if (rec) {
+      rec.onresult = rec.onerror = rec.onend = null;
+      try { rec.stop(); } catch (e) { /* ignore */ }
+      setTimeout(function () { try { rec.abort(); } catch (e) { /* ignore */ } }, 400);
+    }
+    if (input && G.recText) { input.value = G.recBase + G.recText; grow(input); }
+    micSet(false);
+    var q = input ? input.value.trim() : "";
+    if (send !== false && q) { G.voiceAsk = !!G.recText; ask(q); }
+    G.recText = "";
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden && G.listening) micStop(false); });
 
   function guideOpen() {
     closeFab(); closePal();
@@ -1654,7 +1703,7 @@
           h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(true) : micStart(); } }, ic("mic")),
           h("span", { id: "g-wave", class: "g-wave", hidden: true, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i")),
           input, h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send"))),
-        h("p", { class: "g-foot" }, "Answers come from your trip data. Tap the mic and speak, tap again to send.")));
+        h("p", { class: "g-foot" }, "Answers come from your trip data. Tap the mic and speak. It sends when you stop talking.")));
     document.body.appendChild(panel);
     if (!window.claude || typeof window.claude.use !== "function") return;
     window.claude.use("sample").then(function (s) { if (s) { G.sample = s; Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; }); } }).catch(function () {});
