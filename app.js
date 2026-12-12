@@ -1310,7 +1310,7 @@
     d.style.maxHeight = Math.max(200, vv.height - 10) + "px"; d.style.marginBottom = kb + "px";
   }
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitSheet); window.visualViewport.addEventListener("scroll", fitSheet); }
-  function showSheet() { closeMenu(); var d = $("#sheet"); drawSheet(); if (!d.open) d.showModal(); d.scrollTop = 0; }
+  function showSheet() { closeMenu(); S.stOpen = null; var d = $("#sheet"); drawSheet(); if (!d.open) d.showModal(); d.scrollTop = 0; }
   function openItem(id) { if (!item(id)) return; S.sheet = { t: "item", id: id }; S.viewer = null; showSheet(); }
   function openDay(iso) { S.sheet = { t: "day", iso: iso }; showSheet(); }
   function openSpend() { S.sheet = { t: "spend" }; showSheet(); autoFocus("#sp-amt"); }
@@ -1325,12 +1325,26 @@
     var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
+  // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
+  var ST_NOTE = { paid: "Booked and paid", payhotel: "Booked, you pay at the hotel", tobook: "Still needs booking", maybe: "Might not happen", decide: "A choice is still open", free: "Nothing to pay" };
+  var ST_IC = { paid: "check2", payhotel: "coins", tobook: "alert", maybe: "clock", decide: "info", free: "bed" };
+  function statusPick(it) {
+    var open = S.stOpen === it.id, cur = it.status;
+    var head = h("button", { type: "button", class: "stp-h", "aria-expanded": String(open), disabled: !S.db || null, onclick: function () { S.stOpen = open ? null : it.id; drawSheet(); } },
+      h("span", { class: "stp-ic s-" + cur }, ic(ST_IC[cur] || "info")),
+      h("span", { class: "stp-t" }, h("small", null, "Status"), h("b", { class: "s-" + cur }, STATUS[cur] || cur)),
+      h("span", { class: "stp-c" }, open ? "Close" : "Change", ic("chev")));
+    var list = open ? h("div", { class: "stp-list", role: "listbox", "aria-label": "Choose a status" }, Object.keys(STATUS).map(function (k) {
+      var on = k === cur;
+      return h("button", { type: "button", role: "option", "aria-selected": String(on), class: on ? "on" : null, onclick: function () { S.stOpen = null; if (!on) setStatus(it, k); drawSheet(); } },
+        h("span", { class: "stp-ic s-" + k }, ic(ST_IC[k])), h("span", { class: "stp-t" }, h("b", null, STATUS[k]), h("small", null, ST_NOTE[k])), on ? ic("check", "stp-ok") : null);
+    })) : null;
+    return h("div", { class: "stp" + (open ? " open" : "") }, head, list);
+  }
   function frow(label, value) { return h("div", { class: "frow" }, h("span", { class: "lb" }, label), h("span", { class: "val" }, value)); }
   function itemSheet(it) {
     var c = chapter(it.ch), kids = [shead(KIND_IC[it.kind], it.ch, it.title, [KIND[it.kind], c ? c.name : "Whole trip", it.who === "both" ? "both of us" : "just me"].join(", "))];
-    kids.push(h("div", { class: "seg", role: "group", "aria-label": "Status" }, Object.keys(STATUS).map(function (k) {
-      return h("button", { type: "button", "aria-pressed": String(it.status === k), disabled: !S.db || null, onclick: function () { setStatus(it, k); } }, k === "payhotel" ? "At hotel" : k === "decide" ? "Decide" : k === "free" ? "Free" : STATUS[k]);
-    })));
+    kids.push(statusPick(it));
     if (it.kind === "flight") kids.push(h("div", { style: "display:grid;gap:8px" }, it.legs.map(function (l) {
       return h("div", { class: "legcard", "data-ch": it.ch }, h("span", { class: "when" }, fd(l.date || it.date) + (l.no ? ", " + l.no : "") + (l.plus ? ", lands the next day" : "")),
         h("div", { class: "route" }, h("div", { class: "p" }, h("b", null, l.from), h("span", null, (l.dep || "Time open") + ", " + l.fromName)),
@@ -2531,22 +2545,33 @@
     var tabs = $("#tabs"), a = tabs && tabLinks(tabs).filter(function (x) { return x.getAttribute("href") === "#" + id; })[0];
     return a ? { a: a, mid: a.offsetLeft + a.offsetWidth / 2 } : null;
   }
+  // a ticket or sheet can be pulled down to close it, but only when it is scrolled to the top, like iOS
+  function pullOk(n, top) {
+    if (n && n.closest && n.closest("input, textarea, select, .dv-body.zoom, [data-noswipe]")) return false;
+    for (; n && n.nodeType === 1; n = n.parentNode) {
+      if (n.scrollTop > 0 && n.scrollHeight > n.clientHeight + 1) return false;
+      if (n === top) break;
+    }
+    return true;
+  }
   function swStart(e) {
     SW = null;
     if (e.touches.length !== 1 || window.innerWidth >= 960) return;
     var t = e.touches[0], edge = t.clientX < 26, L = topLayer(), view = $("#view");
     if (document.querySelector(".lock") || $("#shell").hidden) return;
     if (L) {
-      if (!edge || L.kind === "zv" || L.kind === "guide") return;
-      SW = { mode: "edge", el: L.el, layer: L };
+      if (!edge && (L.kind === "doc" || L.kind === "sheet") && pullOk(e.target, L.el)) SW = { mode: "down", el: L.el, layer: L };
+      else if (!edge || L.kind === "zv" || L.kind === "guide") return;
+      else SW = { mode: "edge", el: L.el, layer: L };
     } else if (!view.contains(e.target) && !(edge && e.target.closest && e.target.closest("#shell") && !e.target.closest(".tabs, .side"))) return;
     else if (edge && canGoBack()) SW = { mode: "edge", el: view };
     else if (NAVIDS.indexOf(S.view) >= 0 && swipeOk(e.target, view)) SW = { mode: "tabs", el: view, i: NAVIDS.indexOf(S.view) };
     if (!SW) return;
-    SW.x0 = t.clientX; SW.y0 = t.clientY; SW.dx = 0; SW.lock = null; SW.vx = 0; SW.lx = t.clientX; SW.lt = e.timeStamp || Date.now(); SW.raf = 0;
+    SW.x0 = t.clientX; SW.y0 = t.clientY; SW.dx = 0; SW.dy = 0; SW.vy = 0; SW.ly = t.clientY; SW.lock = null; SW.vx = 0; SW.lx = t.clientX; SW.lt = e.timeStamp || Date.now(); SW.raf = 0;
   }
   function swDraw() {
     SW.raf = 0;
+    if (SW.mode === "down") { SW.el.style.transform = "translate3d(0," + Math.max(0, SW.dy).toFixed(1) + "px,0)"; return; }
     var W = window.innerWidth, dx = SW.dx, x;
     if (SW.mode === "edge") {
       x = Math.max(0, dx);
@@ -2567,6 +2592,21 @@
   function swMove(e) {
     if (!SW) return;
     var t = e.touches[0], dx = t.clientX - SW.x0, dy = t.clientY - SW.y0;
+    if (SW.mode === "down") {
+      if (!SW.lock) {
+        if (Math.abs(dx) < 9 && Math.abs(dy) < 9) { if (dy > 0 && e.cancelable) e.preventDefault(); return; }
+        if (dy > 0 && dy > Math.abs(dx) * 1.2) {
+          SW.lock = "y"; SW.y0 = t.clientY - 1; dy = 1;
+          SW.el.style.transition = "none"; SW.el.style.willChange = "transform"; document.body.classList.add("swiping");
+        } else { SW = null; return; }
+      }
+      if (e.cancelable) e.preventDefault();
+      var tn = e.timeStamp || Date.now(), dtn = Math.max(1, tn - SW.lt);
+      SW.vy = .7 * ((t.clientY - SW.ly) / dtn) + .3 * SW.vy; SW.ly = t.clientY; SW.lt = tn;
+      SW.dy = dy;
+      if (!SW.raf) SW.raf = requestAnimationFrame(swDraw);
+      return;
+    }
     if (!SW.lock) {
       if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
       if (Math.abs(dx) > Math.abs(dy) * 1.3 && (SW.mode !== "edge" || dx > 0)) {
@@ -2588,9 +2628,23 @@
   }
   function swEnd() {
     var s = SW; SW = null;
-    if (!s || s.lock !== "x") return;
+    if (!s || !s.lock) return;
     if (s.raf) cancelAnimationFrame(s.raf);
     document.body.classList.remove("swiping");
+    if (s.lock === "y") {
+      var H = window.innerHeight, el = s.el;
+      if (s.dy > H * .2 || (s.vy > .5 && s.dy > 40)) {
+        el.style.transition = "transform 220ms cubic-bezier(.32,.72,0,1)"; el.style.transform = "translate3d(0," + H + "px,0)";
+        setTimeout(function () {
+          s.layer.close();
+          el.style.transition = "none"; el.style.transform = ""; el.style.willChange = ""; void el.offsetWidth; el.style.transition = "";
+        }, 220);
+      } else {
+        el.style.transition = "transform 320ms cubic-bezier(.32,.72,0,1)"; el.style.transform = "";
+        setTimeout(function () { el.style.transition = ""; el.style.willChange = ""; }, 320);
+      }
+      return;
+    }
     var W = window.innerWidth, dx = s.dx, fling = Math.abs(s.vx) > .45 && (s.vx < 0) === (dx < 0);
     var tabs = $("#tabs"); if (tabs) tabs.classList.remove("drag");
     if (s.mode === "edge") {
@@ -2612,7 +2666,7 @@
     document.addEventListener("touchstart", swStart, { passive: true });
     document.addEventListener("touchmove", swMove, { passive: false });
     document.addEventListener("touchend", swEnd, { passive: true });
-    document.addEventListener("touchcancel", function () { if (SW && SW.lock) { SW.dx = 0; swEnd(); } SW = null; }, { passive: true });
+    document.addEventListener("touchcancel", function () { if (SW && SW.lock) { SW.dx = 0; SW.dy = 0; swEnd(); } SW = null; }, { passive: true });
     // a mouse or keyboard way back too: the browser's back gesture, Alt and the left arrow
     document.addEventListener("keydown", function (e) { if (e.altKey && e.key === "ArrowLeft" && !typing(document.activeElement)) { e.preventDefault(); goBack(); } });
   }

@@ -1481,6 +1481,47 @@ button.thumb { padding: 0; border: 0; cursor: zoom-in; }
 .ib-m { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--sec); }
 .ib-pick { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; }
 .ib-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* status picker: the current status is the main thing, a tap opens the list */
+.stp { border-radius: 22px; background: color-mix(in srgb, var(--card) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow: var(--glass-edge), 0 10px 28px -14px rgba(12, 40, 24, .28); overflow: hidden; }
+.stp-h { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; }
+.stp-h:active { background: var(--fill); }
+.stp-h:disabled { opacity: 1; }
+.stp-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--sec); background: var(--fill2); }
+.stp-ic .ic svg { width: 20px; height: 20px; }
+.stp-ic.s-paid { color: #0E8A4F; background: rgba(52, 199, 89, .16); }
+.stp-ic.s-tobook, .stp-ic.s-decide { color: #B45F00; background: rgba(255, 149, 0, .16); }
+.stp-ic.s-payhotel { color: var(--blue); background: var(--blue-bg); }
+.stp-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.stp-t small { font-size: 12.5px; color: var(--sec); font-weight: 500; }
+.stp-h .stp-t small { text-transform: uppercase; letter-spacing: .04em; font-size: 11.5px; }
+.stp-t b { font-size: 17px; font-weight: 700; color: var(--ink); }
+.stp-h .stp-t b { font-size: 19px; letter-spacing: -.01em; }
+.stp-h .stp-t b.s-paid { color: #0E8A4F; }
+.stp-h .stp-t b.s-tobook, .stp-h .stp-t b.s-decide { color: #B45F00; }
+.stp-h .stp-t b.s-payhotel { color: var(--blue); }
+.stp-c { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 7px 10px 7px 13px; border-radius: 999px; background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 600; }
+.stp-c .ic svg { width: 16px; height: 16px; transition: transform .25s var(--spring, ease); }
+.stp.open .stp-c .ic svg { transform: rotate(180deg); }
+.stp-h:disabled .stp-c { display: none; }
+.stp-list { display: grid; padding: 0 6px 6px; border-top: .5px solid var(--sep, rgba(0, 0, 0, .08)); }
+.stp-list button { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 16px; text-align: left; }
+.stp-list button .stp-ic { width: 32px; height: 32px; border-radius: 10px; }
+.stp-list button .stp-ic .ic svg { width: 17px; height: 17px; }
+.stp-list button:active { background: var(--fill); }
+.stp-list button.on { background: color-mix(in srgb, var(--accent, #1F8A4C) 10%, transparent); }
+.stp-ok { color: var(--accent, var(--green)); }
+.stp-ok svg { width: 20px; height: 20px; }
+@media (prefers-reduced-motion: no-preference) { .stp-list { animation: stpin .22s cubic-bezier(.2, .9, .25, 1); } @keyframes stpin { from { opacity: 0; transform: translateY(-6px); } } }
+:root[data-theme="dark"] .stp-ic.s-paid, :root[data-theme="dark"] .stp-h .stp-t b.s-paid { color: #4ADE80; }
+:root[data-theme="dark"] .stp-ic.s-tobook, :root[data-theme="dark"] .stp-ic.s-decide, :root[data-theme="dark"] .stp-h .stp-t b.s-tobook, :root[data-theme="dark"] .stp-h .stp-t b.s-decide { color: #FFB340; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stp-ic.s-paid, :root:not([data-theme="light"]) .stp-h .stp-t b.s-paid { color: #4ADE80; }
+  :root:not([data-theme="light"]) .stp-ic.s-tobook, :root:not([data-theme="light"]) .stp-ic.s-decide, :root:not([data-theme="light"]) .stp-h .stp-t b.s-tobook, :root:not([data-theme="light"]) .stp-h .stp-t b.s-decide { color: #FFB340; } }
+
+/* tickets can be pulled down to close: a grab bar hints at it, and corners round while you drag */
+dialog.docview .dv-h::before { content: ""; position: absolute; left: 50%; top: 5px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--ter); opacity: .8; }
+body.swiping dialog.docview { border-radius: 28px 28px 0 0; overflow: hidden; }
 </style>
 </head>
 <body>
@@ -1495,6 +1536,6 @@ button.thumb { padding: 0; border: 0; cursor: zoom-in; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=58d5c199b6"></script>
+<script src="shell.js?v=0906f40080"></script>
 </body>
 </html>
