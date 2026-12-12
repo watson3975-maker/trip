@@ -1910,14 +1910,14 @@
   function closeMenu() { var m = $("#menu"); if (m) m.hidden = true; }
   var closeFab = closeMenu;
   function openMenu(btn) {
-    var m = $("#menu"); m.replaceChildren(
+    var m = $("#menu"); m.replaceChildren.apply(m, [
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openNewTask(); } }, "New task", ic("check2")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openSpend(); } }, "Log spending", ic("coins")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openAttach(); } }, "Attach a ticket", ic("clip")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); go("info/about"); } }, "About this app", ic("info")),
       window.TRIPAPP && window.TRIPAPP.update ? h("button", { type: "button", role: "menuitem", onclick: function (e) { window.TRIPAPP.update(e.currentTarget); } }, "Update app", ic("refresh")) : null,
       window.TRIPAPP && window.TRIPAPP.lock ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.lock(); } }, "Switch profile", ic("left")) : null,
-      window.TRIPAPP && window.TRIPAPP.logout ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.logout(); } }, "Log out", ic("out")) : null);
+      window.TRIPAPP && window.TRIPAPP.logout ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.logout(); } }, "Log out", ic("out")) : null].filter(Boolean));
     m.hidden = false;
     var r = btn.getBoundingClientRect(), w = m.offsetWidth, hh = m.offsetHeight;
     var left = Math.min(window.innerWidth - w - 10, Math.max(10, r.right - w)), top = r.bottom + 6;
