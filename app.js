@@ -297,7 +297,7 @@
   }
 
   function connect() {
-    if (!window.claude || typeof window.claude.use !== "function") { setSync("off", "Preview only, changes are not saved"); return; }
+    if (!window.claude || typeof window.claude.use !== "function") { setSync("off", "Preview only, changes are not saved"); if (S.firstData) S.firstData(); return; }
     var timer = setTimeout(function () { if (!S.live) setSync("off", "Can't reach saved changes yet"); }, 10000);
     window.claude.use("db").then(function (db) {
       if (!db) { clearTimeout(timer); setSync("off", "Read only"); return; }
@@ -308,6 +308,7 @@
           snap.docs.forEach(function (d) { o[d.id] = d.data() || {}; });
           S[name] = o;
           if (!snap.metadata.fromCache) { clearTimeout(timer); S.live = true; setSync("live", "All changes saved"); }
+          if (S.opening) { (S.got = S.got || {})[name] = 1; if (S.got.edits && S.got.added && S.firstData) S.firstData(); return; }
           paint();
         }, function () { clearTimeout(timer); S.db = null; setSync("off", "Saving stopped"); });
       });
@@ -2720,6 +2721,7 @@
   var VC = {}, GEN = 0;
   function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab].join("|"); }
   function paint(force, viaRoute) {
+    if (S.opening) return;
     var view = $("#view"), a = document.activeElement;
     if (!force && typing(a) && view.contains(a)) S.dirty = true;
     else {
@@ -2917,12 +2919,22 @@
     $("#sheet").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeSheet(); });
     $("#pal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closePal(); });
     setInterval(function () { Array.prototype.forEach.call(document.querySelectorAll("[data-tz]"), function (el) { el.textContent = clock(el.getAttribute("data-tz")); }); }, 15000);
-    route();
+    /* Opening: draw the first page once, with the saved changes already in, then tell the shell it can lift the
+       profile screen. Network work (expense sync, exchange rates) waits until that fade is over, so nothing
+       redraws the page while it settles in. */
+    S.opening = true;
+    var opened = false;
+    S.firstData = function () {
+      if (opened) return; opened = true; S.opening = false; S.firstData = null;
+      route();
+      document.documentElement.setAttribute("data-ready", "");
+      try { window.dispatchEvent(new Event("tripready")); } catch (e) { /* ignore */ }
+      setTimeout(function () { spSync(); fxInit(); }, 1100);
+    };
     connect();
-    setTimeout(spSync, 300);
+    setTimeout(function () { if (S.firstData) S.firstData(); }, 600);
     guideInit();
     swipeInit();
-    fxInit();
   }
 
   /* =====================================================================
@@ -3735,6 +3747,7 @@
     if (!led || !led.length || !window.crypto || !crypto.subtle || typeof TextEncoder === "undefined") return;
     crypto.subtle.digest("SHA-256", new TextEncoder().encode("eoytrip-supabase-v1|" + JSON.stringify(led))).then(function (buf) {
       SB_BUILT = { url: SB_URL, anon: SB_ANON, key: b64url(buf), built: true };
+      if (S.opening || S.firstData) return; // the first sync runs once the opening fade is over
       spSync(); if (S.view === "info") paint(true);
     }, function () { /* no built-in sync on this phone */ });
   })();

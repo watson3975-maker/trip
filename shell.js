@@ -217,18 +217,20 @@
   }
   function profileOf(files, id) { return files.profiles.filter(function (p) { return p.id === id; })[0] || null; }
 
-  /* Opening the app: the lock screen stays until the first page is drawn underneath, then it lifts away
-     (fades and grows slightly) while the page settles into place. */
+  /* Opening the app: the profile screen stays until the first page is fully drawn underneath (the app sets
+     data-ready on <html>), then only the profile screen fades and grows slightly. The page under it does not move,
+     so the phone animates one flat layer instead of redrawing the glass on every frame. */
   function leave(wrap) {
-    var t0 = Date.now();
-    wrap.classList.add("lock-hold"); document.body.classList.add("app-enter");
+    var t0 = Date.now(), root = document.documentElement;
+    wrap.classList.add("lock-hold");
     (function wait() {
-      var v = document.getElementById("view");
-      if (!(v && v.children.length) && Date.now() - t0 < 3000) { requestAnimationFrame(wait); return; }
-      requestAnimationFrame(function () {
-        wrap.classList.add("lock-out"); document.body.classList.add("app-in");
-        setTimeout(function () { wrap.remove(); document.body.classList.remove("app-enter", "app-in"); }, 800);
-      });
+      var v = document.getElementById("view"), ready = root.hasAttribute("data-ready");
+      var drawn = v && v.children.length, t = Date.now() - t0;
+      if (!ready && !(drawn && t > 900) && t < 3000) { requestAnimationFrame(wait); return; }
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        wrap.classList.add("lock-out");
+        setTimeout(function () { wrap.remove(); root.classList.remove("booting"); }, 560);
+      }); });
     })();
   }
   /* ---------- unlock screen: pick a profile, then type its password ---------- */
@@ -777,7 +779,6 @@
         return Promise.resolve(null);
       } };
       bootOut(); document.getElementById("shell").hidden = false;
-      setTimeout(function () { document.documentElement.classList.remove("booting"); }, 900);
       pullToUpdate(cfg);
       return loadScript("app.js?v=" + (cfg.v || ""));
     }).catch(function () { bootEl.hidden = false; bootEl.textContent = "Something went wrong. Close the app and open it again."; });
