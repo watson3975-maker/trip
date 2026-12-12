@@ -1242,7 +1242,7 @@
       e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); closeSheet(); }, "danger")) : null);
     return [shead("check", "trip", "Settle up", "Log money sent between you, so the balance goes back to zero"), form];
   }
-  function syncSettings() { return h("div", null, supaSettings(), ghSettings()); }
+  function syncSettings() { return h("div", null, supaSettings(), supaCfg() ? null : ghSettings()); }
   function ghSettings() {
     var c = syncCfg(), own = {}; try { own = JSON.parse(localStorage.getItem("wt-sync") || "{}") || {}; } catch (e) { own = {}; }
     var inp = h("input", { type: "password", id: "sync-key", placeholder: c.token ? "Key saved" : "github_pat_...", autocomplete: "off", style: "width:100%;padding:10px 12px;border-radius:12px;border:0;background:var(--fill);font:inherit;color:var(--ink)" });
@@ -3261,10 +3261,27 @@
      Optional. When the project URL, its public key and your trip key are saved in Info, the shared expenses
      sync through Supabase instead of the GitHub file: faster, and no clashes. The trip key is the secret; the
      database only answers to someone who has it. */
+  /* Built in (Dec 2026): Bob's Supabase project. The URL and the publishable key are meant to be public. The trip
+     key is not in this code: each phone works it out from the shared ledger inside its own encrypted trip file,
+     which is the same in Philipp's and Sam's, so both phones land on the same trip without typing anything.
+     A project saved by hand in Info wins; "Turn off" saves {off: true}. */
+  var SB_URL = "https://ftlqfttgxlspsjipcttj.supabase.co", SB_ANON = "sb_publishable_rrmBDOlJE9Nlz7lkgp9omQ___8Tk6cV", SB_BUILT = null;
+  function b64url(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  (function () {
+    var led = T.ledger;
+    if (!led || !led.length || !window.crypto || !crypto.subtle || typeof TextEncoder === "undefined") return;
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode("eoytrip-supabase-v1|" + JSON.stringify(led))).then(function (buf) {
+      SB_BUILT = { url: SB_URL, anon: SB_ANON, key: b64url(buf), built: true };
+      spSync(); if (S.view === "info") paint(true);
+    }, function () { /* no built-in sync on this phone */ });
+  })();
+  function supaOwn() { try { return JSON.parse(localStorage.getItem("wt-supa") || "{}") || {}; } catch (e) { return {}; } }
   function supaCfg() {
-    var o = {}; try { o = JSON.parse(localStorage.getItem("wt-supa") || "{}") || {}; } catch (e) { o = {}; }
-    return o.url && o.anon && o.key ? o : null;
+    var o = supaOwn();
+    if (o.off) return null;
+    return o.url && o.anon && o.key ? o : SB_BUILT;
   }
+  function tripCode(c) { return c.key.slice(0, 4).toUpperCase() + "-" + c.key.slice(4, 8).toUpperCase(); }
   function supaSave(o) { try { if (o) localStorage.setItem("wt-supa", JSON.stringify(o)); else localStorage.removeItem("wt-supa"); } catch (e) { /* ignore */ } }
   function supaRpc(c, fn, args) {
     return fetchTimeout(c.url.replace(/\/+$/, "") + "/rest/v1/rpc/" + fn, 15000, {
@@ -3313,14 +3330,25 @@
   function supaSettings() {
     var c = supaCfg(), fieldCss = "width:100%;padding:10px 12px;border-radius:12px;border:0;background:var(--fill);font:inherit;color:var(--ink)";
     var head = h("p", { class: "sec-t", style: "margin:0;font-weight:600" }, "Supabase sync");
-    if (c) {
+    if (c && c.built && !S.sbOwn) {
+      return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" }, head,
+        h("p", { style: "margin:0" }, "On, built into the app. Your phone and " + OTHER + "'s link up by themselves. " + spLine() + "."),
+        h("p", { style: "margin:0" }, "Trip code ", h("b", null, tripCode(c)), ". It should be the same on " + OTHER + "'s phone."),
+        h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+          h("button", { class: "btn sm", type: "button", onclick: function () { spSync(); toast("Syncing"); } }, "Sync now"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { copy(c.key); } }, "Copy trip key"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { S.sbOwn = true; paint(true); } }, "Use another project"),
+          twoTap("sb-off", "Turn off", function () { supaSave({ off: true }); SP.sbFor = null; spSave(); toast("Supabase sync is off"); spSync(); paint(true); }, "danger")));
+    }
+    if (c && !c.built) {
       return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" }, head,
         h("p", { style: "margin:0" }, "On. Shared expenses" + (INBOX_ON ? " and forwarded booking emails" : "") + " sync through " + c.url.replace(/^https?:\/\//, "").split("/")[0] + ". " + spLine() + "."),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
           h("button", { class: "btn sm", type: "button", onclick: function () { copy(setupCode(c)); } }, "Copy setup code for " + OTHER),
           h("button", { class: "btn sm soft", type: "button", onclick: function () { spSync(); toast("Syncing"); } }, "Sync now"),
           h("button", { class: "btn sm soft", type: "button", onclick: function () { copy(c.key); } }, "Copy trip key"),
-          twoTap("sb-off", "Turn off", function () { supaSave(null); SP.sbFor = null; spSave(); toast("Supabase sync is off"); spSync(); paint(true); }, "danger")),
+          SB_BUILT ? h("button", { class: "btn sm soft", type: "button", onclick: function () { supaSave(null); SP.sbFor = null; spSave(); toast("Back on the built-in sync"); spSync(); paint(true); } }, "Use the built-in sync") : null,
+          twoTap("sb-off", "Turn off", function () { supaSave({ off: true }); SP.sbFor = null; spSave(); toast("Supabase sync is off"); spSync(); paint(true); }, "danger")),
         h("p", { class: "gf", style: "margin:0" }, "The setup code holds your trip key. Send it to " + OTHER + " privately, then " + OTHER + " pastes it here."));
     }
     var url = h("input", { type: "url", placeholder: "https://xxxx.supabase.co", autocomplete: "off", style: fieldCss, "aria-label": "Supabase project URL" });
@@ -3330,13 +3358,15 @@
     function use(o) {
       if (!o) { toast("That doesn't look right. Check the URL and keys."); return; }
       supaRpc(o, "split_pull", { p_key: o.key, p_since: 999999999999 }).then(function () {
-        supaSave(o); toast("Supabase is connected. Syncing"); spSync(); paint(true);
+        supaSave(o); S.sbOwn = false; toast("Supabase is connected. Syncing"); spSync(); paint(true);
       }, function (err) {
         toast(err && err.setup ? "Supabase answered, but the setup SQL hasn't been run yet." : err && err.auth ? "Supabase refused that key." : "Can't reach that Supabase project.");
       });
     }
     return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" }, head,
-      h("p", { style: "margin:0" }, "Off. Turn it on to sync shared expenses through your own Supabase project, and to get forwarded booking emails into the app."),
+      h("p", { style: "margin:0" }, S.sbOwn ? "Enter another Supabase project, or paste a setup code. It takes over from the built-in sync on this phone." : "Off. Turn it on to sync shared expenses through Supabase, and to get forwarded booking emails into the app."),
+      SB_BUILT && !S.sbOwn ? h("button", { class: "btn sm", type: "button", onclick: function () { supaSave(null); SP.sbFor = null; spSave(); toast("Supabase sync is on. Syncing"); spSync(); paint(true); } }, "Turn on the built-in sync") : null,
+      S.sbOwn ? h("button", { class: "btn sm soft", type: "button", onclick: function () { S.sbOwn = false; paint(true); } }, "Back") : null,
       url, anon,
       h("div", { style: "display:flex;gap:8px" }, key, h("button", { class: "btn sm soft", type: "button", style: "flex:none", onclick: function () { key.type = "text"; key.value = randomKey(); } }, "Make one")),
       h("button", { class: "btn sm", type: "button", onclick: function () {

@@ -12,21 +12,26 @@ Supabase's secret store.
 
 ## 1. Supabase (expenses sync)
 
-1. Make a free project at supabase.com.
-2. Open **SQL Editor > New query**, paste all of `supabase/schema.sql`, press **Run**.
-3. Open **Project Settings > API**. Copy the **Project URL** and the **publishable (anon) key**.
-4. In the app: **Info > Sync**, paste both, tap **Make one** for the trip key, then **Connect**.
-5. Tap **Copy setup code** and send it privately to the other phone. There, paste it into
-   **Use setup code**.
+Built in since 12 Dec 2026: the app knows the project URL and its publishable key, and each phone
+works out the same trip key from the shared ledger inside its own encrypted trip file, so the trip
+key is never in this public repo. Both profiles link up by themselves once `supabase/schema.sql`
+has been run. **Info > About this app** shows a trip code that should match on both phones.
 
-The publishable key alone can't read anything: every call needs the trip key, and the database
-stores only a hash of it.
+If the ledger in the trip files ever changes in a rebuild, the trip key changes with it: both
+phones move to the new key and send their entries again by themselves, but update the
+`TRIP_KEY` secret below (**Copy trip key** in the app) so emails keep arriving.
+
+To use another project instead, tap **Use another project** in Info and enter its URL, public key
+and a trip key (or a setup code from the other phone). That wins over the built-in one.
 
 ## 2. Resend (forward booking emails)
 
 1. Make a Resend account. Under **Receiving**, note your receiving address (`anything@<id>.resend.app`).
 2. Under **API Keys**, make a key with full access.
-3. Install the Supabase CLI, then from this `backend` folder:
+3. Put the function in Supabase. From a browser (works on a phone): **Edge Functions > Deploy a
+   new function > Via editor**, name it `resend-inbound`, paste all of
+   `supabase/functions/resend-inbound/index.ts`, deploy, then turn **Enforce JWT verification** off
+   in its settings. Or with the Supabase CLI, from this `backend` folder:
    ```
    supabase login
    supabase link --project-ref <your project ref>
@@ -35,7 +40,7 @@ stores only a hash of it.
 4. In Supabase **Edge Functions > Secrets**, add:
    - `RESEND_API_KEY`: the Resend key
    - `ANTHROPIC_API_KEY`: a Claude API key (console.anthropic.com)
-   - `TRIP_KEY`: the trip key from the app (**Info > Sync > Copy trip key**)
+   - `TRIP_KEY`: the trip key from the app (**Info > About this app > Copy trip key**)
    - `ALLOWED_FROM`: the email addresses you forward from, comma separated
 5. In Resend **Webhooks**, add the function URL
    `https://<project ref>.supabase.co/functions/v1/resend-inbound` for the event
