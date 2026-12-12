@@ -153,7 +153,7 @@
     for (k in it) o[k] = it[k];
     o.files = [];
     if (!e) return o;
-    ["status", "ref", "seats", "note", "low", "high"].forEach(function (key) { if (e[key] !== undefined && e[key] !== null) o[key] = e[key]; });
+    ["status", "ref", "seats", "bags", "note", "low", "high"].forEach(function (key) { if (e[key] !== undefined && e[key] !== null) o[key] = e[key]; });
     if (it.low !== undefined) { o.low = num(o.low, it.low); o.high = Math.max(o.low, num(o.high, o.low)); }
     if (!STATUS[o.status]) o.status = it.status;
     if (Array.isArray(e.files)) o.files = e.files.filter(function (f) { return f && typeof f.id === "string"; });
@@ -361,6 +361,7 @@
     var dlg = h("dialog", { class: "docview", "aria-label": it.title, "data-ch": it.ch });
     function close() { urls.forEach(function (u) { URL.revokeObjectURL(u); }); dlg.close(); dlg.remove(); }
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    dlg._close = close;
     function ext(href, label, icon, cls) { return h("a", { class: "tk-btn" + (cls ? " " + cls : ""), href: href, target: "_blank", rel: "noopener" }, ic(icon || "out"), h("span", null, label)); }
     function fact(label, value, copyable) {
       var v = str(value); if (!v) return null;
@@ -401,12 +402,13 @@
           if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: file.name }).catch(function () {});
           else { var a = h("a", { href: obj, download: file.name }); document.body.appendChild(a); a.click(); a.remove(); }
         };
-        if (/^image\//.test(type)) { pages.replaceChildren(h("div", { class: "tk-page" }, h("img", { src: url, alt: docLabel(f) }))); return; }
+        if (/^image\//.test(type)) { pages.replaceChildren(h("div", { class: "tk-page zoomable", onclick: function () { openFile(f, 0); } }, h("img", { src: url, alt: docLabel(f) }), h("span", { class: "tk-zoom", "aria-hidden": "true" }, ic("zoom")))); return; }
         return fetch(url + "/meta").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
           if (!m || !m.n) { pages.replaceChildren(h("iframe", { src: obj, title: docLabel(f) })); return; }
           var kids = [];
           for (var k = 1; k <= m.n; k++) {
-            var pg = h("div", { class: "tk-page" }, h("img", { src: url + "/p" + k, alt: docLabel(f) + ", page " + k, loading: k > 1 ? "lazy" : null }));
+            var pg = h("div", { class: "tk-page zoomable" }, h("img", { src: url + "/p" + k, alt: docLabel(f) + ", page " + k, loading: k > 1 ? "lazy" : null }), h("span", { class: "tk-zoom", "aria-hidden": "true" }, ic("zoom")));
+            (function (n) { pg.addEventListener("click", function (e) { if (e.target.closest("a")) return; openFile(f, n); }); })(k - 1);
             ((m.links || [])[k - 1] || []).forEach(function (L) {
               pg.appendChild(h("a", { class: "tk-hot", href: L[4], target: "_blank", rel: "noopener", "aria-label": "Open link", style: "left:" + (L[0] * 100) + "%;top:" + (L[1] * 100) + "%;width:" + (L[2] * 100) + "%;height:" + (L[3] * 100) + "%" }));
             });
@@ -426,9 +428,10 @@
       if (tk.manage && tk.manage !== tk.checkin) acts.push(ext(tk.manage, it.kind === "stay" ? "Open booking on Booking.com" : "Manage booking", "out"));
       if (tk.tel) acts.push(ext("tel:" + tk.tel, "Call the hotel", "out"));
       if (it.map) acts.push(ext("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), "Directions", "pin"));
+      acts = acts.concat(calButtons(it));
       var qrBlock = p.qr ? h("section", { class: "tk-qr" }, h("h3", { class: "tk-h" }, p.qrTitle || "QR code", h("span", null, "Works offline")), p.qrNote ? h("p", { class: "tk-tip" }, p.qrNote) : null, docBlock(p.qr)) : null;
-      body.replaceChildren.apply(body, [].concat(passCard(p), qrBlock, tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
-        p.files.length ? h("h3", { class: "tk-h" }, it.kind === "stay" ? "Original confirmation" : p.files.length > 1 ? "Original tickets" : "Original ticket", h("span", null, "Links inside are tappable")) : null,
+      body.replaceChildren.apply(body, [].concat(untilChip(it), passCard(p), tkBags(it), qrBlock, tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
+        p.files.length ? h("h3", { class: "tk-h" }, it.kind === "stay" ? "Original confirmation" : p.files.length > 1 ? "Original tickets" : "Original ticket", h("span", null, "Tap a page to zoom")) : null,
         p.files.map(docBlock)).filter(Boolean));
       body.scrollTop = 0;
     }
@@ -491,7 +494,7 @@
     var body, foot;
     if (it.kind === "flight") {
       body = legRoute(it);
-      foot = [pf("Seat", shortSeats(it.seats)), pf("Bags", shortBags(it.bags)), pf("Ref", it.ref)];
+      foot = [pf("Seat", shortSeats(it.seats)), pf("Bags", bagShort(it)), pf("Ref", it.ref)];
     } else if (it.kind === "train") {
       body = h("div", null, h("p", { class: "pt" }, it.from + " to " + it.to), h("p", { class: "pm" }, [it.time, it.dur].filter(Boolean).join(", ")));
       foot = [pf("Fare", it.fare || "At the station"), pf("Seat", shortSeats(it.seats)), pf("Ref", it.ref)];
@@ -618,11 +621,8 @@
 
   /* ---------- Trip ---------- */
   function viewTrip() {
-    var ctl = h("div", { class: "seg", role: "group", "aria-label": "View", style: "min-width:300px" },
-      [["list", "Itinerary"], ["cal", "Calendar"], ["map", "Map"]].map(function (m) {
-        return h("button", { type: "button", "aria-pressed": String(S.tripMode === m[0]), onclick: function () { S.tripMode = m[0]; remember(); paint(true); } }, m[1]);
-      }));
-    return [large("Trip", totalNights() + " nights, " + fd(T.start) + " to " + fd(T.end), ctl)].concat(S.tripMode === "cal" ? calendar() : S.tripMode === "map" ? [viewMap()] : itinerary());
+    var seg = tripSeg();
+    return [large("Trip", totalNights() + " nights, " + fd(T.start) + " to " + fd(T.end)), h("div", { class: "gseg-bar" }, seg.el), h("div", { id: "trip-body", class: "trip-body", "data-mode": S.tripMode }, tripBody())];
   }
   function itinerary() {
     var rank = { stay: 2, car: 3, other: 4 }, out = [];
@@ -911,8 +911,8 @@
   }
 
   /* ---------- Money ---------- */
-  function rateOf(cur) { var r = T.rates.list.filter(function (x) { return x[0] === cur; })[0]; return r ? r[1] : 1; }
-  function curOptions(sel) { return T.rates.list.map(function (r) { return h("option", { value: r[0], selected: r[0] === sel }, r[0]); }); }
+  function rateOf(cur) { return fxRate(cur); }
+  function curOptions(sel) { return fxOptions(sel); }
   function viewMoney() {
     var t = totals(), all = items();
     var total = h("section", { class: "total", "data-anchor": "total" },
@@ -944,7 +944,7 @@
     function conv() {
       var a = num($("#cv-amt") && $("#cv-amt").value, 0), c = $("#cv-cur") ? $("#cv-cur").value : cur, r = rateOf(c);
       res.textContent = !a ? "A$0" : c === "AUD" ? money(a) : "A$" + (a / r).toLocaleString("en-AU", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-      rateNote.textContent = c === "AUD" ? "" : "A$1 is about " + r.toLocaleString("en-AU") + " " + c + ", rates of " + T.rates.date;
+      rateNote.textContent = rateNoteText(c);
     }
     var converter = list([
       h("div", { class: "inrow" }, h("label", { for: "cv-amt" }, "Amount"), h("input", { type: "number", id: "cv-amt", inputmode: "decimal", min: "0", step: "any", placeholder: "0", oninput: conv })),
@@ -981,8 +981,8 @@
   var MEID = PR ? "sam" : "phil", OTID = PR ? "phil" : "sam";
   var SPK = "wt-split:" + MEID;
   var SP = { entries: {}, dirty: {}, sha: null, etag: null, last: 0, status: "idle", msg: "", busy: false, timer: null, fails: 0 };
-  try { var spSaved = JSON.parse(localStorage.getItem(SPK) || "null"); if (spSaved) { SP.entries = spSaved.entries || {}; SP.dirty = spSaved.dirty || {}; SP.sha = spSaved.sha || null; SP.etag = spSaved.etag || null; SP.last = spSaved.last || 0; } } catch (e) { /* storage blocked */ }
-  function spSave() { try { localStorage.setItem(SPK, JSON.stringify({ entries: SP.entries, dirty: SP.dirty, sha: SP.sha, etag: SP.etag, last: SP.last })); } catch (e) { /* ignore */ } }
+  try { var spSaved = JSON.parse(localStorage.getItem(SPK) || "null"); if (spSaved) { SP.entries = spSaved.entries || {}; SP.dirty = spSaved.dirty || {}; SP.sha = spSaved.sha || null; SP.etag = spSaved.etag || null; SP.last = spSaved.last || 0; SP.sbSeq = spSaved.sbSeq || 0; SP.sbFor = spSaved.sbFor || null; } } catch (e) { /* storage blocked */ }
+  function spSave() { try { localStorage.setItem(SPK, JSON.stringify({ entries: SP.entries, dirty: SP.dirty, sha: SP.sha, etag: SP.etag, last: SP.last, sbSeq: SP.sbSeq || 0, sbFor: SP.sbFor || null })); } catch (e) { /* ignore */ } }
   function r2(n) { return Math.round(n * 100) / 100; }
   function nameOf(id) { return id === MEID ? "You" : OTHER; }
   function syncCfg() {
@@ -1086,21 +1086,22 @@
     });
   }
   function spSync(soon) {
-    var c = syncCfg();
+    var c = syncCfg(), sb = supaCfg();
     clearTimeout(SP.timer);
-    if (!c.token) { spStatus("local", "Only on this phone. Add the sync key in Info, About this app."); return; }
+    if (!c.token && !sb) { spStatus("local", "Only on this phone. Turn on Supabase sync, or add the sync key, in Info, About this app."); return; }
     if (SP.busy) { SP.again = true; return; }
     if (soon === "later") { SP.timer = setTimeout(spSync, Math.min(120000, 15000 * Math.pow(2, SP.fails))); return; }
     if (typeof navigator !== "undefined" && navigator.onLine === false) { spStatus("offline", "Offline"); SP.timer = setTimeout(spSync, 20000); return; }
     SP.busy = true; SP.again = false;
-    spPull(c).then(function (ch) {
+    (sb ? sbPull(sb) : spPull(c)).then(function (ch) {
       if (ch === true) paint();
-      return spPush(c, 0);
+      return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
+      if (sb) inboxPull(sb);
       SP.fails = 0; SP.last = Date.now(); spSave(); SP.status = "ok"; SP.msg = ""; if (S.view === "money" || S.view === "today" || S.view === "info") paint();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
-      spStatus(err && err.auth ? "auth" : "offline", err && err.auth ? "The sync key was refused (" + err.status + "). Check it in Info, About this app." : "Can't reach the sync right now");
+      spStatus(err && err.auth ? "auth" : "offline", err && err.setup ? "Supabase answered, but its setup SQL hasn't been run yet." : err && err.auth ? (err.sb ? "Supabase refused the trip key (" : "The sync key was refused (") + err.status + "). Check it in Info, About this app." : "Can't reach the sync right now");
     }).then(function () {
       SP.busy = false;
       if (SP.again) spSync(); else if (!document.hidden) spSync("later");
@@ -1184,6 +1185,7 @@
     function upd() {
       var v = vals();
       out.textContent = v.a && v.c !== "AUD" ? "About " + money(v.aud) : "";
+      var rn = $("#xs-rate"); if (rn) rn.textContent = rateNoteText(v.c);
       var owe = payer === MEID ? v.s[OTID] : v.s[MEID];
       shareOut.textContent = !v.a ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + "A$" + owe.toFixed(2) + ".";
     }
@@ -1204,6 +1206,7 @@
         h("div", { class: "frow" }, h("label", { for: "xs-what" }, "What"), h("input", { type: "text", id: "xs-what", placeholder: "Dinner in Hongdae", maxlength: "120", required: true, value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "" })),
         h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, CATS.map(function (c) { return h("option", { value: c, selected: c === (k["xs-cat"] || (e ? e.cat : "Food")) }, c); }))),
         h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: k["xs-date"] || (e ? e.date : toIso(today())) }))]),
+      h("p", { class: "gf", id: "xs-rate", style: "margin:-10px 4px 0" }, rateNoteText(k["xs-cur"] || cur0)),
       h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid"), segBtns("Who paid", [[MEID, "You"], [OTID, OTHER]], payer, function (v) { sh.paidBy = v; rerender(); })),
       h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Split"), segBtns("Split", [["half", "Half each"], ["full", other === MEID ? "All yours" : "All " + OTHER + "'s"], ["exact", "Exact"]], sh.mode, function (v) { sh.mode = v; rerender(); }),
         sh.mode === "exact" ? list(h("div", { class: "frow" }, h("label", { for: "xs-mine" }, "Your part"), h("input", { type: "number", id: "xs-mine", min: "0", step: "any", inputmode: "decimal", placeholder: "In the same currency", value: mineVal, oninput: upd }))) : null,
@@ -1214,7 +1217,7 @@
         h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + new Date(e.made).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")),
         twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted", function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null);
     setTimeout(upd, 0);
-    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at the stored rate, synced with " + OTHER), form];
+    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at today's rate, synced with " + OTHER), form];
   }
   function settleSheet() {
     var sh = S.sheet, e = sh.id ? spGet(sh.id) : null, b = spBalance();
@@ -1239,11 +1242,12 @@
       e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); closeSheet(); }, "danger")) : null);
     return [shead("check", "trip", "Settle up", "Log money sent between you, so the balance goes back to zero"), form];
   }
-  function syncSettings() {
+  function syncSettings() { return h("div", null, supaSettings(), ghSettings()); }
+  function ghSettings() {
     var c = syncCfg(), own = {}; try { own = JSON.parse(localStorage.getItem("wt-sync") || "{}") || {}; } catch (e) { own = {}; }
     var inp = h("input", { type: "password", id: "sync-key", placeholder: c.token ? "Key saved" : "github_pat_...", autocomplete: "off", style: "width:100%;padding:10px 12px;border-radius:12px;border:0;background:var(--fill);font:inherit;color:var(--ink)" });
     return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" },
-      h("p", { class: "sec-t", style: "margin:0;font-weight:600" }, "Shared expenses sync"),
+      h("p", { class: "sec-t", style: "margin:0;font-weight:600" }, supaCfg() ? "GitHub sync (not used while Supabase is on)" : "Shared expenses sync through GitHub"),
       h("p", { style: "margin:0" }, spLine() + ". " + (c.token ? (own.token ? "Using the key saved on this phone." : "The key came with the app.") : "Paste the sync key so " + OTHER + "'s phone and yours share one list.")),
       inp,
       h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
@@ -1338,6 +1342,7 @@
     if (it.ref) acts.push(cell({ cls: "blue", title: "Copy booking ref", trail: h("span", { class: "tr" }, it.ref), onclick: function () { copy(it.ref); } }));
     if (it.map) acts.push(cell({ cls: "blue", title: "Open in Maps", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), trail: h("span") }));
     if (it.site) acts.push(cell({ cls: "blue", title: it.status === "paid" || it.status === "payhotel" ? "Manage booking" : "Book now", href: it.site, trail: h("span") }));
+    if (itemEvents(it).length) acts.push(cell({ cls: "blue", title: "Add to Calendar", trail: h("span", { class: "tr" }, ic("calplus")), onclick: function () { addToCal(it); } }));
     if (acts.length) { var al = list(acts); Array.prototype.forEach.call(al.querySelectorAll("a"), function (a) { a.target = "_blank"; a.rel = "noopener"; }); kids.push(al); }
 
     var info = [];
@@ -1346,10 +1351,11 @@
     if (it.kind === "train") { info.push(frow("Route", it.from + " to " + it.to)); if (it.time) info.push(frow("Time", [it.time, it.dur].filter(Boolean).join(", "))); }
     if (it.kind !== "stay" && it.carrier) info.push(frow(it.kind === "flight" ? "Airline" : "With", it.carrier));
     if (it.fare) info.push(frow("Fare", it.fare));
-    if (it.bags) info.push(frow("Bags", it.bags));
     if (it.price) info.push(frow("Price", it.price));
     if (it.sam) info.push(frow("Sam's share", "About " + money(it.sam)));
     kids.push(group("Details", null, list(info)));
+    var bagRows = bagRowsSheet(it);
+    if (bagRows.length) kids.push(group("Bag limits", null, list(bagRows), "bags"));
 
     var moves = it.kind === "flight" || it.kind === "train", hasMoney = it.low !== undefined;
     function saveField(key, raw, el) {
@@ -1371,9 +1377,10 @@
     var edits = [];
     if (it.kind !== "cost") edits.push(inp("ref", "Booking ref", it.ref, { type: "text", autocapitalize: "characters", maxlength: "80", placeholder: "Add" }));
     if (moves) edits.push(inp("seats", "Seats", seatMissing(it.seats) ? "" : it.seats, { type: "text", maxlength: "120", placeholder: "Not picked yet" }));
+    if (moves) edits.push(inp("bags", "Bag limits", it.bags, { type: "text", maxlength: "120", placeholder: it.kind === "flight" ? "23 kg checked, 7 kg carry on" : "Add" }));
     if (hasMoney) edits.push(inp("low", "My share", String(it.low), { type: "number", min: "0", step: "0.01", inputmode: "decimal" }));
     if (hasMoney) edits.push(inp("high", "Up to", it.high > it.low ? String(it.high) : "", { type: "number", min: "0", step: "0.01", inputmode: "decimal", placeholder: "If unsure" }));
-    var hasMine = S.edits[it.id] && ["status", "ref", "seats", "note", "low", "high"].some(function (k) { return S.edits[it.id][k] !== undefined; });
+    var hasMine = S.edits[it.id] && ["status", "ref", "seats", "bags", "note", "low", "high"].some(function (k) { return S.edits[it.id][k] !== undefined; });
     kids.push(group("My details", h("span", { class: "r saved", id: "saved-note", "aria-live": "polite" }), list(edits), "edit", S.db ? "Changes save when you leave a field. Amounts in A$." : "Editing works when the app is open in Claude."));
     kids.push(group("Notes", null, list(h("div", { class: "frow ta" }, h("textarea", { id: "ed-note", maxlength: "1200", "aria-label": "Notes", placeholder: "Add a note", disabled: !S.db || null, onchange: function (e) { saveField("note", e.target.value, e.target); } }, str(it.note))))));
 
@@ -1384,8 +1391,8 @@
       var rowsF = [];
       it.files.forEach(function (f) {
         var isImg = /^image\//.test(str(f.type)), url = "_blob/" + f.id;
-        rowsF.push(h("div", { class: "cell has-lead file" }, h("span", { class: "thumb" }, isImg ? h("img", { src: url, alt: "", loading: "lazy" }) : "PDF"),
-          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { S.viewer = S.viewer === f.id ? null : f.id; drawSheet(); } }, str(f.name)) : h("button", { type: "button", class: "tt", onclick: function () { openTicket(it, f.id); } }, str(f.name)),
+        rowsF.push(h("div", { class: "cell has-lead file" }, h("button", { type: "button", class: "thumb", "aria-label": "Open " + str(f.name), onclick: function () { if (isImg) openFile(f, 0, it); else openTicket(it, f.id); } }, isImg ? h("img", { src: url, alt: "", loading: "lazy" }) : "PDF"),
+          h("span", null, isImg ? h("button", { type: "button", class: "tt", onclick: function () { openFile(f, 0, it); } }, str(f.name)) : h("button", { type: "button", class: "tt", onclick: function () { openTicket(it, f.id); } }, str(f.name)),
             h("span", { class: "st" }, Math.max(1, Math.round(num(f.size, 0) / 1024)) + " KB" + (f.at ? ", added " + fds(f.at) : ""))),
           h("span", { class: "tr" }, twoTap("file-" + f.id, "Delete", function () { removeFile(it.id, f.id); }, "danger"))));
         if (S.viewer === f.id) rowsF.push(h("div", { class: "viewer" }, h("img", { src: url, alt: str(f.name) })));
@@ -1430,6 +1437,7 @@
     function upd() {
       var a = num($("#sp-amt").value, 0), c = $("#sp-cur").value;
       out.textContent = a && c !== "AUD" ? "About " + money(a / rateOf(c)) : "";
+      var rn = $("#sp-rate"); if (rn) rn.textContent = rateNoteText(c);
     }
     var form = h("form", { style: "display:grid;gap:24px", onsubmit: function (e) {
       e.preventDefault();
@@ -1446,9 +1454,10 @@
         h("div", { class: "frow" }, h("label", { for: "sp-what" }, "What"), h("input", { type: "text", id: "sp-what", placeholder: "Dinner in Hongdae", maxlength: "120", required: true })),
         h("div", { class: "frow" }, h("label", { for: "sp-cat" }, "Type"), h("select", { id: "sp-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, CATS.map(function (c) { return h("option", { value: c }, c); }))),
         h("div", { class: "frow" }, h("label", { for: "sp-date" }, "Date"), h("input", { type: "date", id: "sp-date", value: toIso(today()) }))]),
+      h("p", { class: "gf", id: "sp-rate", style: "margin:-14px 4px 0" }, rateNoteText(cur)),
       h("button", { class: "btn", type: "submit", disabled: !S.db }, "Log it"),
       !S.db ? h("p", { class: "gf" }, "Saving works when the app is open in Claude.") : null);
-    return [shead("coins", "trip", "Log spending", "Saved in A$ at the stored rate"), form];
+    return [shead("coins", "trip", "Log spending", "Saved in A$ at today's rate"), form];
   }
   function taskSheet() {
     var opts = [h("option", { value: "" }, "None")].concat(items().filter(function (it) { return it.kind !== "cost"; }).map(function (it) { return h("option", { value: it.id }, fds(it.date) + ", " + it.title); }));
@@ -1873,6 +1882,7 @@
       var o = { id: it.id, kind: it.kind, title: it.title, country: (chapter(it.ch) || { name: "Whole trip" }).name, date: it.date, status: STATUS[it.status], who: it.who === "both" ? "Philipp and Sam" : "Philipp only" };
       ["end", "carrier", "place", "room", "from", "to", "time", "dur", "fare", "bags", "seats", "ref", "price", "note"].forEach(function (k) { if (it[k]) o[k] = it[k]; });
       if (it.legs) o.legs = it.legs.map(function (l) { return [l.no, l.fromName + " (" + l.from + ") " + (l.dep || "time open"), "to " + l.toName + " (" + l.to + ") " + (l.arr || "time open") + (l.plus ? " next day" : ""), l.date ? "on " + l.date : "", l.dur].filter(Boolean).join(", "); });
+      var bi = bagInfo(it); if (bi) o.bagLimits = { checked: bi.c || "none", carryOn: bi.k, checkedConfirmed: bi.cOk, carryOnConfirmed: bi.kOk, note: bi.note || undefined };
       if (it.low !== undefined) o.myShareAUD = it.high > it.low ? it.low + " to " + it.high : it.low;
       if (it.sam) o.samShareAUD = it.sam;
       if (it.files.length) o.files = it.files.map(function (f) { return f.name; });
@@ -1888,7 +1898,7 @@
       tasks: todos().map(function (x) { return { id: x.id, text: x.text, due: x.due, done: x.done, who: x.who, note: x.note || undefined, booking: x.item }; }),
       packing: T.packing ? { plan: T.packing.plan, cabinLimits: T.packing.cabin, items: packItems().map(function (x) { return [x.grp, x.text, x.note, PK_TAG[x.tag], x.done ? "ticked" : "not yet"].join(" | "); }) } : undefined,
       money: { paidAUD: Math.round(t.paid), stillToPayAUD: Math.round(t.lo) + (t.hi > t.lo ? " to " + Math.round(t.hi) : ""), wholeTripAUD: Math.round(t.paid + t.lo) + (t.hi > t.lo ? " to " + Math.round(t.paid + t.hi) : ""),
-        spentOnTripAUD: Math.round(t.spentAll), samOwesAUD: samOwes(), ratesPerAUD: T.rates, recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
+        spentOnTripAUD: Math.round(t.spentAll), samOwesAUD: samOwes(), ratesPerAUD: fxSnapshot(), recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
       sam: { balanceAUD: spBalance(), meaning: owedLine(spBalance()), shared: spAll().slice(0, 40).map(function (e) { return { what: e.what, date: e.date, kind: e.kind, paidBy: nameOf(e.paidBy), totalAUD: e.aud, myShareAUD: num((e.shares || {})[MEID], 0) }; }), settledBeforeTrip: (T.ledger || []).filter(function (l) { return l.settled; }).map(function (l) { return l.text; }) },
       info: T.info
     });
@@ -1908,13 +1918,14 @@
       "6. Say in a few words where this lives in the app, for example: It is in Wallet.",
       "7. Finish with one to three jump links, together on the last line, in exactly this form: [[target|Label]]",
       "   Targets: item:<booking id> opens that booking. day:<YYYY-MM-DD> opens that day. <screen>/<anchor> opens a screen section from the APP MAP, for example money/sam or info/theft or wallet/gaps. Use only ids, dates and anchors that exist. Labels are one to four words.",
+    ].concat(GUIDE_ACTIONS, [
       "",
       "APP MAP:",
       APP_MAP.join("\n"),
       "",
       "TRIP DATA (JSON):",
       tripContext()
-    ].join("\n");
+    ]).join("\n");
   }
   function suggestions() {
     var P = phaseNow();
@@ -1922,6 +1933,7 @@
     return ["What should I book next?", "Which tickets are still missing?", "Which flights have a 20 kg limit?", "Where am I on 5 Feb?", "Which passport for Vietnam?", "How much is the whole trip?"];
   }
   function parseTarget(t) {
+    if (/^do:/.test(t)) return { type: "do", d: doParse(t) };
     var m = /^(item|day):(.+)$/.exec(t);
     if (m) return { type: m[1], id: m[2] };
     var p = t.split("/"); return { type: "view", view: p[0], anchor: p[1] || "" };
@@ -1929,6 +1941,7 @@
   function targetValid(t) {
     var g = parseTarget(t);
     if (g.type === "item") return !!item(g.id);
+    if (g.type === "do") return doValid(g.d);
     if (g.type === "day") return /^\d{4}-\d{2}-\d{2}$/.test(g.id) && g.id >= T.start && g.id <= T.end;
     return VIEWS.indexOf(g.view) >= 0;
   }
@@ -1978,7 +1991,8 @@
       if (t) out.push(inline(h("p"), t));
     });
     if (a.links.length && !streaming) out.push(h("div", { class: "jumps" }, a.links.map(function (k) {
-      var g = parseTarget(k.t), icon = g.type === "item" ? KIND_IC[(item(g.id) || {}).kind] || "ticket" : g.type === "day" ? "cal" : "right";
+      var g = parseTarget(k.t), icon = g.type === "item" ? KIND_IC[(item(g.id) || {}).kind] || "ticket" : g.type === "day" ? "cal" : g.type === "do" ? "spark" : "right";
+      if (g.type === "do") return h("button", { class: "jump do", type: "button", onclick: function (e) { doRun(g.d, e.currentTarget); } }, ic(icon), k.l);
       return h("button", { class: "jump", type: "button", onclick: function () { go(k.t); } }, ic(icon), k.l);
     })));
     box.replaceChildren(); put(box, out);
@@ -2389,15 +2403,16 @@
   }
   function route() {
     var v = (location.hash || "").replace("#", "");
-    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes();
+    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
     S.view = nv;
+    if (changed) noteRoute(prev, nv);
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // no view transition here: snapshotting the whole page made every tab switch stutter on iPhone. A light fade instead.
     paint(true);
     if (changed) {
       window.scrollTo(0, 0);
       var view = $("#view");
-      if (!calm) { view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); }
+      if (!calm) enterClass(view); else { view.style.transform = ""; view.style.opacity = ""; }
     }
   }
   function setSync(state, text) { Array.prototype.forEach.call(document.querySelectorAll(".sync"), function (el) { el.dataset.state = state; el.title = text; }); var t = $("#sync-text"); if (t) t.textContent = text; }
@@ -2452,7 +2467,932 @@
     connect();
     setTimeout(spSync, 300);
     guideInit();
+    swipeInit();
+    fxInit();
   }
+
+  /* =====================================================================
+     Dec 2026 update: swipe gestures, the glass Trip switcher, a zoomable
+     ticket and picture viewer, bag limits, calendar files, guide actions,
+     live exchange rates, Supabase sync and the email inbox.
+     ===================================================================== */
+  var CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var NAVIDS = NAV.map(function (x) { return x[0]; });
+  var HIST = [];
+
+  /* ---------- going back: the top layer closes first, then the screen you came from ---------- */
+  function topLayer() {
+    var zv = document.querySelector("dialog.zv[open]"); if (zv) return { el: zv, close: zv._close, kind: "zv" };
+    var dv = document.querySelectorAll("dialog.docview[open]");
+    if (dv.length) { var d = dv[dv.length - 1]; return { el: d, close: d._close || function () { d.close(); d.remove(); }, kind: "doc" }; }
+    if ($("#pal").open) return { el: $("#pal"), close: closePal, kind: "pal" };
+    if ($("#sheet").open) return { el: $("#sheet"), close: closeSheet, kind: "sheet" };
+    if (G.open && isNarrow() && $("#guide")) return { el: $("#guide"), close: guideClose, kind: "guide" };
+    return null;
+  }
+  function canGoBack() { return !!topLayer() || HIST.length > 0 || S.view !== "today"; }
+  function goBack() {
+    var L = topLayer(); if (L) { L.close(); return true; }
+    var to = HIST.length ? HIST.pop() : S.view !== "today" ? "today" : null;
+    if (!to) return false;
+    S.navPop = true; S.navDir = "back"; location.hash = to; return true;
+  }
+  function noteRoute(prev, next) {
+    if (prev === next) return;
+    if (S.navPop) S.navPop = false;
+    else { HIST.push(prev); if (HIST.length > 30) HIST.shift(); }
+  }
+  function enterClass(view) {
+    var dir = S.navDir; S.navDir = null;
+    view.style.transform = ""; view.style.opacity = ""; view.style.transition = "";
+    if (CALM) return;
+    view.classList.remove("enter", "enter-next", "enter-prev"); void view.offsetWidth;
+    view.classList.add(dir === "next" ? "enter-next" : dir === "prev" || dir === "back" ? "enter-prev" : "enter");
+  }
+
+  /* ---------- swipe engine ----------
+     From the left edge, swipe right: the open ticket, sheet or search slides away, or you go back a screen.
+     Anywhere else on a main screen, swipe left or right: the next or previous tab, and the glass lens on the tab
+     bar travels with your finger. Maps, sliders, fields and sideways scrolling rows keep their own gestures. */
+  var SW = null;
+  function rubber(d, lim) { var a = Math.abs(d); return (d < 0 ? -1 : 1) * lim * (1 - 1 / (a / lim + 1)); }
+  function scrollsX(n) {
+    if (n.scrollWidth <= n.clientWidth + 4) return false;
+    var ox = getComputedStyle(n).overflowX; return ox === "auto" || ox === "scroll";
+  }
+  function swipeOk(el, stop) {
+    for (var n = el; n && n !== stop && n.nodeType === 1; n = n.parentNode) {
+      if (n.matches("input, textarea, select, .mapbox, .mapwrap input, .gseg, .seg, .chips, .dests, .pl-strip, .scrub, [data-noswipe]")) return false;
+      if (scrollsX(n)) return false;
+    }
+    return true;
+  }
+  function tabMid(id) {
+    var tabs = $("#tabs"), a = tabs && tabLinks(tabs).filter(function (x) { return x.getAttribute("href") === "#" + id; })[0];
+    return a ? { a: a, mid: a.offsetLeft + a.offsetWidth / 2 } : null;
+  }
+  function swStart(e) {
+    SW = null;
+    if (e.touches.length !== 1 || window.innerWidth >= 960) return;
+    var t = e.touches[0], edge = t.clientX < 26, L = topLayer(), view = $("#view");
+    if (document.querySelector(".lock") || $("#shell").hidden) return;
+    if (L) {
+      if (!edge || L.kind === "zv" || L.kind === "guide") return;
+      SW = { mode: "edge", el: L.el, layer: L };
+    } else if (!view.contains(e.target) && !(edge && e.target.closest && e.target.closest("#shell") && !e.target.closest(".tabs, .side"))) return;
+    else if (edge && canGoBack()) SW = { mode: "edge", el: view };
+    else if (NAVIDS.indexOf(S.view) >= 0 && swipeOk(e.target, view)) SW = { mode: "tabs", el: view, i: NAVIDS.indexOf(S.view) };
+    if (!SW) return;
+    SW.x0 = t.clientX; SW.y0 = t.clientY; SW.dx = 0; SW.lock = null; SW.vx = 0; SW.lx = t.clientX; SW.lt = e.timeStamp || Date.now(); SW.raf = 0;
+  }
+  function swDraw() {
+    SW.raf = 0;
+    var W = window.innerWidth, dx = SW.dx, x;
+    if (SW.mode === "edge") {
+      x = Math.max(0, dx);
+      SW.el.style.transform = "translate3d(" + x.toFixed(1) + "px,0,0)";
+      if (SW.el.id === "view") SW.el.style.opacity = String(1 - Math.min(.5, x / W * .6));
+      return;
+    }
+    var tgt = SW.i + (dx < 0 ? 1 : -1), ok = tgt >= 0 && tgt < NAVIDS.length;
+    x = ok ? dx : rubber(dx, 70);
+    SW.el.style.transform = "translate3d(" + x.toFixed(1) + "px,0,0)";
+    SW.el.style.opacity = String(1 - Math.min(.35, Math.abs(x) / W * .5));
+    var tabs = $("#tabs"), a = tabMid(NAVIDS[SW.i]), b = ok ? tabMid(NAVIDS[tgt]) : null;
+    if (tabs && a) {
+      var p = b ? Math.min(1, Math.abs(dx) / (W * .55)) : 0;
+      tabs.classList.add("drag"); lensTo(tabs, p > .5 && b ? b.a : a.a, a.mid + ((b ? b.mid : a.mid) - a.mid) * p);
+    }
+  }
+  function swMove(e) {
+    if (!SW) return;
+    var t = e.touches[0], dx = t.clientX - SW.x0, dy = t.clientY - SW.y0;
+    if (!SW.lock) {
+      if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.3 && (SW.mode !== "edge" || dx > 0)) {
+        SW.lock = "x"; SW.x0 = t.clientX - (dx > 0 ? 1 : -1); dx = t.clientX - SW.x0;
+        SW.el.style.transition = "none"; SW.el.style.willChange = "transform"; document.body.classList.add("swiping");
+      } else { SW = null; return; }
+    }
+    if (e.cancelable) e.preventDefault();
+    var now = e.timeStamp || Date.now(), dt = Math.max(1, now - SW.lt);
+    SW.vx = .7 * ((t.clientX - SW.lx) / dt) + .3 * SW.vx; SW.lx = t.clientX; SW.lt = now;
+    SW.dx = dx;
+    if (!SW.raf) SW.raf = requestAnimationFrame(swDraw);
+  }
+  function swSettle(el, to, ms, done) {
+    el.style.transition = "transform " + ms + "ms cubic-bezier(.32,.72,0,1), opacity " + ms + "ms ease";
+    el.style.transform = to ? "translate3d(" + to + "px,0,0)" : "";
+    if (to) el.style.opacity = el.id === "view" ? "0" : "1"; else el.style.opacity = "";
+    setTimeout(function () { el.style.willChange = ""; if (done) done(); else { el.style.transition = ""; el.style.transform = ""; el.style.opacity = ""; } }, ms);
+  }
+  function swEnd() {
+    var s = SW; SW = null;
+    if (!s || s.lock !== "x") return;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    document.body.classList.remove("swiping");
+    var W = window.innerWidth, dx = s.dx, fling = Math.abs(s.vx) > .45 && (s.vx < 0) === (dx < 0);
+    var tabs = $("#tabs"); if (tabs) tabs.classList.remove("drag");
+    if (s.mode === "edge") {
+      if (dx > W * .3 || (fling && dx > 30)) {
+        swSettle(s.el, W, 190, function () {
+          if (s.layer) { s.layer.close(); s.el.style.transition = "none"; s.el.style.transform = ""; s.el.style.opacity = ""; void s.el.offsetWidth; s.el.style.transition = ""; }
+          else if (!goBack()) { s.el.style.transition = ""; s.el.style.transform = ""; s.el.style.opacity = ""; }
+        });
+      } else swSettle(s.el, 0, 320);
+      return;
+    }
+    var tgt = s.i + (dx < 0 ? 1 : -1);
+    if (tgt >= 0 && tgt < NAVIDS.length && (Math.abs(dx) > W * .25 || (fling && Math.abs(dx) > 30))) {
+      if (navigator.vibrate) navigator.vibrate(6);
+      swSettle(s.el, dx < 0 ? -W * .5 : W * .5, 140, function () { S.navDir = dx < 0 ? "next" : "prev"; location.hash = NAVIDS[tgt]; });
+    } else { swSettle(s.el, 0, 340); if (tabs) placeLens(tabs); }
+  }
+  function swipeInit() {
+    document.addEventListener("touchstart", swStart, { passive: true });
+    document.addEventListener("touchmove", swMove, { passive: false });
+    document.addEventListener("touchend", swEnd, { passive: true });
+    document.addEventListener("touchcancel", function () { if (SW && SW.lock) { SW.dx = 0; swEnd(); } SW = null; }, { passive: true });
+    // a mouse or keyboard way back too: the browser's back gesture, Alt and the left arrow
+    document.addEventListener("keydown", function (e) { if (e.altKey && e.key === "ArrowLeft" && !typing(document.activeElement)) { e.preventDefault(); goBack(); } });
+  }
+
+  /* ---------- liquid glass segmented switcher ----------
+     A glass thumb sits under the chosen option. Tap an option and the thumb glides over; press the thumb and
+     slide, and it lifts and follows your finger, then settles on the option you let go on. */
+  function gseg(label, opts, value, onpick) {
+    var thumb = h("i", { class: "thumb", "aria-hidden": "true" });
+    var btns = opts.map(function (o) {
+      return h("button", { type: "button", role: "tab", "data-v": o[0], "aria-selected": String(o[0] === value) }, o[2] ? ic(o[2]) : null, h("span", null, o[1]));
+    });
+    var el = h("div", { class: "gseg", role: "tablist", "aria-label": label }, thumb, btns);
+    var api = { el: el, value: value }, drag = null;
+    function btnOf(v) { return btns.filter(function (b) { return b.getAttribute("data-v") === v; })[0]; }
+    function place(x) {
+      var b = btnOf(api.value); if (!b || !b.offsetWidth) return;
+      var w = b.offsetWidth, left = x == null ? b.offsetLeft : Math.max(3, Math.min(x - w / 2, el.clientWidth - w - 3));
+      thumb.style.width = w + "px"; thumb.style.transform = "translate3d(" + left.toFixed(1) + "px,0,0)";
+    }
+    function mark(v) { btns.forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-v") === v)); }); }
+    api.set = function (v, quiet) {
+      if (!btnOf(v)) return;
+      var from = api.value; api.value = v; mark(v); place();
+      if (!quiet && v !== from && onpick) onpick(v, opts.map(function (o) { return o[0]; }).indexOf(v) > opts.map(function (o) { return o[0]; }).indexOf(from) ? "next" : "prev");
+    };
+    api.place = function () { el.classList.add("still"); place(); void el.offsetWidth; el.classList.remove("still"); };
+    function nearest(x) {
+      var best = btns[0], bd = 1e9;
+      btns.forEach(function (b) { var d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - x); if (d < bd) { bd = d; best = b; } });
+      return best;
+    }
+    el.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      var r = el.getBoundingClientRect();
+      drag = { id: e.pointerId, x0: e.clientX, left: r.left, moved: false, v0: api.value };
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved) { if (Math.abs(e.clientX - drag.x0) < 6) return; drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } el.classList.add("drag"); }
+      var x = e.clientX - drag.left, b = nearest(x);
+      if (b.getAttribute("data-v") !== api.value) { api.value = b.getAttribute("data-v"); mark(api.value); }
+      place(x);
+    });
+    function end(e, cancel) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null; el.classList.remove("drag");
+      if (!d.moved) return; // a plain tap: the button's click handles it
+      el._eat = Date.now();
+      if (cancel) { api.value = d.v0; mark(d.v0); place(); return; }
+      place();
+      if (onpick && api.value !== d.v0) onpick(api.value, null);
+    }
+    el.addEventListener("pointerup", function (e) { end(e, false); });
+    el.addEventListener("pointercancel", function (e) { end(e, true); });
+    el.addEventListener("click", function (e) {
+      if (el._eat && Date.now() - el._eat < 400) { e.preventDefault(); return; }
+      var b = e.target.closest("button"); if (b) api.set(b.getAttribute("data-v"));
+    });
+    if (window.ResizeObserver) new ResizeObserver(function () { api.place(); }).observe(el);
+    requestAnimationFrame(function () { api.place(); });
+    return api;
+  }
+
+  /* ---------- Trip: the switcher stays, only the part below it changes ---------- */
+  var TRIP_MODES = [["list", "Itinerary", "list"], ["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
+  function tripSeg() {
+    if (!S.tripSeg) S.tripSeg = gseg("Trip view", TRIP_MODES, S.tripMode, function (v, dir) { setTripMode(v, dir); });
+    else if (S.tripSeg.value !== S.tripMode) S.tripSeg.set(S.tripMode, true);
+    requestAnimationFrame(function () { if (S.tripSeg) S.tripSeg.place(); });
+    return S.tripSeg;
+  }
+  function tripBody() {
+    if (S.tripMode === "cal") return calendar().concat([calWholeTrip()]);
+    if (S.tripMode === "map") return [viewMap()];
+    return itinerary();
+  }
+  function setTripMode(m, dir) {
+    if (S.tripMode === m && $("#trip-body")) return;
+    var from = S.tripMode; S.tripMode = m; remember();
+    var tb = $("#trip-body"); if (!tb) { paint(true); return; }
+    if (!dir) dir = TRIP_MODES.map(function (x) { return x[0]; }).indexOf(m) > TRIP_MODES.map(function (x) { return x[0]; }).indexOf(from) ? "next" : "prev";
+    if (from === "map") stopPlay();
+    tb.replaceChildren(); put(tb, tripBody());
+    if (!CALM) { tb.classList.remove("swap-next", "swap-prev"); void tb.offsetWidth; tb.classList.add("swap-" + dir); }
+  }
+
+  ICONS.list = '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="17.5" r="1.2"/>';
+  ICONS.suit = '<rect x="4.5" y="7" width="15" height="12.5" rx="2.5"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7M9 10.5v6M15 10.5v6"/>';
+  ICONS.pack = '<path d="M7 9.5a5 5 0 0 1 10 0V19a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19z"/><path d="M10 4.8V4a2 2 0 0 1 4 0v.8M9.5 14h5v3.5h-5z"/>';
+  ICONS.mail = '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7.5 8 6 8-6"/>';
+  ICONS.share = '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/>';
+  ICONS.zoom = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6"/>';
+  ICONS.calplus = '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/>';
+
+  /* ---------- full screen viewer for ticket pages and pictures ----------
+     Pinch or double tap to zoom, drag to move around, swipe sideways between pages, swipe down to close.
+     Links printed in a ticket stay tappable while zoomed. */
+  function zoomViewer(pages, start, title, share) {
+    if (!pages.length) return;
+    var i = Math.max(0, Math.min(start || 0, pages.length - 1)), W = 0, H = 0, PAD = 12;
+    var dlg = h("dialog", { class: "zv", "aria-label": title || "Viewer" });
+    var count = h("span", { class: "zv-n" }), strip = h("div", { class: "zv-strip" }), stage = h("div", { class: "zv-stage" }, strip);
+    var shareBtn = share ? h("button", { type: "button", class: "zv-b", "aria-label": "Share or save", onclick: function () { share(i); } }, ic("share")) : h("span", { class: "zv-b" });
+    var head = h("div", { class: "zv-h" }, h("button", { type: "button", class: "zv-done", onclick: close }, "Done"), h("div", { class: "zv-t" }, h("b", null, title || ""), count), shareBtn);
+    var P = pages.map(function (pg) {
+      var img = h("img", { alt: pg.alt || "", draggable: "false" });
+      var wrap = h("div", { class: "zv-img" }, img, (pg.links || []).map(function (L) {
+        return h("a", { class: "zv-hot", href: L[4], target: "_blank", rel: "noopener", "aria-label": "Open link", style: "left:" + (L[0] * 100) + "%;top:" + (L[1] * 100) + "%;width:" + (L[2] * 100) + "%;height:" + (L[3] * 100) + "%" });
+      }));
+      var page = h("div", { class: "zv-page" }, wrap);
+      strip.appendChild(page);
+      var o = { src: pg.src, img: img, wrap: wrap, page: page, s: 1, x: 0, y: 0, fw: 0, fh: 0, ready: false };
+      img.onload = function () { o.ready = true; fit(o); };
+      return o;
+    });
+    put(dlg, [head, stage]);
+    function load(k) { var o = P[k]; if (o && !o.img.src) o.img.src = o.src; }
+    function fit(o) {
+      if (!o.ready || !W) return;
+      var nw = o.img.naturalWidth || 1, nh = o.img.naturalHeight || 1, sc = Math.min((W - PAD * 2) / nw, (H - PAD * 2) / nh);
+      o.fw = nw * sc; o.fh = nh * sc; o.s = 1; o.x = (W - o.fw) / 2; o.y = (H - o.fh) / 2;
+      o.wrap.style.width = o.fw + "px"; o.wrap.style.height = o.fh + "px"; draw(o);
+    }
+    function draw(o, anim) {
+      o.wrap.style.transition = anim ? "transform .32s cubic-bezier(.32,.72,0,1)" : "none";
+      o.wrap.style.transform = "translate3d(" + o.x.toFixed(1) + "px," + o.y.toFixed(1) + "px,0) scale(" + o.s.toFixed(4) + ")";
+    }
+    function bounds(o) {
+      var w = o.fw * o.s, hh = o.fh * o.s;
+      return { x0: w <= W ? (W - w) / 2 : W - w, x1: w <= W ? (W - w) / 2 : 0, y0: hh <= H ? (H - hh) / 2 : H - hh, y1: hh <= H ? (H - hh) / 2 : 0 };
+    }
+    function clampTo(o, anim) { var b = bounds(o); o.x = Math.min(b.x1, Math.max(b.x0, o.x)); o.y = Math.min(b.y1, Math.max(b.y0, o.y)); draw(o, anim); }
+    function zoomAt(o, s, px, py, anim) {
+      s = Math.max(1, Math.min(5, s));
+      o.x = px - (px - o.x) * s / o.s; o.y = py - (py - o.y) * s / o.s; o.s = s; clampTo(o, anim);
+    }
+    function stripTo(anim, dx) {
+      strip.style.transition = anim ? "transform .34s cubic-bezier(.32,.72,0,1)" : "none";
+      strip.style.transform = "translate3d(" + (-i * W + (dx || 0)).toFixed(1) + "px,0,0)";
+    }
+    function go(k) {
+      if (k < 0 || k >= pages.length) { stripTo(true); return; }
+      var old = P[i]; if (k !== i && old.s > 1) { fit(old); }
+      i = k; load(i); load(i + 1); load(i - 1); stripTo(true); label();
+    }
+    function label() { count.textContent = pages.length > 1 ? (i + 1) + " of " + pages.length : ""; }
+    function layout() {
+      var r = stage.getBoundingClientRect(); W = r.width; H = r.height;
+      P.forEach(function (o, k) { o.page.style.width = W + "px"; o.page.style.left = k * W + "px"; fit(o); });
+      stripTo(false);
+    }
+    // gestures
+    var pts = {}, g = null, lastTap = 0, tapT = null;
+    function list() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
+    function startG() {
+      var l = list(), o = P[i];
+      if (l.length >= 2) {
+        var a = l[0], b = l[1], r = stage.getBoundingClientRect();
+        g = { t: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: o.s, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, x0: o.x, y0: o.y };
+      } else if (l.length === 1) {
+        g = { t: null, sx: l[0].x, sy: l[0].y, x0: o.x, y0: o.y, t0: Date.now(), lx: l[0].x, ly: l[0].y, lt: Date.now(), vx: 0, vy: 0, moved: false };
+      } else g = null;
+    }
+    stage.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (e.pointerType !== "touch") try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      startG();
+    });
+    stage.addEventListener("pointermove", function (e) {
+      if (!pts[e.pointerId] || !g) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var o = P[i], r = stage.getBoundingClientRect();
+      if (g.t === "pinch") {
+        var l = list(); if (l.length < 2) return;
+        var a = l[0], b = l[1], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+        var s = Math.max(.7, Math.min(6, g.s0 * d / g.d0));
+        o.x = mx - (g.mx - g.x0) * s / g.s0; o.y = my - (g.my - g.y0) * s / g.s0; o.s = s; draw(o); return;
+      }
+      var p = pts[e.pointerId], dx = p.x - g.sx, dy = p.y - g.sy, now = Date.now(), dt = Math.max(1, now - g.lt);
+      g.vx = .7 * (p.x - g.lx) / dt + .3 * g.vx; g.vy = .7 * (p.y - g.ly) / dt + .3 * g.vy; g.lx = p.x; g.ly = p.y; g.lt = now;
+      if (!g.t) {
+        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+        g.moved = true;
+        g.t = o.s > 1.02 ? "pan" : Math.abs(dx) > Math.abs(dy) ? "page" : dy > 0 ? "down" : "pan";
+      }
+      if (g.t === "pan") {
+        var bb = bounds(o), nx = g.x0 + dx, ny = g.y0 + dy;
+        o.x = nx > bb.x1 ? bb.x1 + rubber(nx - bb.x1, 60) : nx < bb.x0 ? bb.x0 + rubber(nx - bb.x0, 60) : nx;
+        o.y = ny > bb.y1 ? bb.y1 + rubber(ny - bb.y1, 60) : ny < bb.y0 ? bb.y0 + rubber(ny - bb.y0, 60) : ny;
+        draw(o);
+      } else if (g.t === "page") {
+        stripTo(false, (i === 0 && dx > 0) || (i === pages.length - 1 && dx < 0) ? rubber(dx, 60) : dx);
+      } else if (g.t === "down") {
+        var yy = Math.max(0, dy);
+        o.page.style.transition = "none"; o.page.style.transform = "translate3d(0," + yy + "px,0) scale(" + (1 - Math.min(.15, yy / 1600)) + ")";
+        dlg.style.setProperty("--zvbg", String(Math.max(0, 1 - yy / 420)));
+      }
+    });
+    function up(e) {
+      if (!pts[e.pointerId]) return;
+      delete pts[e.pointerId];
+      var o = P[i], r = stage.getBoundingClientRect(), wasPinch = g && g.t === "pinch", gg = g;
+      if (wasPinch) {
+        if (o.s < 1.02) fit(o), draw(o, true); else if (o.s > 5) zoomAt(o, 5, gg.mx, gg.my, true); else clampTo(o, true);
+        startG(); if (g) g.t = o.s > 1.02 ? "pan" : null; return;
+      }
+      g = null; if (!gg) return;
+      if (!gg.moved) { tap(e.clientX - r.left, e.clientY - r.top, e.target); return; }
+      if (gg.t === "pan") { o.x += gg.vx * 120; o.y += gg.vy * 120; clampTo(o, true); }
+      else if (gg.t === "page") { var dx = e.clientX - gg.sx; if (dx < -W * .18 || gg.vx < -.45) go(i + 1); else if (dx > W * .18 || gg.vx > .45) go(i - 1); else stripTo(true); }
+      else if (gg.t === "down") {
+        var dy = e.clientY - gg.sy;
+        if (dy > 110 || gg.vy > .55) { o.page.style.transition = "transform .22s ease-in"; o.page.style.transform = "translate3d(0," + H + "px,0)"; dlg.style.setProperty("--zvbg", "0"); setTimeout(close, 200); }
+        else { o.page.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)"; o.page.style.transform = ""; dlg.style.setProperty("--zvbg", "1"); }
+      }
+    }
+    function tap(x, y, target) {
+      if (target && target.closest && target.closest("a")) return;
+      var now = Date.now(), o = P[i];
+      if (now - lastTap < 300) {
+        clearTimeout(tapT); lastTap = 0;
+        if (o.s > 1.05) { fit(o); draw(o, true); } else zoomAt(o, 2.6, x, y, true);
+        return;
+      }
+      lastTap = now;
+      tapT = setTimeout(function () { dlg.classList.toggle("bare"); }, 300);
+    }
+    stage.addEventListener("pointerup", up);
+    stage.addEventListener("pointercancel", up);
+    stage.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      var o = P[i], r = stage.getBoundingClientRect();
+      if (e.ctrlKey) zoomAt(o, o.s * Math.exp(-e.deltaY / 120), e.clientX - r.left, e.clientY - r.top);
+      else if (o.s > 1.02) { o.x -= e.deltaX; o.y -= e.deltaY; clampTo(o); }
+      else if (Math.abs(e.deltaX) > 30 && !stage._wl) { stage._wl = 1; setTimeout(function () { stage._wl = 0; }, 450); go(i + (e.deltaX > 0 ? 1 : -1)); }
+    }, { passive: false });
+    // Safari's own pinch gesture events would zoom the whole page
+    ["gesturestart", "gesturechange"].forEach(function (n) { stage.addEventListener(n, function (e) { e.preventDefault(); }); });
+    dlg.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") go(i + 1); if (e.key === "ArrowLeft") go(i - 1); });
+    dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    var ro = window.ResizeObserver ? new ResizeObserver(layout) : null;
+    function close() { if (ro) ro.disconnect(); window.removeEventListener("resize", layout); if (dlg.open) dlg.close(); dlg.remove(); }
+    dlg._close = close;
+    document.body.appendChild(dlg); dlg.showModal();
+    if (ro) ro.observe(stage); else window.addEventListener("resize", layout);
+    load(i); load(i + 1); load(i - 1); layout(); label();
+  }
+  function shareBlob(url, name, type) {
+    return fetch(url).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { return shareFile(new File([b], name, { type: type || b.type })); })
+      .catch(function () { toast("That file isn't on this phone yet. Open the app once with signal."); });
+  }
+  function shareFile(file) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: file.name }).catch(function () {});
+    var u = URL.createObjectURL(file), a = h("a", { href: u, download: file.name });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000);
+    return Promise.resolve();
+  }
+  /* pages of one stored file, as the viewer wants them: a picture is one page, a PDF has its page images */
+  function filePages(f) {
+    var url = "_blob/" + f.id, name = docLabel(f);
+    if (/^image\//.test(str(f.type))) return Promise.resolve([{ src: url, alt: name }]);
+    return fetch(url + "/meta").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
+      if (!m || !m.n) return [];
+      var out = []; for (var k = 1; k <= m.n; k++) out.push({ src: url + "/p" + k, alt: name + ", page " + k, links: (m.links || [])[k - 1] || [] });
+      return out;
+    });
+  }
+  function openFile(f, page, it) {
+    filePages(f).then(function (pg) {
+      if (!pg.length) { if (it) openTicket(it, f.id); return; }
+      zoomViewer(pg, page || 0, docLabel(f), function () { shareBlob("_blob/" + f.id, str(f.name) || "ticket", str(f.type)); });
+    });
+  }
+
+  /* ---------- bag limits ----------
+     Your booking's own words come first and are marked as confirmed. Where the booking is silent, the app shows
+     the airline's usual rule for economy and marks it as not confirmed. */
+  var BAG_RULES = [
+    [/qatar/i, { k: "1 bag, 7 kg, up to 50 x 37 x 25 cm", c: "Depends on the fare, usually 1 or 2 bags of 23 kg in economy" }],
+    [/swiss/i, { k: "1 bag, 8 kg, up to 55 x 40 x 23 cm, plus a small personal item", c: "Economy Light has none, other fares 1 x 23 kg" }],
+    [/etihad/i, { k: "1 bag, 7 kg, plus a small personal item", c: "Depends on the fare, often 23 to 30 kg" }],
+    [/airlink/i, { k: "1 bag, 8 kg, up to 56 x 36 x 23 cm, plus a laptop bag", c: "Usually 1 bag of 20 to 23 kg" }],
+    [/peach/i, { k: "2 bags, 7 kg in total", c: "Only on fares that include it, 20 kg" }],
+    [/vietjet/i, { k: "7 kg in total, a cabin bag plus a small personal item", c: "Only if bought, 15 to 30 kg" }],
+    [/vietnam airlines/i, { k: "Usually 1 cabin bag plus a small personal item", c: "Most fares include 1 checked bag" }],
+    [/jetstar/i, { k: "7 kg, up to 2 items, one small enough to go under the seat", c: "Only if bought" }],
+    [/qantas/i, { k: "Economy: 1 bag plus 1 small item, 7 kg each", c: "Usually 1 bag of 23 to 30 kg" }],
+    [/virgin australia/i, { k: "Up to 2 items, 7 kg in total", c: "Depends on the fare" }],
+    [/korean air/i, { k: "1 bag, 10 kg, plus a small personal item", c: "Usually 1 or 2 bags of 23 kg" }],
+    [/asiana/i, { k: "1 bag, 10 kg, plus a small personal item", c: "Usually 1 or 2 bags of 23 kg" }],
+    [/japan airlines|\bjal\b/i, { k: "1 bag, 10 kg, plus a small personal item", c: "Usually 2 bags of 23 kg" }],
+    [/\bana\b|all nippon/i, { k: "1 bag, 10 kg, plus a small personal item", c: "Usually 2 bags of 23 kg" }],
+    [/emirates/i, { k: "1 bag, 7 kg", c: "Depends on the fare" }],
+    [/singapore airlines/i, { k: "1 bag, 7 kg", c: "Depends on the fare" }],
+    [/cathay/i, { k: "1 bag, 7 kg, plus a small personal item", c: "Depends on the fare" }],
+    [/lufthansa/i, { k: "1 bag, 8 kg, plus a small personal item", c: "Economy Light has none, other fares 1 x 23 kg" }],
+    [/british airways/i, { k: "1 bag, 23 kg, plus a small personal item", c: "Basic fares have none, others 1 x 23 kg" }],
+    [/\bklm\b|air france/i, { k: "1 bag plus 1 small item, 12 kg in total", c: "Light fares have none" }],
+    [/turkish/i, { k: "1 bag, 8 kg, plus a small personal item", c: "Depends on the fare" }],
+    [/easyjet/i, { k: "1 small under seat bag, 45 x 36 x 20 cm", c: "Only if bought" }],
+    [/ryanair/i, { k: "1 small under seat bag, 40 x 20 x 25 cm", c: "Only if bought" }],
+    [/airasia/i, { k: "Up to 2 items, 7 kg in total", c: "Only if bought" }],
+    [/scoot/i, { k: "Up to 2 items, 10 kg in total", c: "Only if bought" }],
+    [/shinkansen|\bjr\b|tokaido/i, { k: "Up to 2 bags each, 30 kg and 250 cm total size per bag", c: "Bags over 160 cm need a seat with an oversized bag area" }]
+  ];
+  function bagRule(it) {
+    var key = [it.carrier, it.title, it.fare].map(str).join(" ");
+    for (var k = 0; k < BAG_RULES.length; k++) if (BAG_RULES[k][0].test(key)) return BAG_RULES[k][1];
+    return null;
+  }
+  function bagInfo(it) {
+    if (it.kind !== "flight" && it.kind !== "train") return null;
+    var s = str(it.bags).trim(), o = { c: "", k: "", cOk: false, kOk: false, note: "", raw: s };
+    var mc = /((?:\d+\s*[x×]\s*)?\d+(?:\.\d+)?\s*kg)\s+checked/i.exec(s);
+    if (mc) { o.c = mc[1].replace(/\s*[x×]\s*/i, " x "); o.cOk = true; }
+    var mk = /(\d+(?:\.\d+)?\s*kg|\d+\s+(?:items?|bags?))\s+carry[\s-]?on(?:\s+(?:items?|bags?))?/i.exec(s) || /(\d+)\s+carry[\s-]?on\s+(items?|bags?)/i.exec(s);
+    if (mk) { o.k = mk[2] ? mk[1] + " " + mk[2] : mk[1]; o.kOk = true; }
+    else { var mk2 = /carry[\s-]?on\s*:\s*([^()]+)/i.exec(s); if (mk2 && mk2[1].trim()) { o.k = mk2[1].trim().replace(/[.,]\s*$/, ""); o.kOk = true; } }
+    var paren = /\(([^)]+)\)/.exec(s); if (paren) o.note = paren[1];
+    if (/hard limit/i.test(s)) o.note = (o.note ? o.note + ". " : "") + "The checked bag limit is strict";
+    if (it.kind === "train") { if (s && !o.k) { o.k = s; o.kOk = true; } }
+    var r = bagRule(it);
+    if (!o.k && r) o.k = r.k;
+    if (!o.c && r && it.kind === "flight") o.c = r.c;
+    if (it.kind === "train" && !o.c && r) o.c = r.c;
+    if (!o.k && !o.c) return null;
+    o.src = r && (!o.kOk || !o.cOk) ? "rule" : "booking";
+    return o;
+  }
+  function bagMark(ok) { return h("i", { class: "bm " + (ok ? "ok" : "un") }, ok ? "On your booking" : "Airline's usual rule, check your booking"); }
+  function bagRowsSheet(it) {
+    var b = bagInfo(it); if (!b) return [];
+    var out = [];
+    if (it.kind === "flight") out.push(h("div", { class: "frow bagrow" }, h("span", { class: "lb" }, ic("suit"), "Checked"), h("span", { class: "val" }, h("b", null, b.c || "None"), bagMark(b.cOk))));
+    out.push(h("div", { class: "frow bagrow" }, h("span", { class: "lb" }, ic("pack"), it.kind === "train" ? "Luggage" : "Carry on"), h("span", { class: "val" }, h("b", null, b.k), bagMark(b.kOk))));
+    if (it.kind === "train" && b.c && !b.cOk) out.push(h("div", { class: "frow bagrow" }, h("span", { class: "lb" }, ic("suit"), "Big bags"), h("span", { class: "val" }, h("b", null, b.c), bagMark(false))));
+    if (b.note) out.push(h("p", { class: "bagnote" }, b.note));
+    return out;
+  }
+  function bagShort(it) {
+    var b = bagInfo(it); if (!b) return shortBags(it.bags);
+    var c = b.cOk ? b.c : "", k = b.kOk ? (/^\d+(\.\d+)?\s*kg$/i.test(b.k) ? b.k : "") : "";
+    return c && k ? c + " + " + k : c || shortBags(it.bags) || (b.c ? "Check" : "");
+  }
+
+  /* ---------- calendar files ----------
+     Times are turned into real moments using each airport's own time zone, so a flight lands in your calendar
+     at the right hour wherever your phone is. */
+  var AIR_TZ = { SYD: "Australia/Sydney", MEL: "Australia/Melbourne", BNE: "Australia/Brisbane", PER: "Australia/Perth", ADL: "Australia/Adelaide", OOL: "Australia/Brisbane", CBR: "Australia/Sydney",
+    AKL: "Pacific/Auckland", ICN: "Asia/Seoul", GMP: "Asia/Seoul", PUS: "Asia/Seoul", CJU: "Asia/Seoul", KIX: "Asia/Tokyo", ITM: "Asia/Tokyo", NRT: "Asia/Tokyo", HND: "Asia/Tokyo", NGO: "Asia/Tokyo", FUK: "Asia/Tokyo", CTS: "Asia/Tokyo", OKA: "Asia/Tokyo",
+    PEK: "Asia/Shanghai", PVG: "Asia/Shanghai", HKG: "Asia/Hong_Kong", TPE: "Asia/Taipei", MNL: "Asia/Manila", SIN: "Asia/Singapore", KUL: "Asia/Kuala_Lumpur", BKK: "Asia/Bangkok", DMK: "Asia/Bangkok", HKT: "Asia/Bangkok",
+    DPS: "Asia/Makassar", CGK: "Asia/Jakarta", HAN: "Asia/Ho_Chi_Minh", SGN: "Asia/Ho_Chi_Minh", DAD: "Asia/Ho_Chi_Minh", PQC: "Asia/Ho_Chi_Minh", DEL: "Asia/Kolkata", BOM: "Asia/Kolkata",
+    DXB: "Asia/Dubai", AUH: "Asia/Dubai", DOH: "Asia/Qatar", IST: "Europe/Istanbul", JNB: "Africa/Johannesburg", CPT: "Africa/Johannesburg", DUR: "Africa/Johannesburg", HDS: "Africa/Johannesburg", MQP: "Africa/Johannesburg", GRJ: "Africa/Johannesburg", PLZ: "Africa/Johannesburg",
+    NBO: "Africa/Nairobi", ADD: "Africa/Addis_Ababa", CAI: "Africa/Cairo", ZRH: "Europe/Zurich", GVA: "Europe/Zurich", BSL: "Europe/Zurich", FRA: "Europe/Berlin", MUC: "Europe/Berlin", STR: "Europe/Berlin", BER: "Europe/Berlin", DUS: "Europe/Berlin", HAM: "Europe/Berlin",
+    VIE: "Europe/Vienna", AMS: "Europe/Amsterdam", CDG: "Europe/Paris", ORY: "Europe/Paris", LHR: "Europe/London", LGW: "Europe/London", STN: "Europe/London", LTN: "Europe/London", LCY: "Europe/London", MAN: "Europe/London", EDI: "Europe/London", DUB: "Europe/Dublin",
+    MXP: "Europe/Rome", LIN: "Europe/Rome", BGY: "Europe/Rome", FCO: "Europe/Rome", VCE: "Europe/Rome", MAD: "Europe/Madrid", BCN: "Europe/Madrid", LIS: "Europe/Lisbon", CPH: "Europe/Copenhagen", ARN: "Europe/Stockholm", OSL: "Europe/Oslo", HEL: "Europe/Helsinki",
+    PRG: "Europe/Prague", BUD: "Europe/Budapest", WAW: "Europe/Warsaw", ATH: "Europe/Athens", BRU: "Europe/Brussels", JFK: "America/New_York", EWR: "America/New_York", LAX: "America/Los_Angeles", SFO: "America/Los_Angeles", YVR: "America/Vancouver", HNL: "Pacific/Honolulu" };
+  function tzOffset(tz, ms) {
+    try {
+      var p = {}; new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        .formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+      return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - ms;
+    } catch (e) { return 0; }
+  }
+  function zoned(iso, hm, tz) {
+    var m = /^(\d{1,2})[:.](\d{2})/.exec(str(hm)); if (!m || !iso) return null;
+    var d = iso.split("-"), guess = Date.UTC(+d[0], +d[1] - 1, +d[2], +m[1], +m[2]);
+    var t = guess - tzOffset(tz, guess); return t - (tzOffset(tz, t) - tzOffset(tz, guess));
+  }
+  function chTz(it) { var c = chapter(it.ch); return (c && c.tz) || "Australia/Sydney"; }
+  function legTimes(it, l) {
+    var d0 = l.date || it.date, ftz = AIR_TZ[l.from] || chTz(it), ttz = AIR_TZ[l.to] || ftz;
+    var a = zoned(d0, l.dep, ftz); if (a == null) return null;
+    var dEnd = l.plus ? toIso(addDays(pd(d0), 1)) : d0, b = zoned(dEnd, l.arr, ttz);
+    if (b == null || b <= a) b = a + (/(\d+)\s*h/.test(str(l.dur)) ? (+/(\d+)\s*h/.exec(l.dur)[1] * 60 + +((/(\d+)\s*m/.exec(str(l.dur)) || [0, 0])[1])) * 60000 : 2 * 3600000);
+    return { a: a, b: b, ftz: ftz };
+  }
+  function itemEvents(it) {
+    var desc = [], ev = [];
+    if (it.ref) desc.push("Booking ref: " + it.ref);
+    if (!seatMissing(it.seats)) desc.push("Seats: " + it.seats);
+    var b = bagInfo(it); if (b) { if (b.c && it.kind === "flight") desc.push("Checked bag: " + b.c + (b.cOk ? "" : " (airline's usual rule)")); if (b.k) desc.push((it.kind === "train" ? "Luggage: " : "Carry on: ") + b.k + (b.kOk ? "" : " (airline's usual rule)")); }
+    if (it.note) desc.push(it.note);
+    if (it.kind === "flight") (it.legs || []).forEach(function (l) {
+      var t = legTimes(it, l);
+      if (t) ev.push({ uid: it.id + "-" + (l.no || l.from), title: "Flight " + (l.no ? l.no + " " : "") + l.fromName + " to " + l.toName, a: t.a, b: t.b, where: l.fromName + " airport (" + l.from + ")", desc: [it.carrier].concat(desc).join("\n") });
+      else ev.push({ uid: it.id + "-" + (l.no || l.from), title: "Flight " + (l.no ? l.no + " " : "") + l.fromName + " to " + l.toName, day: l.date || it.date, desc: [it.carrier, "Time not set yet"].concat(desc).join("\n") });
+    });
+    else if (it.kind === "train") {
+      var tm = str(it.time).split(/\s+to\s+/), tz = chTz(it), a = zoned(it.date, tm[0], tz), bb = zoned(it.date, tm[1], tz);
+      if (a != null) ev.push({ uid: it.id, title: it.title, a: a, b: bb != null && bb > a ? bb : a + 2 * 3600000, where: it.from, desc: [it.carrier, it.fare].filter(Boolean).concat(desc).join("\n") });
+      else ev.push({ uid: it.id, title: it.title, day: it.date, desc: desc.join("\n") });
+    } else if (it.kind === "stay") ev.push({ uid: it.id, title: "Stay: " + it.title, day: it.date, end: it.end, where: it.map || it.place, desc: ["Check in " + fd(it.date) + ", check out " + fd(it.end)].concat(it.room ? ["Room: " + it.room] : [], desc).join("\n") });
+    else if (it.date && it.kind !== "cost") ev.push({ uid: it.id, title: it.title, day: it.date, end: it.end, where: it.map, desc: desc.join("\n") });
+    return ev;
+  }
+  function icsEsc(s) { return str(s).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1"); }
+  function icsFold(line) { var out = [], s = line; while (s.length > 74) { out.push(s.slice(0, 74)); s = " " + s.slice(74); } out.push(s); return out.join("\r\n"); }
+  function icsTime(ms) { return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+  function icsDate(iso) { return iso.replace(/-/g, ""); }
+  function icsText(events, name) {
+    var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//World Tour//Trip app//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + icsEsc(name)], stamp = icsTime(Date.now());
+    events.forEach(function (e) {
+      L.push("BEGIN:VEVENT", "UID:" + e.uid + "@world-tour", "DTSTAMP:" + stamp);
+      if (e.day) { L.push("DTSTART;VALUE=DATE:" + icsDate(e.day), "DTEND;VALUE=DATE:" + icsDate(toIso(addDays(pd(e.end || e.day), e.end ? 0 : 1)))); }
+      else { L.push("DTSTART:" + icsTime(e.a), "DTEND:" + icsTime(e.b)); }
+      L.push("SUMMARY:" + icsEsc(e.title));
+      if (e.where) L.push("LOCATION:" + icsEsc(e.where));
+      if (e.desc) L.push("DESCRIPTION:" + icsEsc(e.desc));
+      if (e.a) L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc(e.title), "TRIGGER:-PT3H", "END:VALARM");
+      L.push("END:VEVENT");
+    });
+    L.push("END:VCALENDAR");
+    return L.map(icsFold).join("\r\n") + "\r\n";
+  }
+  function icsSave(events, name, file) {
+    if (!events.length) { toast("Nothing with a date to add yet."); return; }
+    shareFile(new File([icsText(events, name)], file + ".ics", { type: "text/calendar" }));
+  }
+  function gcalUrl(e) {
+    var dates = e.day ? icsDate(e.day) + "/" + icsDate(toIso(addDays(pd(e.end || e.day), e.end ? 0 : 1))) : icsTime(e.a) + "/" + icsTime(e.b);
+    return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(e.title) + "&dates=" + dates + "&details=" + encodeURIComponent(e.desc || "") + "&location=" + encodeURIComponent(e.where || "");
+  }
+  function safeName(s) { return str(s).replace(/[^\w ]+/g, "").trim().replace(/\s+/g, " ").slice(0, 50) || "Booking"; }
+  function addToCal(it) { icsSave(itemEvents(it), it.title, safeName(it.title)); }
+  function calButtons(it) {
+    var ev = itemEvents(it); if (!ev.length) return [];
+    return [h("button", { type: "button", class: "tk-btn", onclick: function () { addToCal(it); } }, ic("calplus"), h("span", null, "Add to Calendar")),
+      h("a", { class: "tk-btn", href: gcalUrl(ev[0]), target: "_blank", rel: "noopener" }, ic("cal"), h("span", null, ev.length > 1 ? "Google Calendar, first flight" : "Google Calendar"))];
+  }
+  function calWholeTrip() {
+    var all = items().filter(function (it) { return it.kind !== "cost"; }), n = 0;
+    all.forEach(function (it) { n += itemEvents(it).length; });
+    return h("section", { class: "calall" },
+      h("div", null, h("b", null, "Put the whole trip in your calendar"), h("span", null, plural(n, "event", "events") + ": flights at their real local times, stays as all day events, with refs and bag limits in the notes.")),
+      h("button", { type: "button", class: "btn", onclick: function () {
+        var ev = []; all.forEach(function (it) { ev = ev.concat(itemEvents(it)); });
+        icsSave(ev, "World Tour", "World Tour trip");
+      } }, ic("calplus"), "Add all"));
+  }
+  /* when a flight leaves, counted from now */
+  function untilText(it) {
+    var l = it.kind === "flight" && it.legs && it.legs[0], t = l ? legTimes(it, l) : null;
+    if (!t && it.kind === "train") { var tz = chTz(it), a = zoned(it.date, str(it.time).split(/\s+to\s+/)[0], tz); if (a != null) t = { a: a }; }
+    if (!t) return "";
+    var ms = t.a - Date.now(); if (ms < -3600000) return "";
+    if (ms < 0) return "Leaving now";
+    var m = Math.round(ms / 60000), d = Math.floor(m / 1440);
+    if (d >= 2) return "Leaves in " + d + " days";
+    if (d === 1) return "Leaves tomorrow";
+    return m < 60 ? "Leaves in " + m + " min" : "Leaves in " + Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : "");
+  }
+
+  /* ---------- the guide can make changes: action links you tap, each with Undo ---------- */
+  function fetchTimeout(url, ms, opt) {
+    var ctl = window.AbortController ? new AbortController() : null, o = {}; for (var k in opt || {}) o[k] = opt[k];
+    if (ctl) o.signal = ctl.signal;
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
+    return fetch(url, o).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  var DO_FIELDS = { ref: 80, seats: 120, bags: 160, note: 1200, status: 20 };
+  function doParse(t) {
+    var m = /^do:(\w+)\?(.*)$/.exec(str(t)); if (!m) return null;
+    var p = {}; m[2].split("&").forEach(function (kv) { var j = kv.indexOf("="); if (j < 1) return; try { p[decodeURIComponent(kv.slice(0, j))] = decodeURIComponent(kv.slice(j + 1).replace(/\+/g, " ")).trim(); } catch (e) { /* bad escape */ } });
+    return { act: m[1], p: p };
+  }
+  function knownCur(c) { return c === "AUD" || !!(FX.rates && FX.rates[c]) || T.rates.list.some(function (x) { return x[0] === c; }); }
+  function doValid(d) {
+    if (!d) return false;
+    var p = d.p, amt = num(p.amount, 0);
+    if (d.act === "spend" || d.act === "split") return !!p.what && amt > 0 && amt < 1e9 && knownCur((p.cur || "AUD").toUpperCase());
+    if (d.act === "task") return !!p.text && (!p.due || /^\d{4}-\d{2}-\d{2}$/.test(p.due)) && (!p.item || !!item(p.item));
+    if (d.act === "done") return todos().some(function (t) { return t.id === p.id; });
+    if (d.act === "edit") return !!item(p.id) && DO_FIELDS[p.field] !== undefined && (p.field !== "status" || !!STATUS[p.value]);
+    return false;
+  }
+  function doRun(d, btn) {
+    if (!doValid(d)) { toast("That change isn't possible any more."); return; }
+    var p = d.p, cur = (p.cur || "AUD").toUpperCase(), amt = num(p.amount, 0);
+    function done(ok) { if (ok && btn) { btn.disabled = true; btn.classList.add("ran"); btn.replaceChildren(ic("check"), document.createTextNode("Done")); } }
+    if (d.act === "split") {
+      var aud = r2(amt / rateOf(cur)), id = spNewId(), payer = p.paid === "other" ? OTID : MEID;
+      spPut(id, { kind: "exp", what: p.what.slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(p.date || "") ? p.date : toIso(today()), cur: cur, orig: amt, aud: aud, paidBy: payer, shares: { phil: r2(aud / 2), sam: r2(aud - r2(aud / 2)) }, mode: "half", cat: CATS.indexOf(p.cat) >= 0 ? p.cat : "Other", open: false, del: false });
+      toast("Shared " + money(aud) + ", half each", function () { spPut(id, { del: true }); });
+      done(true); return;
+    }
+    if (d.act === "done") { var t = todos().filter(function (x) { return x.id === p.id; })[0]; setTask(t, true); done(true); return; }
+    if (!canSave()) return;
+    if (d.act === "spend" || d.act === "task") {
+      var data = d.act === "spend"
+        ? { kind: "spend", date: /^\d{4}-\d{2}-\d{2}$/.test(p.date || "") ? p.date : toIso(today()), what: p.what.slice(0, 120), amount: r2(amt / rateOf(cur)), orig: amt, cur: cur, cat: CATS.indexOf(p.cat) >= 0 ? p.cat : "Other", at: Date.now() }
+        : { kind: "todo", text: p.text.slice(0, 200), due: p.due || "", note: str(p.note).slice(0, 600), done: false, at: Date.now(), item: p.item || undefined };
+      if (!data.item) delete data.item;
+      S.db.collection("added").add(data).then(function (r) {
+        done(true);
+        toast(d.act === "spend" ? "Logged " + money(data.amount) : "Task added", function () { if (r && r.id) dropEntry(r.id); });
+      }, function (err) { toast(saveError(err)); });
+      return;
+    }
+    if (d.act === "edit") {
+      var it = item(p.id), prev = S.edits[it.id] && S.edits[it.id][p.field] !== undefined ? S.edits[it.id][p.field] : null, patch = {}, back = {};
+      patch[p.field] = String(p.value || "").slice(0, DO_FIELDS[p.field]); back[p.field] = prev;
+      saveEdit(it.id, patch).then(function (ok) { done(ok); if (ok) toast(it.title + " updated", function () { saveEdit(it.id, back); }); });
+    }
+  }
+  var GUIDE_ACTIONS = [
+    "8. You can also make changes, but only when Philipp asks for one. Offer it as an action link he taps; nothing changes until he taps it, and he can undo it. Put action links on the last line with the jump links. Values are URL encoded.",
+    "   [[do:spend?what=Dinner%20in%20Hongdae&amount=45000&cur=KRW&cat=Food|Log 45,000 won dinner]] logs his own spending. cat is one of Food, Transport, Activities, Shopping, Other. Add &date=YYYY-MM-DD for another day.",
+    "   [[do:split?what=Taxi&amount=30&cur=AUD&paid=me|Split the taxi]] adds an expense shared half each with " + OTHER + ". paid=me or paid=other.",
+    "   [[do:task?text=Book%20the%20Hanoi%20flight&due=2027-01-20&item=<booking id>|Add task]] adds a task (due and item are optional). [[do:done?id=<task id>|Tick it off]] ticks a task.",
+    "   [[do:edit?id=<booking id>&field=ref&value=ABC123|Save the ref]] changes one booking detail. field is ref, seats, bags, note or status (status values: paid, payhotel, tobook, maybe, decide, free).",
+    "   Any currency code works for amounts; the app converts at today's rate. Never offer an action he did not ask for."
+  ];
+
+  /* ---------- live exchange rates ----------
+     Fetched when the app opens and every half hour while it's in use, kept for offline use. The rates that came
+     with the trip data are the last fallback. */
+  var FX = { rates: null, at: 0, src: "", busy: false };
+  try { var fx0 = JSON.parse(localStorage.getItem("wt-fx") || "null"); if (fx0 && fx0.rates) { FX.rates = fx0.rates; FX.at = fx0.at || 0; FX.src = fx0.src || ""; } } catch (e) { /* storage blocked */ }
+  var FIAT = null; try { if (Intl.supportedValuesOf) { FIAT = {}; Intl.supportedValuesOf("currency").forEach(function (c) { FIAT[c] = 1; }); } } catch (e) { FIAT = null; }
+  var CUR_NAMES = null; try { CUR_NAMES = new Intl.DisplayNames(["en"], { type: "currency" }); } catch (e) { CUR_NAMES = null; }
+  var COMMON = ["AUD", "USD", "EUR", "GBP", "JPY", "KRW", "CNY", "HKD", "SGD", "NZD", "CAD", "CHF", "THB", "VND", "IDR", "MYR", "PHP", "INR", "ZAR", "AED", "QAR", "TRY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "TWD", "MXN", "BRL"];
+  function curName(c) { try { var n = CUR_NAMES && CUR_NAMES.of(c); return n && n !== c ? n : ""; } catch (e) { return ""; } }
+  function fxClean(r) {
+    if (!r || typeof r !== "object") return null;
+    var o = {}, n = 0;
+    for (var k in r) {
+      var v = parseFloat(r[k]);
+      if (!/^[A-Z]{3}$/.test(k) || !(v > 0) || !isFinite(v)) continue;
+      if (FIAT && !FIAT[k]) continue;
+      o[k] = v; n++;
+    }
+    if (n < 20 || !o.USD || !o.EUR) return null;
+    o.AUD = 1; return o;
+  }
+  var FX_SRC = [
+    ["https://api.coinbase.com/v2/exchange-rates?currency=AUD", function (j) { return j && j.data && j.data.currency === "AUD" && j.data.rates; }, "live"],
+    ["https://open.er-api.com/v6/latest/AUD", function (j) { return j && j.result === "success" && j.rates; }, "daily"],
+    ["https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/aud.json", function (j) { if (!j || !j.aud) return null; var o = {}; for (var k in j.aud) o[k.toUpperCase()] = j.aud[k]; return o; }, "daily"]
+  ];
+  function fxFetch(force) {
+    if (FX.busy || (!force && Date.now() - FX.at < 30 * 60000) || navigator.onLine === false) return;
+    FX.busy = true;
+    (function next(k) {
+      if (k >= FX_SRC.length) { FX.busy = false; return; }
+      fetchTimeout(FX_SRC[k][0], 9000, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        var clean = fxClean(FX_SRC[k][1](j)); if (!clean) throw 0;
+        FX.rates = clean; FX.at = Date.now(); FX.src = FX_SRC[k][2]; FX.busy = false;
+        try { localStorage.setItem("wt-fx", JSON.stringify({ rates: clean, at: FX.at, src: FX.src })); } catch (e) { /* ignore */ }
+        if (S.view === "money" && !typing(document.activeElement) && !S.sheet) paint();
+      }).catch(function () { next(k + 1); });
+    })(0);
+  }
+  function storedRate(cur) { var r = T.rates.list.filter(function (x) { return x[0] === cur; })[0]; return r ? r[1] : 0; }
+  function fxRate(cur) {
+    if (!cur || cur === "AUD") return 1;
+    if (FX.rates && FX.rates[cur] && (Date.now() - FX.at < 3 * DAY || !storedRate(cur))) return FX.rates[cur];
+    return storedRate(cur) || (FX.rates && FX.rates[cur]) || 1;
+  }
+  function fxAgo() {
+    var m = Math.round((Date.now() - FX.at) / 60000);
+    return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : fds(toIso(new Date(FX.at)));
+  }
+  function rateNoteText(cur) {
+    if (!cur || cur === "AUD") return "";
+    if (!(FX.rates && FX.rates[cur]) && !storedRate(cur)) return "No rate for " + cur + " yet. It fills in once the app is online.";
+    var r = rateOf(cur), live = FX.rates && FX.rates[cur] && r === FX.rates[cur];
+    var n = r >= 100 ? Math.round(r).toLocaleString("en-AU") : r.toLocaleString("en-AU", { maximumSignificantDigits: 4 });
+    return "A$1 is " + n + " " + cur + ", " + (live ? (FX.src === "live" ? "live rate, updated " : "today's rate, updated ") + fxAgo() : "stored rate of " + T.rates.date);
+  }
+  function fxOptions(sel) {
+    var trip = T.rates.list.map(function (r) { return r[0]; }), seen = {}, out;
+    trip.forEach(function (c) { seen[c] = 1; });
+    // only currencies with a known rate, so nothing is ever converted at a made up 1:1
+    var rest = (FX.rates ? Object.keys(FX.rates) : []).filter(function (c) { return !seen[c]; }).sort();
+    if (sel && !seen[sel] && rest.indexOf(sel) < 0) rest.unshift(sel);
+    function opt(c) { var nm = curName(c); return h("option", { value: c, selected: c === sel }, nm ? c + "  " + nm : c); }
+    out = [h("optgroup", { label: "This trip" }, trip.map(opt)), rest.length ? h("optgroup", { label: "Every currency, at today's rate" }, rest.map(opt))
+      : h("optgroup", { label: "More currencies show once the app has been online" })];
+    return out;
+  }
+  function fxInit() {
+    fxFetch();
+    setInterval(function () { if (!document.hidden) fxFetch(); }, 5 * 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) fxFetch(); });
+    window.addEventListener("online", function () { fxFetch(true); });
+  }
+
+  /* ---------- Supabase sync for shared expenses ----------
+     Optional. When the project URL, its public key and your trip key are saved in Info, the shared expenses
+     sync through Supabase instead of the GitHub file: faster, and no clashes. The trip key is the secret; the
+     database only answers to someone who has it. */
+  function supaCfg() {
+    var o = {}; try { o = JSON.parse(localStorage.getItem("wt-supa") || "{}") || {}; } catch (e) { o = {}; }
+    return o.url && o.anon && o.key ? o : null;
+  }
+  function supaSave(o) { try { if (o) localStorage.setItem("wt-supa", JSON.stringify(o)); else localStorage.removeItem("wt-supa"); } catch (e) { /* ignore */ } }
+  function supaRpc(c, fn, args) {
+    return fetchTimeout(c.url.replace(/\/+$/, "") + "/rest/v1/rpc/" + fn, 15000, {
+      method: "POST", cache: "no-store", body: JSON.stringify(args),
+      headers: { apikey: c.anon, Authorization: "Bearer " + c.anon, "Content-Type": "application/json", Accept: "application/json" }
+    }).then(function (r) {
+      if (r.status === 401 || r.status === 403) throw { auth: true, status: r.status, sb: true };
+      if (r.status === 404) throw { auth: true, status: 404, sb: true, setup: true };
+      if (!r.ok) throw { status: r.status, sb: true };
+      return r.status === 204 ? null : r.json();
+    });
+  }
+  function sbTag(c) { return c.url.replace(/^https?:\/\//, "").split("/")[0] + "|" + c.key.slice(0, 6); }
+  function sbPull(c) {
+    if (SP.sbFor !== sbTag(c)) {
+      // first sync with this project: send everything this phone has
+      SP.sbFor = sbTag(c); SP.sbSeq = 0;
+      Object.keys(SP.entries).forEach(function (id) { SP.dirty[id] = num(SP.entries[id].at, 1); });
+      spSave();
+    }
+    return supaRpc(c, "split_pull", { p_key: c.key, p_since: SP.sbSeq || 0 }).then(function (rows) {
+      var m = {}, max = SP.sbSeq || 0;
+      (rows || []).forEach(function (r) { if (r && r.id && r.data) { m[r.id] = r.data; if (num(r.seq, 0) > max) max = num(r.seq, 0); } });
+      SP.sbSeq = max;
+      return spMerge(m);
+    });
+  }
+  function sbPush(c) {
+    var ids = Object.keys(SP.dirty);
+    if (!ids.length) return Promise.resolve();
+    var sent = {}, ent = [];
+    ids.forEach(function (id) { sent[id] = SP.dirty[id]; if (SP.entries[id]) ent.push({ id: id, data: SP.entries[id] }); });
+    return supaRpc(c, "split_push", { p_key: c.key, p_entries: ent }).then(function () {
+      ids.forEach(function (id) { if (SP.dirty[id] === sent[id]) delete SP.dirty[id]; });
+    });
+  }
+  function randomKey() {
+    var a = new Uint8Array(24); crypto.getRandomValues(a);
+    return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function setupCode(c) { return "wtsb1:" + b64e(JSON.stringify({ u: c.url, a: c.anon, k: c.key })); }
+  function readSetupCode(s) {
+    var m = /wtsb1:([A-Za-z0-9+/=]+)/.exec(str(s)); if (!m) return null;
+    try { var o = JSON.parse(b64d(m[1])); return o.u && o.a && o.k && /^https:\/\//.test(o.u) ? { url: o.u, anon: o.a, key: o.k } : null; } catch (e) { return null; }
+  }
+  function supaSettings() {
+    var c = supaCfg(), fieldCss = "width:100%;padding:10px 12px;border-radius:12px;border:0;background:var(--fill);font:inherit;color:var(--ink)";
+    var head = h("p", { class: "sec-t", style: "margin:0;font-weight:600" }, "Supabase sync");
+    if (c) {
+      return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" }, head,
+        h("p", { style: "margin:0" }, "On. Shared expenses" + (INBOX_ON ? " and forwarded booking emails" : "") + " sync through " + c.url.replace(/^https?:\/\//, "").split("/")[0] + ". " + spLine() + "."),
+        h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+          h("button", { class: "btn sm", type: "button", onclick: function () { copy(setupCode(c)); } }, "Copy setup code for " + OTHER),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { spSync(); toast("Syncing"); } }, "Sync now"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { copy(c.key); } }, "Copy trip key"),
+          twoTap("sb-off", "Turn off", function () { supaSave(null); SP.sbFor = null; spSave(); toast("Supabase sync is off"); spSync(); paint(true); }, "danger")),
+        h("p", { class: "gf", style: "margin:0" }, "The setup code holds your trip key. Send it to " + OTHER + " privately, then " + OTHER + " pastes it here."));
+    }
+    var url = h("input", { type: "url", placeholder: "https://xxxx.supabase.co", autocomplete: "off", style: fieldCss, "aria-label": "Supabase project URL" });
+    var anon = h("input", { type: "password", placeholder: "Publishable or anon key", autocomplete: "off", style: fieldCss, "aria-label": "Supabase public key" });
+    var key = h("input", { type: "password", placeholder: "Trip key", autocomplete: "off", style: fieldCss, "aria-label": "Trip key" });
+    var code = h("input", { type: "text", placeholder: "Or paste a setup code (wtsb1:...)", autocomplete: "off", style: fieldCss, "aria-label": "Setup code" });
+    function use(o) {
+      if (!o) { toast("That doesn't look right. Check the URL and keys."); return; }
+      supaRpc(o, "split_pull", { p_key: o.key, p_since: 999999999999 }).then(function () {
+        supaSave(o); toast("Supabase is connected. Syncing"); spSync(); paint(true);
+      }, function (err) {
+        toast(err && err.setup ? "Supabase answered, but the setup SQL hasn't been run yet." : err && err.auth ? "Supabase refused that key." : "Can't reach that Supabase project.");
+      });
+    }
+    return h("div", { class: "sync-set", style: "display:grid;gap:8px;margin-top:12px" }, head,
+      h("p", { style: "margin:0" }, "Off. Turn it on to sync shared expenses through your own Supabase project, and to get forwarded booking emails into the app."),
+      url, anon,
+      h("div", { style: "display:flex;gap:8px" }, key, h("button", { class: "btn sm soft", type: "button", style: "flex:none", onclick: function () { key.type = "text"; key.value = randomKey(); } }, "Make one")),
+      h("button", { class: "btn sm", type: "button", onclick: function () {
+        var u = url.value.trim().replace(/\/+$/, ""), a = anon.value.trim(), k = key.value.trim();
+        use(/^https:\/\/[\w.-]+$/.test(u) && a.length > 20 && k.length >= 16 ? { url: u, anon: a, key: k } : null);
+      } }, "Connect"),
+      code,
+      h("button", { class: "btn sm soft", type: "button", onclick: function () { use(readSetupCode(code.value)); } }, "Use setup code"));
+  }
+
+  /* ---------- booking emails forwarded to your Resend address land here ---------- */
+  var INBOX_ON = false, INBOX = { list: [] };
+  try { var ib0 = JSON.parse(localStorage.getItem("wt-inbox") || "null"); if (ib0 && Array.isArray(ib0.list)) INBOX.list = ib0.list; } catch (e) { /* ignore */ }
+  function inboxSaveLocal() { try { localStorage.setItem("wt-inbox", JSON.stringify({ list: INBOX.list.slice(0, 30) })); } catch (e) { /* ignore */ } }
+  function inboxPull(c) {
+    return supaRpc(c, "inbox_pull", { p_key: c.key }).then(function (rows) {
+      INBOX_ON = true;
+      var next = (rows || []).filter(function (r) { return r && r.id; }).slice(0, 30), was = JSON.stringify(INBOX.list.map(function (x) { return x.id; }));
+      INBOX.list = next; inboxSaveLocal();
+      if (was !== JSON.stringify(next.map(function (x) { return x.id; })) && S.view === "today" && !typing(document.activeElement)) paint();
+    }, function () { /* the inbox is optional */ });
+  }
+  function inboxSet(id, state) {
+    var c = supaCfg();
+    INBOX.list = INBOX.list.filter(function (x) { return x.id !== id; }); inboxSaveLocal(); paint();
+    if (c) supaRpc(c, "inbox_set", { p_key: c.key, p_id: id, p_state: state }).catch(function () { toast("That didn't reach Supabase. It will show again next time."); });
+  }
+  function pv(m) { var p = m && m.parsed; return p && typeof p === "object" ? p : {}; }
+  function inboxMatch(m) {
+    var p = pv(m), best = null, bs = 0, nos = (p.flight_numbers || []).map(function (x) { return str(x).replace(/\s+/g, "").toUpperCase(); });
+    items().forEach(function (it) {
+      if (it.kind === "cost") return;
+      var s = 0;
+      if (p.ref && it.ref && str(p.ref).toUpperCase() === str(it.ref).toUpperCase()) s += 10;
+      if (nos.length && (it.legs || []).some(function (l) { return nos.indexOf(str(l.no).replace(/\s+/g, "").toUpperCase()) >= 0; })) s += 7;
+      if (p.date && p.date === it.date) s += 3;
+      if (p.kind && p.kind === it.kind) s += 1;
+      var nm = str(p.hotel || p.carrier).toLowerCase();
+      if (nm && nm.length > 3 && (str(it.title) + " " + str(it.carrier)).toLowerCase().indexOf(nm.split(" ")[0]) >= 0) s += 3;
+      if (s > bs) { bs = s; best = it; }
+    });
+    return bs >= 4 ? best : null;
+  }
+  function inboxPatch(m, it) {
+    var p = pv(m), patch = {};
+    if (p.ref && str(p.ref) !== str(it.ref)) patch.ref = str(p.ref).slice(0, 80);
+    if (p.seats && (it.kind === "flight" || it.kind === "train") && str(p.seats) !== str(it.seats)) patch.seats = str(p.seats).slice(0, 120);
+    var bags = [p.checked_bag ? str(p.checked_bag) + " checked" : "", p.carry_on ? str(p.carry_on) + " carry on" : ""].filter(Boolean).join(", ");
+    if (bags && it.kind === "flight" && bags !== str(it.bags)) patch.bags = bags.slice(0, 160);
+    var line = [p.summary, p.action_needed ? "To do: " + p.action_needed : ""].filter(Boolean).join(" ");
+    if (line) patch.note = (str(it.note) ? str(it.note) + "\n" : "") + "From email " + fds(toIso(new Date(m.received_at || Date.now()))) + ": " + str(line).slice(0, 400);
+    return patch;
+  }
+  function inboxApply(m, it) {
+    var patch = inboxPatch(m, it), back = {};
+    Object.keys(patch).forEach(function (k) { back[k] = S.edits[it.id] && S.edits[it.id][k] !== undefined ? S.edits[it.id][k] : null; });
+    if (!Object.keys(patch).length) { inboxSet(m.id, "done"); toast("Nothing new for " + it.title); return; }
+    saveEdit(it.id, patch).then(function (ok) {
+      if (!ok) return;
+      inboxSet(m.id, "done");
+      toast("Saved to " + it.title, function () { saveEdit(it.id, back); });
+    });
+  }
+  function inboxTask(m) {
+    var p = pv(m), it = inboxMatch(m);
+    var d = { kind: "todo", text: str(p.action_needed || p.summary || m.subject || "Check a booking email").slice(0, 200), due: /^\d{4}-\d{2}-\d{2}$/.test(str(p.due)) ? p.due : "", note: str(p.summary).slice(0, 600), done: false, at: Date.now() };
+    if (it) d.item = it.id;
+    addEntry(d).then(function (ok) { if (ok) { inboxSet(m.id, "done"); toast("Task added"); } });
+  }
+  function inboxCard() {
+    if (!INBOX.list.length || !S.db) return null;
+    return group("From your email", h("span", { class: "r" }, plural(INBOX.list.length, "email", "emails")), h("div", { class: "inbox" }, INBOX.list.map(function (m) {
+      var p = pv(m), it = inboxMatch(m), facts = [];
+      if (p.ref) facts.push("Ref " + p.ref);
+      if (p.flight_numbers && p.flight_numbers.length) facts.push(p.flight_numbers.join(" + "));
+      if (p.date) facts.push(fds(p.date) + (p.dep_time ? " " + p.dep_time : ""));
+      if (p.seats) facts.push("Seats " + p.seats);
+      if (p.checked_bag || p.carry_on) facts.push([p.checked_bag, p.carry_on ? p.carry_on + " carry on" : ""].filter(Boolean).join(", "));
+      var pick = h("select", { class: "ib-pick", "aria-label": "Booking" }, [h("option", { value: "" }, "Pick a booking")].concat(items().filter(function (x) { return x.kind !== "cost"; }).map(function (x) {
+        return h("option", { value: x.id, selected: it && it.id === x.id }, fds(x.date) + ", " + x.title);
+      })));
+      return h("article", { class: "ib" },
+        h("div", { class: "ib-h" }, h("span", { class: "tile", "data-ch": it ? it.ch : "trip" }, ic("mail")), h("div", null, h("b", null, str(p.summary || m.subject || "Booking email")), h("span", null, [str(m.sender), m.received_at ? fds(toIso(new Date(m.received_at))) : ""].filter(Boolean).join(", ")))),
+        facts.length ? h("p", { class: "ib-f" }, facts.join("  ·  ")) : null,
+        p.action_needed ? h("p", { class: "ib-a" }, ic("alert"), str(p.action_needed)) : null,
+        h("div", { class: "ib-m" }, h("span", null, it ? "Looks like " : "Which booking is this?"), pick),
+        h("div", { class: "ib-acts" },
+          h("button", { class: "btn sm", type: "button", onclick: function () { var x = item(pick.value); if (!x) { toast("Pick the booking first."); return; } inboxApply(m, x); } }, "Save to booking"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxTask(m); } }, "Add as task"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxSet(m.id, "dismissed"); toast("Dismissed", null); } }, "Dismiss")));
+    })), "inbox", "Read by Claude from the emails you forwarded. Check before saving.");
+  }
+
+  function fxSnapshot() {
+    var o = { note: FX.rates ? "Live rates, updated " + fxAgo() : "Stored rates of " + T.rates.date };
+    T.rates.list.forEach(function (r) { o[r[0]] = rateOf(r[0]); });
+    return o;
+  }
+  function untilChip(it) { var u = untilText(it); return u ? h("div", { class: "tk-until", "data-ch": it.ch }, ic("clock"), u) : null; }
+  function tkBags(it) {
+    var b = bagInfo(it); if (!b) return null;
+    function row(icon, label, val, ok) { return h("div", { class: "tkb-r" }, h("span", { class: "tkb-i" }, ic(icon)), h("div", null, h("span", null, label), h("b", null, val || "None")), h("i", { class: "bm " + (ok ? "ok" : "un") }, ok ? "On booking" : "Usual rule")); }
+    return h("section", { class: "tk-bags" }, h("h3", { class: "tk-h" }, "Bag limits", h("span", null, b.cOk && b.kOk ? "From your booking" : "Check the ones marked usual rule")),
+      it.kind === "flight" ? row("suit", "Checked", b.c, b.cOk) : null,
+      row("pack", it.kind === "train" ? "Luggage" : "Carry on", b.k, b.kOk),
+      it.kind === "train" && b.c ? row("suit", "Big bags", b.c, false) : null,
+      b.note ? h("p", { class: "tk-tip" }, b.note) : null);
+  }
+  VIEWFN.today = function () { var k = viewToday(), ib = inboxCard(); if (ib) k.splice(Math.min(1, k.length), 0, ib); return k; };
+
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return { filter: S.filter }; });
   if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
