@@ -1264,6 +1264,14 @@ body::before { transition: none; }
 .sp-q .lb2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--sec); text-transform: uppercase; letter-spacing: .04em; }
 .sp-res { margin: 0; font-size: 17px; font-weight: 700; color: var(--accent); min-height: 1.2em; }
 .splitc .sp-loc { margin: 0; font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, .72); font-variant-numeric: tabular-nums; }
+.splitc .sp-bals { display: grid; gap: 4px; margin: 4px 0 2px; }
+.splitc .sp-bal { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.splitc .sp-bal b { font: 800 32px/1.1 var(--round, var(--font)); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.splitc .sp-bal.plus b { color: var(--lime, #C9F27A); }
+.splitc .sp-bal.minus b { color: #FFC09A; }
+.splitc .sp-bal span { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .75); text-align: right; }
+.sp-tot b span { display: block; }
+.sp-tot.multi b { font-size: 16px; line-height: 1.25; }
 .splitc .btn .ic svg { width: 16px; height: 16px; }
 .splitc .btn.sp-ico { width: 40px; padding: 0; justify-content: center; }
 .splitc .btn.sp-ico .ic svg { width: 19px; height: 19px; }
@@ -1747,7 +1755,7 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 .lock::before { will-change: transform; }
 .lock-card > *, .lock-profs .lock-prof { animation-fill-mode: backwards; }
 </style>
-<link rel="preload" href="app.js?v=a1310810a8" as="script">
+<link rel="preload" href="app.js?v=e025eb7807" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-halo" aria-hidden="true"></i><img src="icon-180.png" alt=""><b>World Tour</b><span>EOY 2026</span><em class="boot-bar" aria-hidden="true"><i></i></em></div>
@@ -1761,6 +1769,6 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=a1310810a8"></script>
+<script src="shell.js?v=e025eb7807"></script>
 </body>
 </html>
