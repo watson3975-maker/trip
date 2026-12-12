@@ -6,6 +6,11 @@
   "use strict";
   var DBNAME = "eoytrip", FILES = "eoytrip-files";
   var bootEl = document.getElementById("boot");
+  /* the splash fades into whatever comes next instead of vanishing */
+  function bootOut() {
+    if (bootEl.hidden || bootEl.classList.contains("boot-out")) return;
+    bootEl.classList.add("boot-out"); setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-out"); }, 480);
+  }
 
   /* ---------- IndexedDB: keys (non-extractable CryptoKey) and docs (changes made on this phone) ---------- */
   /* Two profiles: Philipp's ("main") and Sam's ("sam"). Each has its own vault and passphrase.
@@ -232,7 +237,7 @@
   var PIN = { main: 4, sam: 4 };
   function lockScreen(files, msg, pick, saved, fids) {
     saved = saved || {}; fids = fids || {};
-    bootEl.hidden = true;
+    bootOut();
     var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
     document.body.appendChild(wrap);
@@ -771,7 +776,8 @@
         if (what === "haskey") return apiKeyGet().then(function (k) { return !!k; });
         return Promise.resolve(null);
       } };
-      bootEl.hidden = true; document.getElementById("shell").hidden = false;
+      bootOut(); document.getElementById("shell").hidden = false;
+      setTimeout(function () { document.documentElement.classList.remove("booting"); }, 900);
       pullToUpdate(cfg);
       return loadScript("app.js?v=" + (cfg.v || ""));
     }).catch(function () { bootEl.hidden = false; bootEl.textContent = "Something went wrong. Close the app and open it again."; });

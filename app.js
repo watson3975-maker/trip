@@ -59,8 +59,8 @@
 
   var S = { view: "today", tripMode: "list", filter: "all", query: "", edits: {}, added: {}, db: null, assets: null, live: false,
             sheet: null, showDone: false, dirty: false, sheetDirty: false, armed: null, viewer: null, pickFor: null };
-  try { var ui = JSON.parse(localStorage.getItem("eoy-ui") || "{}"); if (ui.tripMode === "cal" || ui.tripMode === "list") S.tripMode = ui.tripMode; } catch (e) { /* storage blocked */ }
-  function remember() { try { localStorage.setItem("eoy-ui", JSON.stringify({ tripMode: S.tripMode })); } catch (e) { /* ignore */ } }
+  try { var ui = JSON.parse(localStorage.getItem("eoy-ui") || "{}"); if (ui.tripMode === "cal" || ui.tripMode === "list") S.tripMode = ui.tripMode; S.mTab = ui.mTab === "budget" ? "budget" : "split"; } catch (e) { /* storage blocked */ }
+  function remember() { try { localStorage.setItem("eoy-ui", JSON.stringify({ tripMode: S.tripMode, mTab: S.mTab })); } catch (e) { /* ignore */ } }
 
   /* ---------- helpers ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -913,7 +913,7 @@
   /* ---------- Money ---------- */
   function rateOf(cur) { return fxRate(cur); }
   function curOptions(sel) { return fxOptions(sel); }
-  function viewMoney() {
+  function moneyBudget() {
     var t = totals(), all = items();
     var total = h("section", { class: "total", "data-anchor": "total" },
       h("p", { class: "k" }, "Whole trip, my share"),
@@ -959,7 +959,7 @@
     }), cell({ cls: "blue", title: "Log spending", onclick: openSpend, trail: h("span") })]);
 
     var shared = spAll().reduce(function (a, e) { return a + myShare(e); }, 0);
-    var left = [splitCard(), splitGroup(6), splitTotals(), total,
+    var left = [total,
       group("Still to book", h("span", { class: "r" }, range(dueLo, dueHi)), list(due.map(amountCell)), "due"),
       group("Daily budget", h("span", { class: "r" }, range(t.bLo, t.bHi)), list(daysB.map(function (it) {
         return cell({ lead: tile("coins", it.ch), title: it.title, sub: it.price, trail: h("span", { class: "tr" }, range(it.low, it.high), chev()), onclick: function () { openItem(it.id); } });
@@ -969,8 +969,38 @@
       group("By country", null, countries, "country"),
       oldLedger(),
       h("details", { class: "dis group", "data-anchor": "paid" }, h("summary", { class: "gh" }, h("h2", null, "Paid"), h("span", { class: "r" }, money(t.booked), " ", chev())), list(paid.map(amountCell)))];
-    return [large("Money", "Every amount is my share in A$", [h("button", { class: "btn sm soft", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Shared"), h("button", { class: "btn sm soft", type: "button", onclick: openSpend }, ic("plus"), "Spending")]),
-      h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right))];
+    return h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right));
+  }
+  /* Money has two parts under one glass switcher, like the Trip screen: splitting with the other person
+     (Splitwise style: the balance, add an expense, settle up) and your own budget. */
+  var MONEY_TABS = [["split", "Split with " + OTHER, "coins"], ["budget", "My budget", "wallet"]];
+  var MONEY_BUDGET = ["total", "due", "budget", "log", "converter", "country", "ledger", "paid"];
+  function moneyBody() { return S.mTab === "budget" ? [moneyBudget()] : splitBody(); }
+  function viewMoney() {
+    if (!S.mTab) S.mTab = "split";
+    if (!S.moneySeg) S.moneySeg = gseg("Money view", MONEY_TABS, S.mTab, function (v, dir) { setMoneyTab(v, dir); });
+    else if (S.moneySeg.value !== S.mTab) S.moneySeg.set(S.mTab, true);
+    requestAnimationFrame(function () { if (S.moneySeg) S.moneySeg.place(); });
+    var sub = S.mTab === "budget" ? "Every amount is my share in A$" : spAll().length ? plural(spAll().filter(function (e) { return e.kind === "exp"; }).length, "shared expense", "shared expenses") + " with " + OTHER : "Shared costs with " + OTHER;
+    return [large("Money", sub), h("div", { class: "gseg-bar" }, S.moneySeg.el), h("div", { id: "money-body", class: "trip-body money-body", "data-mode": S.mTab }, moneyBody())];
+  }
+  function setMoneyTab(m, dir) {
+    if (S.mTab === m && $("#money-body")) return;
+    var from = S.mTab; S.mTab = m; remember();
+    var mb = $("#money-body"); if (!mb) { paint(true); return; }
+    if (!dir) dir = m === "budget" ? "next" : "prev";
+    var hd = $(".lt p", $("#view")); if (hd) hd.textContent = m === "budget" ? "Every amount is my share in A$" : spAll().length ? plural(spAll().filter(function (e) { return e.kind === "exp"; }).length, "shared expense", "shared expenses") + " with " + OTHER : "Shared costs with " + OTHER;
+    mb.replaceChildren(); put(mb, moneyBody()); mb.setAttribute("data-mode", m);
+    if (!CALM) { mb.classList.remove("swap-next", "swap-prev"); void mb.offsetWidth; mb.classList.add("swap-" + dir); }
+  }
+  function splitBody() {
+    return [h("div", { class: "cols sp-cols" }, h("div", { class: "col" }, [splitCard(), splitGroup(8)]), h("div", { class: "col" }, [splitTotals(), splitMore()]))];
+  }
+  function splitMore() {
+    return group(null, null, list([
+      cell({ lead: tile("clock", "trip"), title: "Activity", sub: "Every add, change and delete", onclick: openActivity }),
+      cell({ lead: tile("share", "trip"), title: "Export as a spreadsheet", sub: "CSV with every expense and the balance", onclick: spExport }),
+      cell({ lead: tile("coins", "trip"), title: "Log my own spending", sub: "Counts against my budget, not shared", onclick: openSpend })]), "split-more");
   }
 
   /* ---------- Split: shared expenses between the two of us, synced through Supabase (or a private GitHub file) ----------
@@ -1071,7 +1101,15 @@
     }
     return changed;
   }
-  function spStatus(st, msg) { var ch = SP.status !== st || SP.msg !== msg; SP.status = st; SP.msg = msg || ""; if (ch && (S.view === "money" || S.view === "today")) paint(); }
+  /* the sync pill updates in place: redrawing the whole page on every background sync made scrolling stutter */
+  function spSoft() {
+    var st = SP.status, cls = "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), line = spLine();
+    Array.prototype.forEach.call(document.querySelectorAll(".sp-sync"), function (b) {
+      if (b.className !== cls) b.className = cls;
+      var t = b.lastChild; if (t && t.nodeType === 3) { if (t.nodeValue !== line) t.nodeValue = line; } else b.appendChild(document.createTextNode(line));
+    });
+  }
+  function spStatus(st, msg) { var ch = SP.status !== st || SP.msg !== msg; SP.status = st; SP.msg = msg || ""; if (!ch) return; if (S.view === "info") paint(); else spSoft(); }
   function spPull(c, fresh) {
     var hd = fresh || !SP.etag ? {} : { "If-None-Match": SP.etag };
     return fetch(spUrl(c), { headers: spHeaders(c, hd), cache: "no-store" }).then(function (r) {
@@ -1123,7 +1161,7 @@
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
       if (sb) { inboxPull(sb); rcUpload(sb); }
-      SP.fails = 0; SP.last = Date.now(); spSave(); SP.status = "ok"; SP.msg = ""; if (S.view === "money" || S.view === "today" || S.view === "info") paint();
+      SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
       spStatus(err && err.auth ? "auth" : "offline", err && err.setup ? "Supabase answered, but its setup SQL hasn't been run yet." : err && err.auth ? (err.sb ? "Supabase refused the trip key (" : "The sync key was refused (") + err.status + "). Check it in Info, About this app." : "Can't reach the sync right now");
@@ -1170,16 +1208,18 @@
   function splitCard(compact) {
     var b = spBalance(), st = SP.status, ac = activeChapter(), P = phaseNow(), lc = P.phase === "during" && ac ? ac.cur : "";
     var local = b && lc && lc !== "AUD" && (FX.rates && FX.rates[lc] || storedRate(lc)) ? "About " + spAmt(Math.round(Math.abs(b) * rateOf(lc)), lc) + " at today's rate" : "";
-    return h("section", { class: "splitc" + (compact ? " sm" : ""), "data-anchor": "sam" },
-      h("div", { class: "sp-top" }, h("span", { class: "k" }, "Split with " + OTHER),
+    var tone = !b ? "even" : b > 0 ? "plus" : "minus";
+    function av(id) { var n = whoName(id); return h("span", { class: "sp-av av-" + id }, (id === MEID ? ME : OTHER).charAt(0)); }
+    return h("section", { class: "splitc glass-hero t-" + tone + (compact ? " sm" : ""), "data-anchor": "sam" },
+      h("div", { class: "sp-top" },
+        h("span", { class: "sp-pair" }, av(MEID), av(OTID), h("span", { class: "k" }, "You and " + OTHER)),
         h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine())),
-      h("p", { class: "sp-who" }, owedLine(b)),
-      h("p", { class: "sp-v" }, "A$" + Math.floor(Math.abs(b) + 1e-9).toLocaleString("en-AU"), h("small", null, "." + ("0" + Math.round(Math.abs(b) * 100) % 100).slice(-2))),
+      h("p", { class: "sp-who" }, !b ? "You're all square" : owedLine(b)),
+      h("p", { class: "sp-v" }, b ? h("span", { class: "sp-cur" }, "A$") : null, b ? Math.floor(Math.abs(b) + 1e-9).toLocaleString("en-AU") : "A$0", b ? h("small", null, "." + ("0" + Math.round(Math.abs(b) * 100) % 100).slice(-2)) : null),
       local ? h("p", { class: "sp-loc" }, local) : null,
       h("div", { class: "sp-acts" },
-        h("button", { class: "btn sm", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Add expense"),
-        h("button", { class: "btn sm ghost", type: "button", disabled: !b || null, onclick: openSettle }, "Settle up"),
-        h("button", { class: "btn sm ghost sp-ico", type: "button", onclick: openActivity, "aria-label": "Activity", title: "Activity" }, ic("clock"))));
+        h("button", { class: "sp-btn main", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Add expense"),
+        h("button", { class: "sp-btn", type: "button", disabled: !b || null, onclick: openSettle }, ic("check"), "Settle up")));
   }
   function spCell(e) {
     var sh = e.shares || {}, mine = e.paidBy === MEID, amt = mine ? num(sh[OTID], 0) : num(sh[MEID], 0);
@@ -1191,7 +1231,11 @@
       : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
       : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), a2(amt));
     var title = h("span", { class: "sp-tt" }, str(e.what) || (e.kind === "pay" ? "Settled up" : "Expense"), e.rcpt ? ic("clip", "sp-clip") : null, e.note ? ic("doc", "sp-clip") : null);
-    var c = cell({ lead: tile(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins", "trip"), title: title, sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+    var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || ""), lead = h("span", { class: "sp-lead" },
+      h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
+      h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
+    var c = cell({ lead: lead, title: title, sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+    c.classList.add("sp-row");
     c.setAttribute("data-q", [e.what, e.note, e.cat, e.cur, e.date ? fd(e.date) : "", e.kind === "pay" ? "settled payment" : ""].join(" ").toLowerCase());
     return c;
   }
@@ -1207,12 +1251,17 @@
       } });
     }
     if (cat) kids.push(h("div", { class: "sp-filter" }, tile(CAT_IC[cat] || "coins", "trip"), h("span", null, "Only " + cat), h("button", { type: "button", class: "link", onclick: function () { S.spCat = null; paint(true); } }, "Show all")));
-    kids = kids.concat(shown.map(spCell));
+    var lastMon = null;
+    shown.forEach(function (e) {
+      var mk = (e.date || "").slice(0, 7);
+      if (mk && mk !== lastMon) { lastMon = mk; kids.push(h("div", { class: "sp-mon" }, MONTH[+mk.slice(5, 7) - 1] + " " + mk.slice(0, 4))); }
+      kids.push(spCell(e));
+    });
     if (q) kids.push(h("p", { class: "gf sp-none", hidden: true, style: "padding:14px 16px" }, "Nothing matches."));
     if (all.length > shown.length) kids.push(cell({ cls: "blue", title: "Show all " + all.length, onclick: function () { S.spAll = true; paint(true); }, trail: h("span") }));
     else if (S.spAll && limit && every.length > limit && !cat) kids.push(cell({ cls: "blue", title: "Show fewer", onclick: function () { S.spAll = false; paint(true); }, trail: h("span") }));
-    if (!all.length) kids.push(h("p", { class: "gf", style: "padding:14px 16px" }, cat ? "No shared " + cat.toLowerCase() + " yet." : "Nothing shared yet. Paid for dinner? Add it and the app keeps the score."));
-    return group("Shared expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), [q, list(kids)], "split");
+    if (!all.length) kids.push(cat ? h("p", { class: "gf", style: "padding:14px 16px" }, "No shared " + cat.toLowerCase() + " yet.") : h("div", { class: "sp-empty" }, h("span", { class: "sp-cat c-food" }, ic("coins")), h("b", null, "Nothing shared yet"), h("span", null, "Paid for dinner? Add it, and the app keeps the score with " + OTHER + ".")));
+    return group("Expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), [q, list(kids)], "split");
   }
   /* Totals by type, like Splitwise's charts: the whole trip, what you paid, your share, then each type with a bar. */
   function splitTotals() {
@@ -1303,7 +1352,8 @@
     }
     function upd() {
       var v = vals();
-      out.textContent = v.a && v.c !== "AUD" ? "About " + a2(v.aud) : "";
+      out.textContent = v.a && v.c !== "AUD" ? "About " + a2(v.aud) : v.c !== "AUD" ? "Converted to A$ at the saved rate" : "";
+      var o2 = $("#xs-aud2"); if (o2) o2.textContent = v.a ? a2(v.aud) : "";
       var rn = $("#xs-rate"); if (rn) rn.textContent = rateHint(sh.rateSrc, $("#xs-date").value || dateNow, v.c);
       var use = $("#xs-rate-live"); if (use) use.hidden = !(v.c !== "AUD" && Math.abs(v.rate - rateOf(v.c)) / rateOf(v.c) > 0.0005);
       partNote.textContent = v.msg || (sh.mode === "exact" || sh.mode === "pct" || sh.mode === "units" ? "You " + a2(v.s[MEID]) + ", " + OTHER + " " + a2(v.s[OTID]) + "." : "");
@@ -1352,10 +1402,28 @@
     var rateRow = curNow !== "AUD" ? h("div", { class: "frow" }, h("label", { for: "xs-rate-in" }, "Rate"),
       h("span", { class: "sp-in" }, h("span", { class: "u l" }, "A$1 ="), h("input", { type: "number", id: "xs-rate-in", min: "0", step: "any", inputmode: "decimal", value: k["xs-rate-in"] !== undefined ? k["xs-rate-in"] : String(r2x(sh.rate)), oninput: function () { sh.rateSrc = "own"; upd(); } }), h("span", { class: "u" }, curNow))) : null;
     var rcRow = receiptRow(sh, rerender);
-    var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
+    /* Splitwise flow: the amount and currency, what it was, then one line, "Paid by you and split equally".
+       Everything else (date, type, rate, notes, receipt, history) waits under More. */
+    function guessCat(t) {
+      t = t.toLowerCase();
+      var G = [["Food", /dinner|lunch|breakfast|brunch|coffee|cafe|café|restaurant|food|drink|beer|bar\b|pub|wine|snack|bbq|ramen|sushi|pizza|market|grocer|supermarket|bakery|meal|chicken/],
+        ["Transport", /taxi|uber|grab|bolt|train|ktx|shinkansen|bus|metro|subway|ferry|flight|plane|fuel|petrol|car hire|rental|parking|toll|transfer|airport|tram/],
+        ["Stay", /hotel|hostel|airbnb|stay|room|apartment|ryokan|guesthouse|lodge|night/],
+        ["Activities", /ticket|tour|museum|entry|park|show|concert|safari|dive|ski|class|spa|onsen|game|cinema|gallery|cruise/],
+        ["Shopping", /shop|souvenir|clothes|gift|sim|pharmacy|store|mall/]];
+      for (var i = 0; i < G.length; i++) if (G[i][1].test(t)) return G[i][0];
+      return null;
+    }
+    var catNow = k["xs-cat"] || (e ? e.cat : "Food") || "Food";
+    var catIc = h("span", { class: "sp-cat big c-" + catNow.toLowerCase(), id: "xs-catic" }, ic(CAT_IC[catNow] || "coins"));
+    function showCat(c) { var el = $("#xs-catic"); if (!el) return; el.className = "sp-cat big c-" + c.toLowerCase(); el.replaceChildren(ic(CAT_IC[c] || "coins")); }
+    var openMore = sh.more !== undefined ? sh.more : !!(e && (e.note || e.rcpt || (e.log && e.log.length)));
+    var M = spModes(payer), curMode = M.filter(function (x) { return x[0] === sh.mode; })[0] || M[0];
+    var form = h("form", { class: "sp-form", onsubmit: function (ev) {
       ev.preventDefault();
       var v = vals(), what = $("#xs-what").value.trim();
-      if (!what || v.a <= 0) { toast("Add what it was and the amount."); return; }
+      if (!what) what = ($("#xs-cat").value || "Expense");
+      if (v.a <= 0) { toast("Add the amount."); $("#xs-amt").focus(); return; }
       if (!v.ok) { toast(v.msg + "."); return; }
       var rc = sh.rcpt || null;
       if (rc && rc !== (e && e.rcpt)) rcQueue(rc);
@@ -1363,32 +1431,45 @@
       spPut(sh.id || spNewId(), data);
       toast(sh.id ? "Saved" : "Added " + a2(v.aud)); closeSheet();
     } },
-      list([
-        h("div", { class: "frow" }, h("label", { for: "xs-amt" }, "Amount"), h("input", { type: "number", id: "xs-amt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: function () {
+      h("div", { class: "sp-hero-in" },
+        h("label", { class: "sp-curchip" }, h("span", null, curNow === "AUD" ? "A$" : curNow), ic("chev"),
+          h("select", { id: "xs-cur", "aria-label": "Currency", onchange: function () {
+            var c = this.value; sh.rateSrc = "live"; sh.rate = rateOf(c); rerender(); pickRate($("#xs-date").value, c);
+          } }, curOptions(curNow))),
+        h("input", { type: "number", id: "xs-amt", class: "sp-bigamt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0.00", "aria-label": "Amount", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: function () {
           if (sh.mode === "exact") { var p1 = $("#xs-p1"), p2 = $("#xs-p2"), a = num(this.value, 0); if (p1 && p2 && a) p2.value = String(Math.max(0, r2(a - num(p1.value, 0)))); }
           upd();
         } })),
-        h("div", { class: "frow" }, h("label", { for: "xs-cur" }, "Currency"), h("select", { id: "xs-cur", onchange: function () {
-          var c = this.value; sh.rateSrc = "live"; sh.rate = rateOf(c); rerender(); pickRate($("#xs-date").value, c);
-        }, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(curNow))),
-        rateRow,
-        h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), out),
-        h("div", { class: "frow" }, h("label", { for: "xs-what" }, "What"), h("input", { type: "text", id: "xs-what", placeholder: "Dinner in Hongdae", maxlength: "120", required: true, value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "" })),
-        h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, SPCATS.map(function (c) { return h("option", { value: c, selected: c === (k["xs-cat"] || (e ? e.cat : "Food")) }, c); }))),
-        h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: dateNow, onchange: function () { pickRate(this.value, $("#xs-cur").value); } }))].filter(Boolean)),
-      curNow !== "AUD" ? h("div", { class: "sp-ratefoot" }, h("p", { class: "gf", id: "xs-rate", style: "margin:0" }, rateHint(sh.rateSrc, dateNow, curNow)),
-        h("button", { type: "button", class: "link", id: "xs-rate-live", hidden: true, onclick: function () { sh.rateSrc = "live"; sh.rate = rateOf($("#xs-cur").value); $("#xs-rate-in").value = String(r2x(sh.rate)); upd(); } }, "Use today's rate")) : null,
-      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid"), segBtns("Who paid", [[MEID, "You"], [OTID, OTHER]], payer, function (v) { sh.paidBy = v; rerender(); })),
-      h("div", { class: "sp-q" }, modePick(sh, payer, rerender), parts, partNote),
+      h("p", { class: "sp-aud" }, out),
+      h("div", { class: "sp-desc" }, catIc,
+        h("input", { type: "text", id: "xs-what", placeholder: "What was it for?", maxlength: "120", "aria-label": "What it was", value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "", oninput: function () {
+          if (sh.catTouched || (e && e.cat)) return; var g = guessCat(this.value); if (g) { $("#xs-cat").value = g; showCat(g); }
+        } })),
+      h("p", { class: "sp-line" }, "Paid by ",
+        h("button", { type: "button", class: "sp-chip", onclick: function () { sh.paidBy = payer === MEID ? OTID : MEID; rerender(); } }, payer === MEID ? "you" : OTHER),
+        " and split ",
+        h("button", { type: "button", class: "sp-chip", "aria-expanded": String(!!sh.modeOpen), onclick: function () { sh.modeOpen = !sh.modeOpen; rerender(false); } }, sh.mode === "half" ? "equally" : curMode[1].toLowerCase())),
+      sh.modeOpen ? modePick(sh, payer, rerender) : null,
+      parts ? h("div", { class: "sp-q" }, parts, partNote) : partNote,
       shareOut,
-      list([h("div", { class: "frow ta" }, h("textarea", { id: "xs-note", maxlength: "600", rows: "2", "aria-label": "Notes", placeholder: "Notes, like who ordered what" }, k["xs-note"] !== undefined ? k["xs-note"] : str(e && e.note))), rcRow]),
-      h("button", { class: "btn", type: "submit" }, e ? "Save" : "Add expense"),
-      e ? h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
-        h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + whenText(e.made) : "")),
-        twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted " + str(e.what), function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null,
-      e && e.log && e.log.length ? group("History", null, list(e.log.slice().reverse().slice(0, 8).map(function (l) { return logCell(l, e, true); }))) : null);
+      h("button", { class: "btn sp-save", type: "submit" }, e ? "Save" : "Add expense"),
+      h("details", { class: "sp-more", open: openMore || null, ontoggle: function () { sh.more = this.open; } },
+        h("summary", null, h("span", null, "Date, type, rate, notes and receipt"), chev()),
+        h("div", { class: "sp-more-b" },
+          list([
+            h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: dateNow, onchange: function () { pickRate(this.value, $("#xs-cur").value); } })),
+            h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)", onchange: function () { sh.catTouched = true; showCat(this.value); } }, SPCATS.map(function (c) { return h("option", { value: c, selected: c === catNow }, c); }))),
+            rateRow,
+            curNow !== "AUD" ? h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), h("span", { class: "val", id: "xs-aud2" }, "")) : null].filter(Boolean)),
+          curNow !== "AUD" ? h("div", { class: "sp-ratefoot" }, h("p", { class: "gf", id: "xs-rate", style: "margin:0" }, rateHint(sh.rateSrc, dateNow, curNow)),
+            h("button", { type: "button", class: "link", id: "xs-rate-live", hidden: true, onclick: function () { sh.rateSrc = "live"; sh.rate = rateOf($("#xs-cur").value); $("#xs-rate-in").value = String(r2x(sh.rate)); upd(); } }, "Use today's rate")) : null,
+          list([h("div", { class: "frow ta" }, h("textarea", { id: "xs-note", maxlength: "600", rows: "2", "aria-label": "Notes", placeholder: "Notes, like who ordered what" }, k["xs-note"] !== undefined ? k["xs-note"] : str(e && e.note))), rcRow]),
+          e ? h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
+            h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + whenText(e.made) : "")),
+            twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted " + str(e.what), function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null,
+          e && e.log && e.log.length ? group("History", null, list(e.log.slice().reverse().slice(0, 8).map(function (l) { return logCell(l, e, true); }))) : null)));
     setTimeout(upd, 0);
-    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at the rate below, synced with " + OTHER), form];
+    return [shead("coins", "trip", e ? str(e.what) || "Shared expense" : "Add an expense", "With you and " + OTHER), form];
   }
   function r2x(r) { return r >= 100 ? Math.round(r * 100) / 100 : Math.round(r * 1e5) / 1e5; }
   function whenText(t) { return new Date(t).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
@@ -1833,6 +1914,7 @@
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openNewTask(); } }, "New task", ic("check2")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openSpend(); } }, "Log spending", ic("coins")),
       h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); openAttach(); } }, "Attach a ticket", ic("clip")),
+      h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); go("info/about"); } }, "About this app", ic("info")),
       window.TRIPAPP && window.TRIPAPP.update ? h("button", { type: "button", role: "menuitem", onclick: function (e) { window.TRIPAPP.update(e.currentTarget); } }, "Update app", ic("refresh")) : null,
       window.TRIPAPP && window.TRIPAPP.lock ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.lock(); } }, "Switch profile", ic("left")) : null,
       window.TRIPAPP && window.TRIPAPP.logout ? h("button", { type: "button", role: "menuitem", onclick: function () { closeMenu(); window.TRIPAPP.logout(); } }, "Log out", ic("out")) : null);
@@ -2289,6 +2371,7 @@
     if (g.type === "item") { openItem(g.id); return; }
     if (g.type === "day") { openDay(g.id); return; }
     if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : "list"; remember(); }
+    if (g.view === "money" && g.anchor) { var mt = MONEY_BUDGET.indexOf(g.anchor) >= 0 ? "budget" : "split"; if (S.mTab !== mt) { S.mTab = mt; remember(); if (S.view === "money") paint(true); } }
     if (g.view === "wallet") { S.query = ""; S.filter = WFILTERS.some(function (f) { return f[0] === g.anchor; }) ? g.anchor : "all"; }
     if (S.sheet) closeSheet();
     if (S.view !== g.view) { pendingAnchor = g.anchor || null; location.hash = g.view; }
@@ -2632,17 +2715,33 @@
   /* ---------- paint and routing ---------- */
   var VIEWFN = { today: viewToday, trip: viewTrip, wallet: viewWallet, tasks: viewTasks, money: viewMoney, info: viewInfo, packing: viewPacking, plan: viewPlan };
   function typing(a) { return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "file"; }
-  function paint(force) {
+  /* Pages you've just left are kept, so going back to a tab shows it at once, where you left it, instead of
+     drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
+  var VC = {}, GEN = 0;
+  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab].join("|"); }
+  function paint(force, viaRoute) {
     var view = $("#view"), a = document.activeElement;
     if (!force && typing(a) && view.contains(a)) S.dirty = true;
     else {
       S.dirty = false;
-      var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
-      var same = view.getAttribute("data-view") === S.view;
-      view.replaceChildren();
-      view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
-      put(view, VIEWFN[S.view]());
-      if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
+      var was = view.getAttribute("data-view");
+      if (!viaRoute) { GEN++; VC = {}; }
+      else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes), y: window.scrollY };
+      var c = viaRoute && VC[S.view];
+      S.restoreY = null;
+      if (c && c.sig === vsig() && Date.now() - c.at < 180000 && S.view !== "today") {
+        delete VC[S.view];
+        view.replaceChildren.apply(view, c.nodes);
+        view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
+        S.restoreY = c.y;
+      } else {
+        var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
+        var same = was === S.view;
+        view.replaceChildren();
+        view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
+        put(view, VIEWFN[S.view]());
+        if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
+      }
     }
     if (S.sheet) { if (typing(a) && $("#sheet").contains(a)) S.sheetDirty = true; else { S.sheetDirty = false; drawSheet(); } }
     drawNav();
@@ -2650,24 +2749,37 @@
   /* Liquid glass tab bar: a glass lens sits on the current tab. Press and slide along the bar,
      the lens lifts and follows your finger, and letting go opens the tab under it. */
   function tabLinks(tabs) { return Array.prototype.filter.call(tabs.children, function (c) { return c.tagName === "A"; }); }
-  function lensTo(tabs, a, x) {
+  /* the lens and the switcher thumb stretch a little in the direction you move, like a drop of glass, and settle when you stop */
+  function stretchOf(v) { var st = 1 + Math.min(.2, Math.abs(v) * .011); return st.toFixed(3); }
+  function lensTo(tabs, a, x, m, st) {
     var lens = tabs.querySelector(".lens"); if (!lens) return;
-    if (!a) { lens.style.opacity = "0"; return; }
-    var w = a.offsetWidth, left = x == null ? a.offsetLeft : Math.max(4, Math.min(x - w / 2, tabs.clientWidth - w - 4));
+    if (!a) { lens._o = "0"; lens.style.opacity = "0"; return; }
+    var t = m && m.of(a), w = t ? t.w : a.offsetWidth, l0 = t ? t.l : a.offsetLeft, cw = m ? m.cw : tabs.clientWidth;
+    var left = x == null ? l0 : Math.max(4, Math.min(x - w / 2, cw - w - 4));
     if (lens._w !== w) { lens._w = w; lens.style.width = w + "px"; }
-    lens.style.opacity = "1"; lens.style.transform = "translate3d(" + left.toFixed(1) + "px,0,0)";
+    if (lens._o !== "1") { lens._o = "1"; lens.style.opacity = "1"; }
+    lens.style.transform = "translate3d(" + left.toFixed(1) + "px,0,0)";
+    var s2 = st || "1"; if (lens._st !== s2) { lens._st = s2; lens.style.setProperty("--st", s2); }
+  }
+  /* show the lens straight under the finger: it fades in where you touch instead of gliding over from the current tab */
+  function lensJump(tabs, a, m) {
+    var lens = tabs.querySelector(".lens"); if (!lens || !a) return;
+    tabs.classList.add("still"); lensTo(tabs, a, null, m); lens._o = "0"; lens.style.opacity = "0";
+    void lens.offsetWidth; tabs.classList.remove("still"); lens._o = "1"; lens.style.opacity = "1";
   }
   function placeLens(tabs) {
     var cur = tabLinks(tabs).filter(function (a) { return a.getAttribute("aria-current") === "page"; })[0];
     if (!tabs.dataset.placed && cur) { tabs.classList.add("still"); lensTo(tabs, cur); void tabs.offsetWidth; tabs.classList.remove("still"); tabs.dataset.placed = "1"; return; }
+    var lens = tabs.querySelector(".lens");
+    if (cur && lens && lens._o === "0") { lensJump(tabs, cur); return; } // coming back from a page with no tab: appear in place
     lensTo(tabs, cur);
   }
   function glassTabs(tabs, lens) {
     var drag = null, eat = false, raf = 0;
-    // tab positions are measured once per touch, so following the finger never forces a layout
+    // tab positions are measured once per touch, so following the finger never reads the layout
     function measure() {
-      var r0 = tabs.getBoundingClientRect();
-      return { left: r0.left, list: tabLinks(tabs).map(function (a) { return { a: a, mid: a.offsetLeft + a.offsetWidth / 2 }; }) };
+      var r0 = tabs.getBoundingClientRect(), list = tabLinks(tabs).map(function (a) { return { a: a, l: a.offsetLeft, w: a.offsetWidth, mid: a.offsetLeft + a.offsetWidth / 2 }; });
+      return { left: r0.left, cw: tabs.clientWidth, list: list, of: function (a) { return list.filter(function (t) { return t.a === a; })[0]; } };
     }
     function nearest(m, x) {
       var best = null, bd = 1e9;
@@ -2678,36 +2790,41 @@
     function go(a) {
       var to = a.getAttribute("href");
       if (location.hash === to) { placeLens(tabs); return; }
-      // let the lens start gliding on the GPU first, then draw the new page
+      // the lens glides on the GPU while the new page is drawn
       requestAnimationFrame(function () { requestAnimationFrame(function () { location.hash = to; }); });
+    }
+    function frame() {
+      raf = 0; if (!drag) return;
+      var x = drag.x - drag.m.left, v = drag.x - drag.px; drag.px = drag.x;
+      drag.v = drag.v * .6 + v * .4;
+      var a = nearest(drag.m, x); if (a !== drag.a) { drag.a = a; hot(a); }
+      lensTo(tabs, drag.a, x, drag.m, stretchOf(drag.v));
+      if (Math.abs(drag.v) > .2) raf = requestAnimationFrame(frame); // let the stretch relax when the finger rests
     }
     tabs.addEventListener("pointerdown", function (e) {
       if (e.button !== 0 || window.innerWidth >= 960) return;
       var m = measure(), a = nearest(m, e.clientX - m.left);
-      drag = { id: e.pointerId, x0: e.clientX, moved: false, a: a, m: m, x: e.clientX };
+      drag = { id: e.pointerId, x0: e.clientX, moved: false, a: a, m: m, x: e.clientX, px: e.clientX, v: 0 };
       try { tabs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      tabs.classList.add("press"); hot(a); lensTo(tabs, a);
+      var cur = tabLinks(tabs).filter(function (t) { return t.getAttribute("aria-current") === "page"; })[0];
+      tabs.classList.add("press"); hot(a);
+      if (a !== cur) lensJump(tabs, a, m); else lensTo(tabs, a, null, m);
     });
     tabs.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       drag.x = e.clientX;
-      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 6) return;
+      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 5) return;
       if (!drag.moved) { drag.moved = true; tabs.classList.add("drag"); }
-      if (raf) return;
-      raf = requestAnimationFrame(function () {
-        raf = 0; if (!drag) return;
-        var x = drag.x - drag.m.left;
-        drag.a = nearest(drag.m, x); hot(drag.a); lensTo(tabs, drag.a, x);
-      });
+      if (!raf) raf = requestAnimationFrame(frame);
     });
     function end(e, cancel) {
       if (!drag || e.pointerId !== drag.id) return;
       var d = drag; drag = null; if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (d.moved) d.a = nearest(d.m, e.clientX - d.m.left);
       tabs.classList.remove("press", "drag"); hot(null);
-      if (cancel) { placeLens(tabs); return; }
+      if (cancel) { var cur = tabLinks(tabs).filter(function (t) { return t.getAttribute("aria-current") === "page"; })[0]; if (cur && cur !== d.a) lensJump(tabs, cur, d.m); else placeLens(tabs); return; }
       eat = true; setTimeout(function () { eat = false; }, 400);
-      if (d.a) { lensTo(tabs, d.a); go(d.a); }
+      if (d.a) { lensTo(tabs, d.a, null, d.m); go(d.a); }
     }
     tabs.addEventListener("pointerup", function (e) { end(e, false); });
     tabs.addEventListener("pointercancel", function (e) { end(e, true); });
@@ -2745,9 +2862,9 @@
     if (changed) noteRoute(prev, nv);
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // no view transition here: snapshotting the whole page made every tab switch stutter on iPhone. A light fade instead.
-    paint(true);
+    paint(true, true);
     if (changed) {
-      window.scrollTo(0, 0);
+      window.scrollTo(0, S.restoreY || 0);
       var view = $("#view");
       if (!calm) enterClass(view); else { view.style.transform = ""; view.style.opacity = ""; }
     }
@@ -2789,7 +2906,7 @@
     var gp = h("input", { type: "file", id: "gpick", hidden: true, multiple: true, accept: "image/png,image/jpeg,image/webp,image/gif,application/pdf",
       onchange: function (e) { if (S.pickFor) uploadFiles(S.pickFor, e.target.files); e.target.value = ""; } });
     document.body.appendChild(gp);
-    window.addEventListener("hashchange", function () { route(); window.scrollTo(0, 0); if (pendingAnchor) { var a = pendingAnchor; pendingAnchor = null; setTimeout(function () { flashAnchor(a); }, 30); } });
+    window.addEventListener("hashchange", function () { route(); if (pendingAnchor || !S.restoreY) window.scrollTo(0, 0); if (pendingAnchor) { var a = pendingAnchor; pendingAnchor = null; setTimeout(function () { flashAnchor(a); }, 30); } });
     $("#view").addEventListener("focusout", function () { setTimeout(function () { if (S.dirty && !typing(document.activeElement)) paint(); }, 0); });
     $("#sheet").addEventListener("focusout", function () { setTimeout(function () { if (S.sheetDirty && !typing(document.activeElement)) { S.sheetDirty = false; drawSheet(); } }, 0); });
     $("#sheet").addEventListener("close", function () { S.sheet = null; fitSheet(); });
@@ -3005,43 +3122,66 @@
     var el = h("div", { class: "gseg", role: "tablist", "aria-label": label }, thumb, btns);
     var api = { el: el, value: value }, drag = null;
     function btnOf(v) { return btns.filter(function (b) { return b.getAttribute("data-v") === v; })[0]; }
-    function place(x) {
-      var b = btnOf(api.value); if (!b || !b.offsetWidth) return;
-      var w = b.offsetWidth, left = x == null ? b.offsetLeft : Math.max(3, Math.min(x - w / 2, el.clientWidth - w - 3));
-      thumb.style.width = w + "px"; thumb.style.transform = "translate3d(" + left.toFixed(1) + "px,0,0)";
+    function place(x, m, st) {
+      var b = btnOf(api.value); if (!b) return;
+      var t = m && m.of(b), w = t ? t.w : b.offsetWidth, l0 = t ? t.l : b.offsetLeft, cw = m ? m.cw : el.clientWidth; if (!w) return;
+      var left = x == null ? l0 : Math.max(3, Math.min(x - w / 2, cw - w - 3));
+      if (thumb._w !== w) { thumb._w = w; thumb.style.width = w + "px"; }
+      thumb.style.transform = "translate3d(" + left.toFixed(1) + "px,0,0)";
+      var s2 = st || "1"; if (thumb._st !== s2) { thumb._st = s2; thumb.style.setProperty("--st", s2); }
     }
-    function mark(v) { btns.forEach(function (b) { b.setAttribute("aria-selected", String(b.getAttribute("data-v") === v)); }); }
+    function mark(v) { btns.forEach(function (b) { var on = String(b.getAttribute("data-v") === v); if (b.getAttribute("aria-selected") !== on) b.setAttribute("aria-selected", on); }); }
     api.set = function (v, quiet) {
       if (!btnOf(v)) return;
       var from = api.value; api.value = v; mark(v); place();
       if (!quiet && v !== from && onpick) onpick(v, opts.map(function (o) { return o[0]; }).indexOf(v) > opts.map(function (o) { return o[0]; }).indexOf(from) ? "next" : "prev");
     };
     api.place = function () { el.classList.add("still"); place(); void el.offsetWidth; el.classList.remove("still"); };
-    function nearest(x) {
-      var best = btns[0], bd = 1e9;
-      btns.forEach(function (b) { var d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - x); if (d < bd) { bd = d; best = b; } });
+    // measured once per touch: following the finger then only moves the glass, it never reads the layout
+    function measure() {
+      var list = btns.map(function (b) { return { b: b, l: b.offsetLeft, w: b.offsetWidth, mid: b.offsetLeft + b.offsetWidth / 2 }; });
+      return { left: el.getBoundingClientRect().left, cw: el.clientWidth, list: list, of: function (b) { return list.filter(function (t) { return t.b === b; })[0]; } };
+    }
+    function nearest(m, x) {
+      var best = m.list[0].b, bd = 1e9;
+      m.list.forEach(function (t) { var d = Math.abs(t.mid - x); if (d < bd) { bd = d; best = t.b; } });
       return best;
+    }
+    var raf = 0;
+    function frame() {
+      raf = 0; if (!drag) return;
+      var x = drag.x - drag.m.left, v = drag.x - drag.px; drag.px = drag.x; drag.v = drag.v * .6 + v * .4;
+      var b = nearest(drag.m, x), nv = b.getAttribute("data-v");
+      if (nv !== api.value) { api.value = nv; mark(nv); }
+      place(x, drag.m, stretchOf(drag.v));
+      if (Math.abs(drag.v) > .2) raf = requestAnimationFrame(frame);
     }
     el.addEventListener("pointerdown", function (e) {
       if (e.button) return;
-      var r = el.getBoundingClientRect();
-      drag = { id: e.pointerId, x0: e.clientX, left: r.left, moved: false, v0: api.value };
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, px: e.clientX, v: 0, moved: false, v0: api.value, m: measure() };
+      el.classList.add("press");
     });
     el.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
-      if (!drag.moved) { if (Math.abs(e.clientX - drag.x0) < 6) return; drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } el.classList.add("drag"); }
-      var x = e.clientX - drag.left, b = nearest(x);
-      if (b.getAttribute("data-v") !== api.value) { api.value = b.getAttribute("data-v"); mark(api.value); }
-      place(x);
+      drag.x = e.clientX;
+      if (!drag.moved) {
+        if (Math.abs(e.clientY - drag.y0) > 10 && Math.abs(e.clientY - drag.y0) > Math.abs(e.clientX - drag.x0)) { drag = null; el.classList.remove("press"); return; } // a scroll
+        if (Math.abs(e.clientX - drag.x0) < 5) return;
+        drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } el.classList.add("drag");
+      }
+      if (!raf) raf = requestAnimationFrame(frame);
     });
     function end(e, cancel) {
       if (!drag || e.pointerId !== drag.id) return;
-      var d = drag; drag = null; el.classList.remove("drag");
+      var d = drag; drag = null; if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      el.classList.remove("drag", "press");
       if (!d.moved) return; // a plain tap: the button's click handles it
       el._eat = Date.now();
       if (cancel) { api.value = d.v0; mark(d.v0); place(); return; }
-      place();
-      if (onpick && api.value !== d.v0) onpick(api.value, null);
+      var nv = nearest(d.m, e.clientX - d.m.left).getAttribute("data-v");
+      if (nv !== api.value) { api.value = nv; mark(nv); }
+      place(null, d.m);
+      if (onpick && api.value !== d.v0) { var pick = api.value; requestAnimationFrame(function () { onpick(pick, null); }); }
     }
     el.addEventListener("pointerup", function (e) { end(e, false); });
     el.addEventListener("pointercancel", function (e) { end(e, true); });

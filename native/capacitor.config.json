@@ -8,6 +8,6 @@
   },
   "ios": {
     "limitsNavigationsToAppBoundDomains": true,
-    "backgroundColor": "#ffffff"
+    "backgroundColor": "#06170F"
   }
 }

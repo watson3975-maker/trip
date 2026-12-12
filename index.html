@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1557,10 +1557,190 @@ button.thumb { padding: 0; border: 0; cursor: zoom-in; }
 /* tickets can be pulled down to close: a grab bar hints at it, and corners round while you drag */
 dialog.docview .dv-h::before { content: ""; position: absolute; left: 50%; top: 5px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--ter); opacity: .8; }
 body.swiping dialog.docview { border-radius: 28px 28px 0 0; overflow: hidden; }
+/* =====================================================================
+   SMOOTH 2, Dec 12 2026: glass you can press and slide on, at full frame rate.
+   The lens and the switcher thumb only move with transform; their glass is drawn once on two layers
+   (resting and pressed) that cross-fade, so nothing is repainted while your finger moves. They stretch a
+   little with speed (--st, set from the finger) and settle when you stop. Pages no longer re-run an entrance
+   on every card, and the Trip cards no longer blur a background that is already a soft blur.
+   ===================================================================== */
+:root { --snap: cubic-bezier(.3, 1.22, .42, 1); }
+@media (max-width: 959px) {
+  .tabs .lens, .tabs.press .lens.lens, .tabs.drag .lens.lens { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; scale: none !important;
+    will-change: transform, opacity; transition: transform .5s var(--snap), opacity .22s ease !important; }
+  .tabs.drag .lens.lens { transition: opacity .22s ease !important; }
+  .tabs.still .lens.lens { transition: none !important; }
+  .tabs .lens::before, .tabs .lens::after { content: ""; position: absolute; inset: 0; border-radius: inherit; will-change: transform, opacity;
+    transform: scale(calc(var(--px, 1) * var(--st, 1)), calc(var(--py, 1) / var(--st, 1)));
+    transition: transform .42s var(--snap), opacity .2s ease; }
+  .tabs.still .lens::before, .tabs.still .lens::after { transition: none; }
+  .tabs .lens::before { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .55)), color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, .2)));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 1px rgba(255, 255, 255, .35), inset 0 0 0 .5px color-mix(in srgb, var(--accent) 25%, transparent), 0 1px 3px rgba(12, 40, 24, .08); }
+  .tabs .lens::after { opacity: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .16));
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 0 -2px 3px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 0 18px rgba(255, 255, 255, .25), 0 10px 26px -6px rgba(12, 40, 24, .3); }
+  .tabs.press .lens { --px: 1.14; --py: 1.2; }
+  .tabs.press .lens::before { opacity: 0; }
+  .tabs.press .lens::after { opacity: 1; }
+  .tabs a, .tabs a .ic { will-change: auto; }
+}
+:root[data-theme="dark"] .tabs .lens::before { background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+:root[data-theme="dark"] .tabs .lens::after { background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 0 16px rgba(255, 255, 255, .1), 0 10px 26px -6px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tabs .lens::before { background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+  :root:not([data-theme="light"]) .tabs .lens::after { background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 0 16px rgba(255, 255, 255, .1), 0 10px 26px -6px rgba(0, 0, 0, .5); }
+}
+
+/* the glass switcher thumb: same build as the lens */
+.gseg .thumb, .gseg.drag .thumb { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; scale: none !important;
+  will-change: transform; transition: transform .5s var(--snap), width .35s var(--spring) !important; }
+.gseg.drag .thumb { transition: width .35s var(--spring) !important; }
+.gseg.still .thumb { transition: none !important; }
+.gseg .thumb::before, .gseg .thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; will-change: transform, opacity;
+  transform: scale(calc(var(--px, 1) * var(--st, 1)), calc(var(--py, 1) / var(--st, 1))); transition: transform .42s var(--snap), opacity .2s ease; }
+.gseg .thumb::before { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .62)), color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, .26)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .4), inset 0 0 0 .5px color-mix(in srgb, var(--accent) 26%, transparent), 0 2px 8px rgba(12, 40, 24, .12); }
+.gseg .thumb::after { opacity: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .16));
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 0 -2px 3px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 0 18px rgba(255, 255, 255, .25), 0 10px 26px -6px rgba(12, 40, 24, .3); }
+.gseg.drag .thumb { --px: 1.08; --py: 1.16; }
+.gseg.drag .thumb::before { opacity: 0; }
+.gseg.drag .thumb::after { opacity: 1; }
+:root[data-theme="dark"] .gseg .thumb::before { background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+:root[data-theme="dark"] .gseg .thumb::after { background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .22), 0 10px 26px -6px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gseg .thumb::before { background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .12); }
+  :root:not([data-theme="light"]) .gseg .thumb::after { background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .22), 0 10px 26px -6px rgba(0, 0, 0, .5); }
+}
+.gseg button { transition: color .2s; }
+.gseg.drag button:active { transform: none; }
+
+/* page changes: one light fade for the page, not an entrance for every card */
+#view > * { animation: none; }
+#view > .trip-body.swap-next { animation: tnext .4s var(--spring); }
+#view > .trip-body.swap-prev { animation: tprev .4s var(--spring); }
+#view.enter { animation: viewin .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes viewin { from { opacity: .001; transform: translate3d(0, 8px, 0); } }
+#view.enter-next { animation: vnext .34s var(--spring); }
+#view.enter-prev { animation: vprev .34s var(--spring); }
+@keyframes vnext { from { opacity: .001; transform: translate3d(22%, 0, 0); } }
+@keyframes vprev { from { opacity: .001; transform: translate3d(-22%, 0, 0); } }
+
+/* Trip cards: the colour behind is already soft, so a clear tint looks the same as a blur and costs nothing to scroll */
+body[data-view="trip"] .trip-body .list, body[data-view="trip"] .trip-body .month, body[data-view="trip"] .calall, body[data-view="trip"] .trip-body .mapcard {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--card) 78%, transparent); }
+@media (prefers-reduced-motion: reduce) { .tabs .lens::before, .tabs .lens::after, .gseg .thumb::before, .gseg .thumb::after { transition: opacity .2s; transform: none; } }
+/* =====================================================================
+   Money, Dec 12 2026: Splitwise style. The balance on a glass card with two big actions, expenses by
+   month with a date and a coloured type icon, and a one-screen add sheet ("Paid by you and split equally").
+   ===================================================================== */
+.money-body { gap: 22px; }
+.sp-cols { align-items: start; }
+.splitc.glass-hero { padding: 18px 20px 20px; gap: 2px; border-radius: 32px;
+  background: radial-gradient(120% 90% at 0% 0%, rgba(155, 231, 184, .28), transparent 55%), linear-gradient(155deg, var(--forest2, #17603F) 0%, var(--forest, #0E3B27) 70%, #07241A 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .5px rgba(255, 255, 255, .1), 0 22px 44px -18px rgba(8, 40, 24, .55), 0 3px 10px rgba(8, 40, 24, .12); }
+.splitc.glass-hero::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 38%), radial-gradient(60% 40% at 85% 0%, rgba(201, 242, 122, .16), transparent 70%); }
+.sp-pair { display: inline-flex; align-items: center; min-width: 0; }
+.sp-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 var(--font); color: #fff; background: linear-gradient(135deg, #5CC98B, #0F6B43);
+  box-shadow: 0 0 0 2px var(--forest, #0E3B27), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.sp-av + .sp-av { margin-left: -8px; background: linear-gradient(135deg, #C9F27A, #4FA65A); color: #0E3B27; }
+.sp-av.av-sam { background: linear-gradient(135deg, #C9F27A, #4FA65A); color: #0E3B27; }
+.sp-av.av-phil { background: linear-gradient(135deg, #5CC98B, #0F6B43); color: #fff; }
+.sp-pair .k { margin-left: 10px; font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.splitc.glass-hero .sp-who { margin-top: 16px; font-size: 16px; font-weight: 600; color: rgba(255, 255, 255, .85); }
+.splitc.glass-hero .sp-v { font-size: 54px; letter-spacing: -.05em; display: flex; align-items: baseline; }
+.splitc.glass-hero .sp-cur { font-size: 26px; font-weight: 700; letter-spacing: -.02em; margin-right: 3px; opacity: .8; }
+.splitc.t-plus .sp-v { color: var(--lime, #C9F27A); }
+.splitc.t-minus .sp-v { color: #FFC09A; }
+.splitc.glass-hero .sp-acts { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; margin-top: 16px; }
+.sp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 50px; padding: 0 14px; border-radius: 999px; font-size: 16px; font-weight: 700; color: #fff;
+  background: rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 0 .5px rgba(255, 255, 255, .18); transition: transform .35s var(--spring), background-color .2s; }
+.sp-btn.main { color: var(--forest, #0E3B27); background: linear-gradient(180deg, #DDF89E, var(--lime, #C9F27A)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 8px 20px -8px rgba(201, 242, 122, .7); }
+.sp-btn:active { transform: scale(.95); }
+.sp-btn:disabled { opacity: .45; }
+.sp-btn .ic svg { width: 18px; height: 18px; stroke-width: 2.2; }
+/* expense rows */
+.cell.sp-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sp-lead { display: inline-flex; align-items: center; gap: 10px; }
+.sp-date { display: grid; justify-items: center; width: 30px; line-height: 1; color: var(--sec); }
+.sp-date small { font: 700 10px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; }
+.sp-date b { font: 700 19px/1.1 var(--round, var(--font)); color: var(--ink); }
+.sp-cat { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: #8E8E93;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 10px -4px rgba(0, 0, 0, .25); }
+.sp-cat svg { width: 20px; height: 20px; stroke-width: 2; }
+.sp-cat.big { width: 46px; height: 46px; border-radius: 15px; }
+.sp-cat.big svg { width: 24px; height: 24px; }
+.sp-cat.c-food { background: linear-gradient(160deg, #FF9F5A, #F06A2A); }
+.sp-cat.c-transport { background: linear-gradient(160deg, #5BA8FF, #2F6FE0); }
+.sp-cat.c-stay { background: linear-gradient(160deg, #A98BFF, #6C4FE0); }
+.sp-cat.c-activities { background: linear-gradient(160deg, #3FD3C4, #0E9F95); }
+.sp-cat.c-shopping { background: linear-gradient(160deg, #FF7FB0, #E04882); }
+.sp-cat.c-other { background: linear-gradient(160deg, #A9B3AE, #6F7A75); }
+.sp-cat.c-pay { background: linear-gradient(160deg, #5CC98B, #11A36A); }
+.sp-mon { padding: 14px 16px 6px; font: 700 12px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--sec); }
+.sp-mon:first-child { padding-top: 12px; }
+.sp-empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 22px 24px; color: var(--sec); font-size: 15px; }
+.sp-empty b { color: var(--ink); font-size: 17px; margin-top: 6px; }
+/* add sheet */
+.sp-form { display: grid; gap: 16px; }
+.sp-hero-in { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 12px; border-radius: 24px;
+  background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: var(--glass-edge, inset 0 .5px 0 rgba(255, 255, 255, .6)), 0 10px 28px -14px rgba(12, 40, 24, .3); }
+.sp-curchip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px 0 14px; border-radius: 999px; font: 700 17px/1 var(--font);
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.sp-curchip .ic svg { width: 14px; height: 14px; transform: rotate(90deg); }
+.sp-curchip select { position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 16px; }
+.sp-bigamt { flex: 1; min-width: 0; border: 0; background: none; outline: 0; color: var(--ink); text-align: right;
+  font: 750 40px/1.1 var(--round, var(--font)); letter-spacing: -.035em; font-variant-numeric: tabular-nums; padding: 0; }
+.sp-bigamt::placeholder { color: var(--ter); }
+.sp-aud { margin: -8px 6px 0; text-align: right; font-size: 14px; color: var(--sec); min-height: 1.2em; font-variant-numeric: tabular-nums; }
+.sp-desc { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border-radius: 22px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: var(--glass-edge, none); }
+.sp-desc input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; font-size: 18px; font-weight: 600; color: var(--ink); padding: 10px 0; }
+.sp-desc input::placeholder { color: var(--ter); font-weight: 500; }
+.sp-line { margin: 2px 0 0; text-align: center; font-size: 17px; color: var(--sec); line-height: 2.1; }
+.sp-chip { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; margin: 0 2px; border-radius: 999px; font-weight: 700; font-size: 16px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .3s var(--spring); vertical-align: middle; }
+.sp-chip:active { transform: scale(.94); }
+.sp-form .sp-res { text-align: center; font-size: 19px; }
+.sp-save { min-height: 54px; border-radius: 999px; font-size: 17px; font-weight: 700; background: var(--accent); }
+.sp-more { border-radius: 20px; }
+.sp-more > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 6px; color: var(--sec); font-size: 15px; font-weight: 600; cursor: pointer; }
+.sp-more > summary::-webkit-details-marker { display: none; }
+.sp-more > summary .ic svg, .sp-more > summary svg { transition: transform .3s var(--spring); }
+.sp-more[open] > summary svg { transform: rotate(90deg); }
+.sp-more-b { display: grid; gap: 16px; }
+@media (max-width: 380px) { .splitc.glass-hero .sp-v { font-size: 46px; } .sp-bigamt { font-size: 34px; } }
+/* =====================================================================
+   Opening, Dec 12 2026: no white flash (the page is evergreen until the app is in), the logo settles in with a
+   soft lime halo and a thin glass progress line, then fades into the profile screen, which rises in calmly.
+   ===================================================================== */
+html.booting, html.booting body { background: #06170F; }
+.boot { gap: 0; }
+.boot img { position: relative; width: 92px; height: 92px; border-radius: 23px; animation: bootin 1s cubic-bezier(.2, .9, .25, 1.05) both; }
+.boot-halo { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -190px 0 0 -130px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(201, 242, 122, .22), rgba(92, 201, 139, .08) 45%, transparent 70%); animation: halo 2.8s ease-in-out .4s infinite both, fadein 1.2s ease both; }
+@keyframes halo { 50% { transform: scale(1.12); opacity: .7; } }
+.boot b { margin-top: 22px; font: 700 30px/1.1 var(--serif, Georgia, serif); letter-spacing: -.02em; color: #fff; animation: lockin .9s var(--spring) .12s both; }
+.boot span { margin-top: 8px; font: 700 11px/1 var(--font); letter-spacing: .3em; text-transform: uppercase; color: var(--lime, #C9F27A); opacity: .8; padding-left: .3em; animation: lockin .9s var(--spring) .2s both; }
+.boot-bar { position: relative; display: block; width: 120px; height: 3px; margin-top: 34px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .1); animation: fadein .6s ease .5s both; }
+.boot-bar i { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, transparent, rgba(201, 242, 122, .9), transparent); animation: bootbar 1.3s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes bootbar { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(260%, 0, 0); } }
+@keyframes fadein { from { opacity: 0; } }
+.boot { transition: opacity .45s ease, transform .6s var(--spring); }
+.boot.boot-out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.boot.boot-out .boot-bar { opacity: 0; }
+/* profile and passcode screens: a calmer entrance, and glassier keys */
+.lock-card > * { animation-duration: .9s; animation-timing-function: cubic-bezier(.2, .9, .25, 1); }
+.lock-card .pin-key { background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 .5px rgba(255, 255, 255, .14); transition: background-color .35s ease-out, transform .3s var(--spring); }
+.lock-card .pin-key:active { background: rgba(255, 255, 255, .42); transform: scale(.94); }
+.pin-dots i.on { transform: scale(1.12); box-shadow: inset 0 0 0 1.4px #fff, 0 0 10px rgba(201, 242, 122, .45); }
+/* into the app: the profile screen lifts away while the first page settles in */
+.lock.lock-out { transform: scale(1.05); transition: opacity .5s cubic-bezier(.4, 0, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1); }
+body.app-enter #view { transform: translate3d(0, 18px, 0) scale(.985); }
+body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55s ease .06s, transform .8s cubic-bezier(.2, .8, .2, 1) .04s, translate .8s cubic-bezier(.2, .8, .2, 1) .1s; }
+@media (prefers-reduced-motion: reduce) { .boot-halo, .boot-bar i, .boot b, .boot span { animation: none; } }
 </style>
 </head>
 <body>
-<div id="boot" class="boot"><img src="icon-180.png" alt=""><span>World Tour</span></div>
+<div id="boot" class="boot"><i class="boot-halo" aria-hidden="true"></i><img src="icon-180.png" alt=""><b>World Tour</b><span>EOY 2026</span><em class="boot-bar" aria-hidden="true"><i></i></em></div>
 <div class="shell" id="shell" hidden>
   <aside class="side" id="side" aria-label="Sections"></aside>
   <header class="top"><div class="top-in" id="top"></div></header>
@@ -1571,6 +1751,6 @@ body.swiping dialog.docview { border-radius: 28px 28px 0 0; overflow: hidden; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=8b4a858dc2"></script>
+<script src="shell.js?v=5aa33b0920"></script>
 </body>
 </html>
