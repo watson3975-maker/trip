@@ -194,7 +194,7 @@
     return T.ledger.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; var e = S.edits[l.id]; if (e && typeof e.settled === "boolean") o.settled = e.settled; return o; });
   }
   function samOwes() { var b = spBalance(); return PR ? -b : b; }
-  function oweText(lead) { var o = samOwes(); if (!o) return ""; return o > 0 ? (PR ? "You owe " + (lead ? OTHER + " " : "") : (lead ? "Sam owes " : "Owes ")) + money(o) : (PR ? OTHER + " owes you " : "You owe " + OTHER + " ") + money(-o); }
+  function oweText() { return balWords(spBals()); }
   function segments() {
     var d = pd(T.start), out = [];
     T.nights.forEach(function (s) { var o = {}; for (var k in s) o[k] = s[k]; o.from = toIso(d); d = addDays(d, s.n); o.to = toIso(d); out.push(o); });
@@ -614,7 +614,7 @@
         h("span", { class: "dd2" }, cur ? "You are here" : span(c.from, c.to)));
     })), "trip"));
     var t = totals();
-    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (samOwes() ? ", " + oweText(true).replace(/^You /, "you ") : ""), href: "#money" })), "cost"));
+    right.push(group("Cost", rlink("Money", "#money"), list(cell({ lead: tile("coins", "trip"), title: money(t.paid + t.lo) + (t.hi > t.lo ? " to " + money(t.paid + t.hi) : ""), sub: money(t.paid) + " paid" + (spBals().length ? ", " + oweText().replace(/^You /, "you ") : ""), href: "#money" })), "cost"));
 
     out.push(h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right)));
     return out;
@@ -1006,9 +1006,11 @@
 
   /* ---------- Split: shared expenses between the two of us, synced through Supabase (or a private GitHub file) ----------
      Every entry: { kind: "exp" | "pay", what, note, date, cur, orig, rate (cur per A$1, saved at the time), aud, paidBy: "phil" | "sam",
-     shares: { phil, sam } (A$ each one owes for it), mode: half | full | exact | pct | units, split: { phil, sam } (the numbers typed
-     for exact, percent or shares), cat, rcpt (receipt photo id), log: [{ t, by, a, c }] (activity), by, ed, at, made, del }. A payment is the payer covering the receiver's whole share, so one formula gives the balance:
-     what Sam owes Phil = sum of shares.sam where Phil paid, minus shares.phil where Sam paid.
+     shares: { phil, sam } (A$ each one owes for it, only for each person's own budget), mode: half | full | exact | pct | units,
+     split: { phil, sam } (the numbers typed for exact, percent or shares), cat, rcpt (receipt photo id), log: [{ t, by, a, c }] (activity), by, ed, at, made, del }.
+     Like Splitwise without conversion, the split itself never leaves the currency it was paid in: spOwn() works out each person's part in
+     that currency from orig, mode and split, and the balance is kept per currency. A payment is the payer covering the receiver's whole part:
+     in each currency, what Sam owes Phil = Sam's parts where Phil paid, minus Phil's parts where Sam paid.
      Entries merge by id, newest `at` wins, deletes are kept as del:true so they reach the other phone. */
   var MEID = PR ? "sam" : "phil", OTID = PR ? "phil" : "sam";
   var SPK = "wt-split:" + MEID;
@@ -1042,32 +1044,67 @@
   }
   function spWith(id, e) { var o = { id: id }; for (var k in e) o[k] = e[k]; return o; }
   function spGet(id) { var e = SP.entries[id] || seedEntries()[id]; return e ? spWith(id, e) : null; }
-  /* Positive: OTHER owes me. */
-  function spBalance() {
-    var s = 0;
-    spAll().forEach(function (e) {
-      var sh = e.shares || {};
-      if (e.paidBy === MEID) s += num(sh[OTID], 0); else s -= num(sh[MEID], 0);
+  /* Digits a currency uses (0 for KRW and JPY), and rounding to them. */
+  function curDig(c) { if (!c || c === "AUD") return 2; try { return new Intl.NumberFormat("en", { style: "currency", currency: c }).resolvedOptions().maximumFractionDigits; } catch (er) { return 2; } }
+  function rcur(n, c) { var f = Math.pow(10, curDig(c)), x = parseFloat(n); if (!isFinite(x)) return 0; return (x < 0 ? -1 : 1) * Math.round(Math.abs(x) * f) / f; }
+  /* Each person's part of an entry in the entry's own currency. Worked out from the amount and the split every time,
+     never stored, so older entries and edits from an older copy of the app still add up. */
+  function spOwn(e) {
+    var o = { phil: 0, sam: 0 }, a = num(e.orig, 0), c = e.cur || "AUD", q = e.paidBy === "phil" ? "sam" : "phil", sp = e.split || {};
+    var u1 = num(sp.phil, 0), u2 = num(sp.sam, 0), sh = e.shares || {}, t = num(sh.phil, 0) + num(sh.sam, 0);
+    if (!a || e.open) return o;
+    if (e.kind === "pay" || e.mode === "full") { o[q] = a; return o; }
+    if (e.mode === "exact" && e.split) o.phil = Math.min(a, u1);
+    else if (e.mode === "pct" && e.split) o.phil = a * Math.min(100, u1) / 100;
+    else if (e.mode === "units" && e.split && u1 + u2 > 0) o.phil = a * u1 / (u1 + u2);
+    else if ((e.mode === "exact" || e.mode === "pct" || e.mode === "units") && t > 0) o.phil = a * num(sh.phil, 0) / t;
+    else o.phil = a / 2;
+    o.phil = rcur(o.phil, c); o.sam = rcur(a - o.phil, c);
+    return o;
+  }
+  /* The balance, one figure per currency, the currency used most recently first. Positive: OTHER owes me. */
+  function spBals() {
+    var m = {}, seen = {};
+    spAll().forEach(function (e, i) {
+      if (e.open || !num(e.orig, 0)) return;
+      var c = e.cur || "AUD", o = spOwn(e);
+      if (seen[c] === undefined) seen[c] = i;
+      m[c] = (m[c] || 0) + (e.paidBy === MEID ? o[OTID] : -o[MEID]);
     });
-    return r2(s);
+    return Object.keys(m).map(function (c) { return { cur: c, v: rcur(m[c], c), i: seen[c] }; })
+      .filter(function (b) { return b.v !== 0; }).sort(function (a, b) { return a.i - b.i; });
+  }
+  function spBalIn(c) { var b = spBals().filter(function (x) { return x.cur === c; })[0]; return b ? b.v : 0; }
+  /* Only a rough guide for a quick look elsewhere in the app: every currency's balance at today's rate, added up in A$.
+     Nothing is settled or stored in it. */
+  function spBalance() { return r2(spBals().reduce(function (s, b) { return s + (b.cur === "AUD" ? b.v : b.v / rateOf(b.cur)); }, 0)); }
+  function andJoin(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+  /* "Sam owes you 35,000 KRW and you owe Sam 2,000 JPY" */
+  function balWords(bs) {
+    var plus = bs.filter(function (b) { return b.v > 0; }).map(function (b) { return spAmt(b.v, b.cur); });
+    var minus = bs.filter(function (b) { return b.v < 0; }).map(function (b) { return spAmt(-b.v, b.cur); });
+    var out = [];
+    if (plus.length) out.push(OTHER + " owes you " + andJoin(plus));
+    if (minus.length) out.push("you owe " + OTHER + " " + andJoin(minus));
+    var t = out.join(", and ");
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
   }
   function myShare(e) { return e.kind === "exp" && !e.pre ? num((e.shares || {})[MEID], 0) : 0; }
   /* Amount as typed, in its own currency: "35,000 KRW" or "A$42.50". */
   function spAmt(n, c) {
     n = num(n, 0);
     if (!c || c === "AUD") return "A$" + n.toLocaleString("en-AU", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-    return n.toLocaleString("en-AU", { maximumFractionDigits: n >= 1000 ? 0 : 2 }) + " " + c;
+    var d = curDig(c);
+    return n.toLocaleString("en-AU", { minimumFractionDigits: n % 1 ? d : 0, maximumFractionDigits: d }) + " " + c;
   }
-  function a2(n) { return "A$" + num(n, 0).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   /* What changed between two versions of an entry, in a few plain words, for the activity list. */
   function spDiff(a, b) {
     var ch = [], sa = a.shares || {}, sb = b.shares || {};
     if (str(a.what) !== str(b.what)) ch.push("name");
     if (num(a.orig, 0) !== num(b.orig, 0) || str(a.cur) !== str(b.cur)) ch.push(spAmt(a.orig, a.cur) + " to " + spAmt(b.orig, b.cur));
-    else if (num(a.aud, 0) !== num(b.aud, 0)) ch.push("rate");
     if (a.paidBy !== b.paidBy) ch.push("who paid");
-    var moved = num(a.orig, 0) !== num(b.orig, 0) || str(a.cur) !== str(b.cur) || num(a.aud, 0) !== num(b.aud, 0);
-    if (a.mode !== b.mode || (!moved && (num(sa.phil, 0) !== num(sb.phil, 0) || num(sa.sam, 0) !== num(sb.sam, 0)))) ch.push("split");
+    var moved = num(a.orig, 0) !== num(b.orig, 0) || str(a.cur) !== str(b.cur), oa = spOwn(a), ob = spOwn(b);
+    if (a.mode !== b.mode || (!moved && (oa.phil !== ob.phil || oa.sam !== ob.sam))) ch.push("split");
     if (str(a.cat) !== str(b.cat)) ch.push("type " + str(b.cat));
     if (str(a.date) !== str(b.date) && b.date) ch.push("date " + fds(b.date));
     if (str(a.note) !== str(b.note)) ch.push("note");
@@ -1206,32 +1243,49 @@
   function entryRate(e) { return e.cur === "AUD" ? 1 : num(e.rate, 0) || (num(e.orig, 0) && num(e.aud, 0) ? e.orig / e.aud : rateOf(e.cur)); }
   function fmtRate(r) { return r >= 100 ? r.toLocaleString("en-AU", { maximumFractionDigits: 2 }) : r.toLocaleString("en-AU", { maximumSignificantDigits: 5 }); }
 
+  function bigAmt(b) {
+    var v = Math.abs(b.v), d = curDig(b.cur), f = Math.pow(10, d), cents = Math.round(v * f) % f;
+    return h("p", { class: "sp-v" }, h("span", { class: "sp-cur" }, b.cur === "AUD" ? "A$" : b.cur), Math.floor(v + 1e-9).toLocaleString("en-AU"),
+      d && cents ? h("small", null, "." + String(cents).padStart(d, "0")) : null);
+  }
   function splitCard(compact) {
-    var b = spBalance(), st = SP.status, ac = activeChapter(), P = phaseNow(), lc = P.phase === "during" && ac ? ac.cur : "";
-    var local = b && lc && lc !== "AUD" && (FX.rates && FX.rates[lc] || storedRate(lc)) ? "About " + spAmt(Math.round(Math.abs(b) * rateOf(lc)), lc) + " at today's rate" : "";
-    var tone = !b ? "even" : b > 0 ? "plus" : "minus";
-    function av(id) { var n = whoName(id); return h("span", { class: "sp-av av-" + id }, (id === MEID ? ME : OTHER).charAt(0)); }
+    var bs = spBals(), st = SP.status, np = bs.filter(function (b) { return b.v > 0; }).length, nm = bs.length - np;
+    var tone = !bs.length ? "even" : !nm ? "plus" : !np ? "minus" : "mix";
+    var who = !bs.length ? "You're all square" : tone === "plus" ? OTHER + " owes you" : tone === "minus" ? "You owe " + OTHER : "Each currency on its own";
+    var body = !bs.length ? h("p", { class: "sp-v" }, "0")
+      : bs.length === 1 ? bigAmt(bs[0])
+      : h("div", { class: "sp-bals" }, bs.map(function (b) {
+        return h("div", { class: "sp-bal " + (b.v > 0 ? "plus" : "minus") }, h("b", null, spAmt(Math.abs(b.v), b.cur)), tone === "mix" ? h("span", null, b.v > 0 ? OTHER + " owes you" : "You owe " + OTHER) : null);
+      }));
+    var net = bs.length > 1 ? spBalance() : 0;
+    var guide = bs.length > 1 ? h("p", { class: "sp-loc" }, "Settled in each currency. Just as a guide, all together that's about " + money(Math.abs(net)) + (net >= 0 ? " your way" : " to " + OTHER) + " at today's rates.") : null;
+    function av(id) { return h("span", { class: "sp-av av-" + id }, (id === MEID ? ME : OTHER).charAt(0)); }
     return h("section", { class: "splitc glass-hero t-" + tone + (compact ? " sm" : ""), "data-anchor": "sam" },
       h("div", { class: "sp-top" },
         h("span", { class: "sp-pair" }, av(MEID), av(OTID), h("span", { class: "k" }, "You and " + OTHER)),
         h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine())),
-      h("p", { class: "sp-who" }, !b ? "You're all square" : owedLine(b)),
-      h("p", { class: "sp-v" }, b ? h("span", { class: "sp-cur" }, "A$") : null, b ? Math.floor(Math.abs(b) + 1e-9).toLocaleString("en-AU") : "A$0", b ? h("small", null, "." + ("0" + Math.round(Math.abs(b) * 100) % 100).slice(-2)) : null),
-      local ? h("p", { class: "sp-loc" }, local) : null,
+      h("p", { class: "sp-who" }, who),
+      body, guide,
       h("div", { class: "sp-acts" },
         h("button", { class: "sp-btn main", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Add expense"),
-        h("button", { class: "sp-btn", type: "button", disabled: !b || null, onclick: openSettle }, ic("check"), "Settle up")));
+        h("button", { class: "sp-btn", type: "button", disabled: !bs.length || null, onclick: openSettle }, ic("check"), "Settle up")));
+  }
+  /* A payment's name reads from this phone's side; a typed note wins. Older payments saved the payer's words. */
+  function payTitle(e) {
+    var w = str(e.what);
+    if (w && !/^(You paid .+|.+ paid you)$/.test(w)) return w;
+    return e.paidBy === MEID ? "You paid " + OTHER : OTHER + " paid you";
   }
   function spCell(e) {
-    var sh = e.shares || {}, mine = e.paidBy === MEID, amt = mine ? num(sh[OTID], 0) : num(sh[MEID], 0);
+    var own = spOwn(e), mine = e.paidBy === MEID, amt = mine ? own[OTID] : own[MEID];
     var orig = spAmt(e.orig, e.cur);
-    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + (e.cur && e.cur !== "AUD" ? " " + orig : "") + ", " + fd(e.date)
+    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + ", " + fd(e.date)
       : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.date ? ", " + fds(e.date) : "") + (e.mode && e.mode !== "half" && e.mode !== "full" ? ", " + modeName(e).toLowerCase() : "");
-    var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, a2(e.aud))
+    var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, orig)
       : e.open ? h("span", { class: "tr" }, h("span", { class: "tag s-tobook" }, "Add price"), chev())
       : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
-      : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), a2(amt));
-    var title = h("span", { class: "sp-tt" }, str(e.what) || (e.kind === "pay" ? "Settled up" : "Expense"), e.rcpt ? ic("clip", "sp-clip") : null, e.note ? ic("doc", "sp-clip") : null);
+      : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), spAmt(amt, e.cur));
+    var title = h("span", { class: "sp-tt" }, e.kind === "pay" ? payTitle(e) : str(e.what) || "Expense", e.rcpt ? ic("clip", "sp-clip") : null, e.note ? ic("doc", "sp-clip") : null);
     var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || ""), lead = h("span", { class: "sp-lead" },
       h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
       h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
@@ -1264,24 +1318,30 @@
     if (!all.length) kids.push(cat ? h("p", { class: "gf", style: "padding:14px 16px" }, "No shared " + cat.toLowerCase() + " yet.") : h("div", { class: "sp-empty" }, h("span", { class: "sp-cat c-food" }, ic("coins")), h("b", null, "Nothing shared yet"), h("span", null, "Paid for dinner? Add it, and the app keeps the score with " + OTHER + ".")));
     return group("Expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), [q, list(kids)], "split");
   }
-  /* Totals by type, like Splitwise's charts: the whole trip, what you paid, your share, then each type with a bar. */
+  /* Totals by type, like Splitwise's charts, kept per currency: the whole trip, what you paid, your share, then each type with a bar.
+     The bars are sized at today's rates so different currencies can sit side by side; no converted figure is shown. */
+  function curSum(m) { return andJoin(Object.keys(m).filter(function (c) { return rcur(m[c], c); }).sort(function (a, b) { return toAud(m[b], b) - toAud(m[a], a); }).map(function (c) { return spAmt(rcur(m[c], c), c); })) || "0"; }
+  function toAud(v, c) { return c === "AUD" ? v : v / rateOf(c); }
+  function addTo(m, c, v) { m[c] = (m[c] || 0) + v; }
   function splitTotals() {
-    var tot = 0, paid = 0, mine = 0, by = {}, n = 0;
+    var tot = {}, paid = {}, mine = {}, by = {}, n = 0;
     spAll().forEach(function (e) {
-      if (e.kind !== "exp" || e.open) return;
-      var a = num(e.aud, 0), m = num((e.shares || {})[MEID], 0), c = e.cat || "Other";
-      tot += a; mine += m; if (e.paidBy === MEID) paid += a; n++;
-      by[c] = by[c] || { t: 0, m: 0, n: 0 }; by[c].t += a; by[c].m += m; by[c].n++;
+      if (e.kind !== "exp" || e.open || !num(e.orig, 0)) return;
+      var a = num(e.orig, 0), c = e.cur || "AUD", m = spOwn(e)[MEID], k = e.cat || "Other";
+      addTo(tot, c, a); addTo(mine, c, m); if (e.paidBy === MEID) addTo(paid, c, a); n++;
+      by[k] = by[k] || { t: {}, m: {}, n: 0, w: 0 }; addTo(by[k].t, c, a); addTo(by[k].m, c, m); by[k].n++; by[k].w += toAud(a, c);
     });
     if (!n) return null;
-    var max = 0; Object.keys(by).forEach(function (c) { if (by[c].t > max) max = by[c].t; });
-    var cats = Object.keys(by).sort(function (x, y) { return by[y].t - by[x].t; });
-    var head = h("div", { class: "sp-tot" }, [["Spent together", tot], ["You paid", paid], ["Your share", mine]].map(function (x) { return h("div", null, h("small", null, x[0]), h("b", null, money(x[1]))); }));
-    return group("Shared spending by type", null, list([head].concat(cats.map(function (c) {
-      var o = by[c];
-      return cell({ lead: tile(CAT_IC[c] || "coins", "trip"), title: c, sub: h("span", { class: "sp-bar" }, h("i", { style: "width:" + Math.max(4, Math.round(o.t / max * 100)) + "%" }), h("em", null, plural(o.n, "entry", "entries") + ", your share " + money(o.m))),
-        trail: h("span", { class: "tr", style: "color:var(--ink);font-weight:600" }, money(o.t), chev()), onclick: function () { S.spCat = c; S.spAll = true; paint(true); setTimeout(function () { var g = $('[data-anchor="split"]'); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); } });
-    }))), "split-types", "In A$, at the rate saved with each expense. Tap a type to see its entries.");
+    var max = 0; Object.keys(by).forEach(function (k) { if (by[k].w > max) max = by[k].w; });
+    var cats = Object.keys(by).sort(function (x, y) { return by[y].w - by[x].w; });
+    var many = Object.keys(tot).length > 1;
+    function col(m) { return h("b", null, Object.keys(m).filter(function (c) { return rcur(m[c], c); }).sort(function (a, b) { return toAud(m[b], b) - toAud(m[a], a); }).map(function (c) { return h("span", null, spAmt(rcur(m[c], c), c)); }).concat(Object.keys(m).some(function (c) { return rcur(m[c], c); }) ? [] : [h("span", null, "0")])); }
+    var head = h("div", { class: "sp-tot" + (many ? " multi" : "") }, [["Spent together", tot], ["You paid", paid], ["Your share", mine]].map(function (x) { return h("div", null, h("small", null, x[0]), col(x[1])); }));
+    return group("Shared spending by type", null, list([head].concat(cats.map(function (k) {
+      var o = by[k];
+      return cell({ lead: tile(CAT_IC[k] || "coins", "trip"), title: k, sub: h("span", { class: "sp-bar" }, h("i", { style: "width:" + Math.max(4, Math.round(o.w / max * 100)) + "%" }), h("em", null, curSum(o.t) + ". " + plural(o.n, "entry", "entries") + ", your share " + curSum(o.m) + ".")),
+        trail: h("span", { class: "tr" }, chev()), onclick: function () { S.spCat = k; S.spAll = true; paint(true); setTimeout(function () { var g = $('[data-anchor="split"]'); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); } });
+    }))), "split-types", "Each amount stays in the currency it was paid in. Tap a type to see its entries.");
   }
   function oldLedger() {
     var done = (T.ledger || []).filter(function (l) { return l.settled; });
@@ -1310,14 +1370,6 @@
     })) : null;
     return h("div", { class: "stp" + (open ? " open" : "") }, head, lst);
   }
-  function rateHint(src, date, cur) {
-    if (!cur || cur === "AUD") return "";
-    if (src === "own") return "Your own rate. It stays with this expense.";
-    if (src === "saved") return "The rate saved with this expense.";
-    if (src === "day" && date) return "Rate on " + fd(date) + ", from the daily reference rates.";
-    if (src === "dayfail" && date) return "No rate for " + fd(date) + " yet, so this uses today's. " + rateNoteText(cur);
-    return rateNoteText(cur);
-  }
   function splitSheet() {
     var sh = S.sheet, e = sh.id ? spGet(sh.id) : null;
     var ac = activeChapter(), P = phaseNow(), cur0 = e ? e.cur : P.phase === "during" && ac ? ac.cur : "AUD";
@@ -1330,8 +1382,10 @@
       else { sh.rate = rateOf(curNow); sh.rateSrc = "live"; }
     }
     var payer = sh.paidBy, other = payer === MEID ? OTID : MEID, raw = (e && e.split) || {};
-    var out = h("span", { class: "val" }, ""), shareOut = h("p", { class: "sp-res" }, ""), partNote = h("p", { class: "gf sp-left", style: "margin:0" }, "");
-    function rateNow(c) { var r = num($("#xs-rate-in") && $("#xs-rate-in").value, 0); return c === "AUD" ? 1 : r > 0 ? r : rateOf(c); }
+    var shareOut = h("p", { class: "sp-res" }, ""), partNote = h("p", { class: "gf sp-left", style: "margin:0" }, "");
+    /* the rate only feeds each person's own A$ budget; the split with the other person stays in the currency paid */
+    function rateNow(c) { return c === "AUD" ? 1 : num(sh.rate, 0) > 0 ? sh.rate : rateOf(c); }
+    function ownOf(v) { return spOwn({ kind: "exp", orig: v.a, cur: v.c, mode: sh.mode, split: v.sp, paidBy: payer, shares: v.s }); }
     function vals() {
       var a = num($("#xs-amt").value, 0), c = $("#xs-cur").value, rate = rateNow(c), aud = r2(a / rate), s = {}, sp = null, ok = true, msg = "";
       var p1 = num($("#xs-p1") && $("#xs-p1").value, 0), p2 = num($("#xs-p2") && $("#xs-p2").value, 0);
@@ -1353,16 +1407,13 @@
     }
     function upd() {
       var v = vals();
-      out.textContent = v.a && v.c !== "AUD" ? "About " + a2(v.aud) : v.c !== "AUD" ? "Converted to A$ at the saved rate" : "";
-      var o2 = $("#xs-aud2"); if (o2) o2.textContent = v.a ? a2(v.aud) : "";
-      var rn = $("#xs-rate"); if (rn) rn.textContent = rateHint(sh.rateSrc, $("#xs-date").value || dateNow, v.c);
-      var use = $("#xs-rate-live"); if (use) use.hidden = !(v.c !== "AUD" && Math.abs(v.rate - rateOf(v.c)) / rateOf(v.c) > 0.0005);
-      partNote.textContent = v.msg || (sh.mode === "exact" || sh.mode === "pct" || sh.mode === "units" ? "You " + a2(v.s[MEID]) + ", " + OTHER + " " + a2(v.s[OTID]) + "." : "");
+      var own = ownOf(v);
+      partNote.textContent = v.msg || (v.a && (sh.mode === "exact" || sh.mode === "pct" || sh.mode === "units") ? "You " + spAmt(own[MEID], v.c) + ", " + OTHER + " " + spAmt(own[OTID], v.c) + "." : "");
       partNote.classList.toggle("bad", !v.ok);
-      var owe = payer === MEID ? v.s[OTID] : v.s[MEID];
-      shareOut.textContent = !v.a ? "" : !v.ok ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + a2(owe) + ".";
+      var owe = payer === MEID ? own[OTID] : own[MEID];
+      shareOut.textContent = !v.a ? "" : !v.ok ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + spAmt(owe, v.c) + ".";
     }
-    function rerender(dropParts) { var keep = {}; ["xs-amt", "xs-cur", "xs-what", "xs-cat", "xs-date", "xs-p1", "xs-p2", "xs-note", "xs-rate-in"].forEach(function (id) { var el = $("#" + id); if (el && !(dropParts && /^xs-p/.test(id))) keep[id] = el.value; }); sh.keep = keep; drawSheet(); }
+    function rerender(dropParts) { var keep = {}; ["xs-amt", "xs-cur", "xs-what", "xs-cat", "xs-date", "xs-p1", "xs-p2", "xs-note"].forEach(function (id) { var el = $("#" + id); if (el && !(dropParts && /^xs-p/.test(id))) keep[id] = el.value; }); sh.keep = keep; drawSheet(); }
     /* exact and percent: typing one part fills in the other, so the two always add up */
     function partInput(id, val, unit, otherId) {
       return h("span", { class: "sp-in" }, h("input", { type: "number", id: id, min: "0", step: "any", inputmode: "decimal", placeholder: "0", value: val, oninput: function () {
@@ -1400,8 +1451,6 @@
         if (ri) ri.value = String(r2x(sh.rate)); upd();
       });
     }
-    var rateRow = curNow !== "AUD" ? h("div", { class: "frow" }, h("label", { for: "xs-rate-in" }, "Rate"),
-      h("span", { class: "sp-in" }, h("span", { class: "u l" }, "A$1 ="), h("input", { type: "number", id: "xs-rate-in", min: "0", step: "any", inputmode: "decimal", value: k["xs-rate-in"] !== undefined ? k["xs-rate-in"] : String(r2x(sh.rate)), oninput: function () { sh.rateSrc = "own"; upd(); } }), h("span", { class: "u" }, curNow))) : null;
     var rcRow = receiptRow(sh, rerender);
     /* Splitwise flow: the amount and currency, what it was, then one line, "Paid by you and split equally".
        Everything else (date, type, rate, notes, receipt, history) waits under More. */
@@ -1430,18 +1479,17 @@
       if (rc && rc !== (e && e.rcpt)) rcQueue(rc);
       var data = { kind: "exp", what: what.slice(0, 120), note: $("#xs-note").value.trim().slice(0, 600), date: $("#xs-date").value || toIso(today()), cur: v.c, orig: v.a, rate: v.c === "AUD" ? 1 : r2x(v.rate), aud: v.aud, paidBy: payer, shares: v.s, mode: sh.mode, split: v.sp, cat: $("#xs-cat").value, rcpt: rc, open: false, del: false };
       spPut(sh.id || spNewId(), data);
-      toast(sh.id ? "Saved" : "Added " + a2(v.aud)); closeSheet();
+      toast(sh.id ? "Saved" : "Added " + spAmt(v.a, v.c)); closeSheet();
     } },
       h("div", { class: "sp-hero-in" },
         h("label", { class: "sp-curchip" }, h("span", null, curNow === "AUD" ? "A$" : curNow), ic("chev"),
           h("select", { id: "xs-cur", "aria-label": "Currency", onchange: function () {
-            var c = this.value; sh.rateSrc = "live"; sh.rate = rateOf(c); rerender(); pickRate($("#xs-date").value, c);
+            var c = this.value; sh.rateSrc = "live"; sh.rate = rateOf(c); rerender(); pickRate($("#xs-date").value || dateNow, c);
           } }, curOptions(curNow))),
         h("input", { type: "number", id: "xs-amt", class: "sp-bigamt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0.00", "aria-label": "Amount", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: function () {
           if (sh.mode === "exact") { var p1 = $("#xs-p1"), p2 = $("#xs-p2"), a = num(this.value, 0); if (p1 && p2 && a) p2.value = String(Math.max(0, r2(a - num(p1.value, 0)))); }
           upd();
         } })),
-      h("p", { class: "sp-aud" }, out),
       h("div", { class: "sp-desc" }, catIc,
         h("input", { type: "text", id: "xs-what", placeholder: "What was it for?", maxlength: "120", "aria-label": "What it was", value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "", oninput: function () {
           if (sh.catTouched || (e && e.cat)) return; var g = guessCat(this.value); if (g) { $("#xs-cat").value = g; showCat(g); }
@@ -1455,15 +1503,13 @@
       shareOut,
       h("button", { class: "btn sp-save", type: "submit" }, e ? "Save" : "Add expense"),
       h("details", { class: "sp-more", open: openMore || null, ontoggle: function () { sh.more = this.open; } },
-        h("summary", null, h("span", null, "Date, type, rate, notes and receipt"), chev()),
+        h("summary", null, h("span", null, "Date, type, notes and receipt"), chev()),
         h("div", { class: "sp-more-b" },
           list([
             h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: dateNow, onchange: function () { pickRate(this.value, $("#xs-cur").value); } })),
             h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)", onchange: function () { sh.catTouched = true; showCat(this.value); } }, SPCATS.map(function (c) { return h("option", { value: c, selected: c === catNow }, c); }))),
-            rateRow,
-            curNow !== "AUD" ? h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), h("span", { class: "val", id: "xs-aud2" }, "")) : null].filter(Boolean)),
-          curNow !== "AUD" ? h("div", { class: "sp-ratefoot" }, h("p", { class: "gf", id: "xs-rate", style: "margin:0" }, rateHint(sh.rateSrc, dateNow, curNow)),
-            h("button", { type: "button", class: "link", id: "xs-rate-live", hidden: true, onclick: function () { sh.rateSrc = "live"; sh.rate = rateOf($("#xs-cur").value); $("#xs-rate-in").value = String(r2x(sh.rate)); upd(); } }, "Use today's rate")) : null,
+            ].filter(Boolean)),
+          curNow !== "AUD" ? h("p", { class: "gf", style: "margin:0 4px" }, "The split with " + OTHER + " stays in " + curNow + ". Only your own budget counts it in A$, at the rate on the day.") : null,
           list([h("div", { class: "frow ta" }, h("textarea", { id: "xs-note", maxlength: "600", rows: "2", "aria-label": "Notes", placeholder: "Notes, like who ordered what" }, k["xs-note"] !== undefined ? k["xs-note"] : str(e && e.note))), rcRow]),
           e ? h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
             h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + whenText(e.made) : "")),
@@ -1476,12 +1522,12 @@
   function whenText(t) { return new Date(t).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
   var ACT_WORD = { add: "added", edit: "changed", del: "deleted", undel: "brought back" }, ACT_IC = { add: "plus", edit: "refresh", del: "x", undel: "undo" };
   function logCell(l, e, inSheet) {
-    var who = l.by === MEID ? "You" : OTHER, what = inSheet ? "it" : str(e.what) || (e.kind === "pay" ? "a payment" : "an expense");
+    var who = l.by === MEID ? "You" : OTHER, what = inSheet ? "it" : e.kind === "pay" ? "a payment" : str(e.what) || "an expense";
     var sub = [l.c && l.c.length ? l.c.join(", ") : "", whenText(l.t)].filter(Boolean).join(". ");
     var o = { lead: tile(ACT_IC[l.a] || "refresh", "trip"), title: who + " " + (ACT_WORD[l.a] || "changed") + " " + what, sub: sub, trail: h("span") };
     if (!inSheet) {
       o.trail = e.del && l.a !== "del" ? h("span", { class: "tr", style: "color:var(--sec);font-size:14px" }, "Deleted") : e.del ? h("span", { class: "tr" }, h("button", { type: "button", class: "link", onclick: function (ev) { ev.stopPropagation(); spPut(e.id, { del: false }); toast("Brought back " + str(e.what)); drawSheet(); } }, "Restore"))
-        : h("span", { class: "tr", style: "color:var(--ink)" }, e.kind === "pay" ? a2(e.aud) : spAmt(e.orig, e.cur));
+        : h("span", { class: "tr", style: "color:var(--ink)" }, spAmt(e.orig, e.cur));
       if (!e.del) o.onclick = function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); };
     }
     return cell(o);
@@ -1507,45 +1553,45 @@
   }
   function spExport() {
     function q(v) { v = str(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-    var rows = [["Date", "What", "Type", "Paid by", "Amount", "Currency", "Rate per A$1", "A$", ME + "'s share A$", OTHER + "'s share A$", "Split", "Note"]];
+    var rows = [["Date", "What", "Type", "Paid by", "Amount", "Currency", ME + "'s part", OTHER + "'s part", "Split", "Note"]];
     spAll().slice().reverse().forEach(function (e) {
-      var sh = e.shares || {};
-      rows.push([e.date, e.kind === "pay" ? "Payment: " + str(e.what) : e.what, e.kind === "pay" ? "Settle up" : e.cat, whoName(e.paidBy), e.orig, e.cur, r2x(entryRate(e)), r2(num(e.aud, 0)), r2(num(sh[MEID], 0)), r2(num(sh[OTID], 0)), e.kind === "pay" ? "" : modeName(e), e.note]);
+      var o = spOwn(e);
+      rows.push([e.date, e.kind === "pay" ? "Payment: " + payTitle(e) : e.what, e.kind === "pay" ? "Settle up" : e.cat, whoName(e.paidBy), e.orig, e.cur, o[MEID], o[OTID], e.kind === "pay" ? "" : modeName(e), e.note]);
     });
-    var b = spBalance();
-    rows.push([]); rows.push(["Balance", owedLine(b), "", "", "", "", "", r2(Math.abs(b))]);
+    var bs = spBals();
+    rows.push([]);
+    if (!bs.length) rows.push(["Balance", "All square"]);
+    bs.forEach(function (b) { rows.push(["Balance in " + b.cur, owedLine(b.v), "", "", Math.abs(b.v), b.cur]); });
     shareFile(new File(["﻿" + rows.map(function (r) { return r.map(q).join(","); }).join("\r\n")], "shared-expenses.csv", { type: "text/csv" }));
   }
+  /* Settle up one currency at a time, like Splitwise without conversion: pick the currency, and the amount
+     starts at what is owed in it. */
   function settleSheet() {
-    var sh = S.sheet, e = sh.id ? spGet(sh.id) : null, b = spBalance();
-    if (!sh.from) sh.from = e ? e.paidBy : b < 0 ? MEID : OTID;
-    if (!sh.cur) sh.cur = e ? e.cur || "AUD" : "AUD";
-    var from = sh.from, to = from === MEID ? OTID : MEID, c = sh.cur, rate = e && e.cur === c ? entryRate(e) : rateOf(c);
-    var dig = 2; try { dig = new Intl.NumberFormat("en", { style: "currency", currency: c }).resolvedOptions().maximumFractionDigits; } catch (er) { dig = 2; }
-    var amt0 = sh.amt !== undefined ? sh.amt : e ? (e.cur === c ? e.orig : r2(e.aud * rate)) : Math.round(Math.abs(b) * (c === "AUD" ? 1 : rate) * Math.pow(10, dig)) / Math.pow(10, dig);
-    var inA = h("span", { class: "val" }, "");
-    function upd() { var a = num($("#st-amt").value, 0); inA.textContent = c !== "AUD" && a ? "About " + a2(a / rate) : ""; }
+    var sh = S.sheet, e = sh.id ? spGet(sh.id) : null, bs = spBals();
+    if (!sh.cur) sh.cur = e ? e.cur || "AUD" : bs[0] ? bs[0].cur : "AUD";
+    var c = sh.cur, bc = spBalIn(c);
+    if (!sh.from) sh.from = e ? e.paidBy : bc < 0 ? MEID : OTID;
+    var from = sh.from, to = from === MEID ? OTID : MEID, rate = e && e.cur === c ? entryRate(e) : rateOf(c);
+    var amt0 = sh.amt !== undefined ? sh.amt : e ? (e.cur === c ? e.orig : "") : rcur(Math.abs(bc), c);
     var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
       ev.preventDefault();
-      var a = num($("#st-amt").value, 0), aud = r2(a / rate);
+      var a = rcur($("#st-amt").value, c), aud = r2(a / (c === "AUD" ? 1 : rate));
       if (a <= 0) { toast("Add the amount."); return; }
-      var s = {}; s[from] = 0; s[to] = aud;
-      spPut(sh.id || spNewId(), { kind: "pay", what: $("#st-what").value.trim().slice(0, 120) || (from === MEID ? "You paid " + OTHER : OTHER + " paid you"), date: $("#st-date").value || toIso(today()), cur: c, orig: a, rate: c === "AUD" ? 1 : r2x(rate), aud: aud, paidBy: from, shares: s, mode: "full", cat: "Other", del: false });
-      toast("Settled " + a2(aud)); closeSheet();
+      var s2 = {}; s2[from] = 0; s2[to] = aud;
+      spPut(sh.id || spNewId(), { kind: "pay", what: $("#st-what").value.trim().slice(0, 120), date: $("#st-date").value || toIso(today()), cur: c, orig: a, rate: c === "AUD" ? 1 : r2x(rate), aud: aud, paidBy: from, shares: s2, mode: "full", cat: "Other", del: false });
+      toast("Settled " + spAmt(a, c)); closeSheet();
     } },
+      bs.length > 1 && !e ? h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Which balance"), segBtns("Which currency", bs.map(function (x) { return [x.cur, spAmt(Math.abs(x.v), x.cur)]; }), c, function (v) { sh.cur = v; sh.from = null; sh.amt = undefined; drawSheet(); })) : null,
       h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid whom"), segBtns("Who paid", [[MEID, "You paid " + OTHER], [OTID, OTHER + " paid you"]], from, function (v) { sh.from = v; sh.amt = $("#st-amt").value; drawSheet(); })),
       list([
-        h("div", { class: "frow" }, h("label", { for: "st-amt" }, "Amount"), h("input", { type: "number", id: "st-amt", min: "0", step: "any", inputmode: "decimal", required: true, value: amt0 ? String(amt0) : "", oninput: upd })),
-        h("div", { class: "frow" }, h("label", { for: "st-cur" }, "Currency"), h("select", { id: "st-cur", onchange: function () { sh.cur = this.value; sh.amt = undefined; drawSheet(); }, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(c))),
-        c !== "AUD" ? h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), inA) : null,
-        h("div", { class: "frow" }, h("label", { for: "st-what" }, "Note"), h("input", { type: "text", id: "st-what", placeholder: "Wise transfer, cash", maxlength: "120", value: e ? str(e.what) : "" })),
-        h("div", { class: "frow" }, h("label", { for: "st-date" }, "Date"), h("input", { type: "date", id: "st-date", value: e ? e.date : toIso(today()) }))].filter(Boolean)),
-      c !== "AUD" ? h("p", { class: "gf", style: "margin:-10px 4px 0" }, e && e.cur === c ? "Rate saved with this payment: A$1 is " + fmtRate(rate) + " " + c + "." : rateNoteText(c)) : null,
-      h("p", { class: "gf", style: "margin:0" }, !b ? "You're all square." : owedLine(b) + " " + a2(Math.abs(b)) + " right now."),
+        h("div", { class: "frow" }, h("label", { for: "st-amt" }, "Amount"), h("input", { type: "number", id: "st-amt", min: "0", step: "any", inputmode: "decimal", required: true, value: amt0 ? String(amt0) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "st-cur" }, "Currency"), h("select", { id: "st-cur", onchange: function () { sh.cur = this.value; if (!e) sh.from = null; sh.amt = undefined; drawSheet(); }, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(c))),
+        h("div", { class: "frow" }, h("label", { for: "st-what" }, "Note"), h("input", { type: "text", id: "st-what", placeholder: "Wise transfer, cash", maxlength: "120", value: e && e.what !== payTitle(e) ? str(e.what) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "st-date" }, "Date"), h("input", { type: "date", id: "st-date", value: e ? e.date : toIso(today()) }))]),
+      h("p", { class: "gf", style: "margin:0" }, !bs.length ? "You're all square." : (bc ? "In " + c + ": " + owedLine(bc).replace(/^You/, "you") + " " + spAmt(Math.abs(bc), c) + "." : "Nothing is owed in " + c + ".") + (bs.length > (bc ? 1 : 0) ? " " + balWords(bs.filter(function (x) { return x.cur !== c; })) + "." : "")),
       h("button", { class: "btn", type: "submit" }, e ? "Save" : "Record payment"),
       e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted the payment", function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null);
-    setTimeout(upd, 0);
-    return [shead("check", "trip", "Settle up", "Log money sent between you, in any currency, so the balance goes back to zero"), form];
+    return [shead("check", "trip", "Settle up", "Each currency is settled on its own, with no conversion"), form];
   }
 
   /* ---------- receipt photos ----------
@@ -2318,8 +2364,8 @@
       tasks: todos().map(function (x) { return { id: x.id, text: x.text, due: x.due, done: x.done, who: x.who, note: x.note || undefined, booking: x.item }; }),
       packing: T.packing ? { plan: T.packing.plan, cabinLimits: T.packing.cabin, items: packItems().map(function (x) { return [x.grp, x.text, x.note, PK_TAG[x.tag], x.done ? "ticked" : "not yet"].join(" | "); }) } : undefined,
       money: { paidAUD: Math.round(t.paid), stillToPayAUD: Math.round(t.lo) + (t.hi > t.lo ? " to " + Math.round(t.hi) : ""), wholeTripAUD: Math.round(t.paid + t.lo) + (t.hi > t.lo ? " to " + Math.round(t.paid + t.hi) : ""),
-        spentOnTripAUD: Math.round(t.spentAll), samOwesAUD: samOwes(), ratesPerAUD: fxSnapshot(), recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
-      sam: { balanceAUD: spBalance(), meaning: owedLine(spBalance()), shared: spAll().slice(0, 40).map(function (e) { return { what: e.what, date: e.date, kind: e.kind, paidBy: nameOf(e.paidBy), totalAUD: e.aud, myShareAUD: num((e.shares || {})[MEID], 0) }; }), settledBeforeTrip: (T.ledger || []).filter(function (l) { return l.settled; }).map(function (l) { return l.text; }) },
+        spentOnTripAUD: Math.round(t.spentAll), sharedBalanceRoughAUD: samOwes(), ratesPerAUD: fxSnapshot(), recentSpending: spends().slice(0, 15).map(function (s) { return [s.date, s.what, s.cat, "A$" + s.amount].join(", "); }) },
+      sam: { balanceByCurrency: spBals().map(function (b) { return { currency: b.cur, amount: Math.abs(b.v), meaning: owedLine(b.v) }; }), note: "Shared expenses are split and settled in the currency paid, with no conversion.", shared: spAll().slice(0, 40).map(function (e) { var o = spOwn(e); return { what: e.what, date: e.date, kind: e.kind, paidBy: nameOf(e.paidBy), amount: e.orig, currency: e.cur, myPart: o[MEID], otherPart: o[OTID] }; }), settledBeforeTrip: (T.ledger || []).filter(function (l) { return l.settled; }).map(function (l) { return l.text; }) },
       info: T.info
     });
   }
