@@ -1262,6 +1262,41 @@ body::before { transition: none; }
 .sp-q { display: grid; gap: 8px; }
 .sp-q .lb2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--sec); text-transform: uppercase; letter-spacing: .04em; }
 .sp-res { margin: 0; font-size: 17px; font-weight: 700; color: var(--accent); min-height: 1.2em; }
+.splitc .sp-loc { margin: 0; font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, .72); font-variant-numeric: tabular-nums; }
+.splitc .btn .ic svg { width: 16px; height: 16px; }
+.splitc .btn.sp-ico { width: 40px; padding: 0; justify-content: center; }
+.splitc .btn.sp-ico .ic svg { width: 19px; height: 19px; }
+.sp-tt { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.sp-clip { flex: none; color: var(--sec); }
+.sp-clip svg { width: 14px; height: 14px; }
+.sp-search { width: 100%; margin: 0 0 10px; padding: 10px 14px; border: 0; border-radius: 14px; font: inherit; font-size: 16px; color: var(--ink); background: color-mix(in srgb, var(--card) 82%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: var(--glass-edge, none), 0 6px 18px -12px rgba(12, 40, 24, .25); outline: 0; }
+.sp-search::placeholder { color: var(--ter); }
+.sp-filter { display: flex; align-items: center; gap: 10px; padding: 10px 16px; font-weight: 600; }
+.sp-filter > span:nth-child(2) { flex: 1; }
+.sp-tot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 14px 16px; }
+.sp-tot div { display: grid; gap: 2px; }
+.sp-tot small { font-size: 12px; font-weight: 600; color: var(--sec); }
+.sp-tot b { font: 750 20px/1.1 var(--round, var(--font)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sp-bar { display: grid; gap: 5px; margin-top: 4px; }
+.sp-bar i { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--lime, #C9F27A))); }
+.sp-bar em { font-style: normal; }
+.sp-in { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.sp-in input { min-width: 0; flex: 1; }
+.sp-in .u { flex: none; color: var(--sec); font-size: 15px; }
+.sp-in .u.l { order: -1; }
+.sp-left { font-weight: 600; }
+.sp-left.bad { color: #D9603B; }
+.sp-ratefoot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: -10px 4px 0; }
+.sp-ratefoot .link { flex: none; font-size: 14px; }
+#xs-note { min-height: 56px; }
+.sp-rc-add { display: inline-flex; align-items: center; gap: 8px; color: var(--blue); font-size: 17px; }
+.sp-rc-add .ic svg { width: 18px; height: 18px; }
+.cell.sp-rc { grid-template-columns: auto minmax(0, 1fr) auto; }
+.sp-thumb-b { padding: 0; border: 0; background: none; border-radius: 10px; overflow: hidden; width: 52px; height: 52px; box-shadow: 0 0 0 .5px var(--sep); }
+.sp-thumb { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--fill); }
+.sp-acts2 { display: grid; }
+.sp-acts2 .btn .ic svg { width: 17px; height: 17px; }
 .pfeat { display: grid; gap: 10px; margin: 18px 0 6px; }
 .pf-top { display: grid; gap: 8px; text-align: left; width: 100%; border: 0; font: inherit; color: var(--ink); background: var(--card); border-radius: 26px; padding: 18px 18px 16px; box-shadow: var(--shadow); cursor: pointer;
   background-image: linear-gradient(160deg, color-mix(in srgb, var(--c, var(--accent)) 14%, transparent), transparent 60%); }
@@ -1536,6 +1571,6 @@ body.swiping dialog.docview { border-radius: 28px 28px 0 0; overflow: hidden; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=f31d608879"></script>
+<script src="shell.js?v=8b4a858dc2"></script>
 </body>
 </html>

@@ -21,6 +21,10 @@ If the ledger in the trip files ever changes in a rebuild, the trip key changes 
 phones move to the new key and send their entries again by themselves, but update the
 `TRIP_KEY` secret below (**Copy trip key** in the app) so emails keep arriving.
 
+Receipt photos on shared expenses need one more step: run `supabase/receipts.sql` in the SQL
+Editor the same way. Until then a photo stays on the phone that took it and uploads by itself
+once the SQL has run.
+
 To use another project instead, tap **Use another project** in Info and enter its URL, public key
 and a trip key (or a setup code from the other phone). That wins over the built-in one.
 

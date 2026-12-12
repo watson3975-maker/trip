@@ -959,7 +959,7 @@
     }), cell({ cls: "blue", title: "Log spending", onclick: openSpend, trail: h("span") })]);
 
     var shared = spAll().reduce(function (a, e) { return a + myShare(e); }, 0);
-    var left = [splitCard(), splitGroup(6), total,
+    var left = [splitCard(), splitGroup(6), splitTotals(), total,
       group("Still to book", h("span", { class: "r" }, range(dueLo, dueHi)), list(due.map(amountCell)), "due"),
       group("Daily budget", h("span", { class: "r" }, range(t.bLo, t.bHi)), list(daysB.map(function (it) {
         return cell({ lead: tile("coins", it.ch), title: it.title, sub: it.price, trail: h("span", { class: "tr" }, range(it.low, it.high), chev()), onclick: function () { openItem(it.id); } });
@@ -973,9 +973,10 @@
       h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right))];
   }
 
-  /* ---------- Split: shared expenses between the two of us, synced to a private GitHub file ----------
-     Every entry: { kind: "exp" | "pay", what, date, cur, orig, aud, paidBy: "phil" | "sam", shares: { phil, sam } (A$ each one owes
-     for it), mode, cat, by, at, del }. A payment is the payer covering the receiver's whole share, so one formula gives the balance:
+  /* ---------- Split: shared expenses between the two of us, synced through Supabase (or a private GitHub file) ----------
+     Every entry: { kind: "exp" | "pay", what, note, date, cur, orig, rate (cur per A$1, saved at the time), aud, paidBy: "phil" | "sam",
+     shares: { phil, sam } (A$ each one owes for it), mode: half | full | exact | pct | units, split: { phil, sam } (the numbers typed
+     for exact, percent or shares), cat, rcpt (receipt photo id), log: [{ t, by, a, c }] (activity), by, ed, at, made, del }. A payment is the payer covering the receiver's whole share, so one formula gives the balance:
      what Sam owes Phil = sum of shares.sam where Phil paid, minus shares.phil where Sam paid.
      Entries merge by id, newest `at` wins, deletes are kept as del:true so they reach the other phone. */
   var MEID = PR ? "sam" : "phil", OTID = PR ? "phil" : "sam";
@@ -1020,12 +1021,36 @@
     return r2(s);
   }
   function myShare(e) { return e.kind === "exp" && !e.pre ? num((e.shares || {})[MEID], 0) : 0; }
+  /* Amount as typed, in its own currency: "35,000 KRW" or "A$42.50". */
+  function spAmt(n, c) {
+    n = num(n, 0);
+    if (!c || c === "AUD") return "A$" + n.toLocaleString("en-AU", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    return n.toLocaleString("en-AU", { maximumFractionDigits: n >= 1000 ? 0 : 2 }) + " " + c;
+  }
+  function a2(n) { return "A$" + num(n, 0).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* What changed between two versions of an entry, in a few plain words, for the activity list. */
+  function spDiff(a, b) {
+    var ch = [], sa = a.shares || {}, sb = b.shares || {};
+    if (str(a.what) !== str(b.what)) ch.push("name");
+    if (num(a.orig, 0) !== num(b.orig, 0) || str(a.cur) !== str(b.cur)) ch.push(spAmt(a.orig, a.cur) + " to " + spAmt(b.orig, b.cur));
+    else if (num(a.aud, 0) !== num(b.aud, 0)) ch.push("rate");
+    if (a.paidBy !== b.paidBy) ch.push("who paid");
+    var moved = num(a.orig, 0) !== num(b.orig, 0) || str(a.cur) !== str(b.cur) || num(a.aud, 0) !== num(b.aud, 0);
+    if (a.mode !== b.mode || (!moved && (num(sa.phil, 0) !== num(sb.phil, 0) || num(sa.sam, 0) !== num(sb.sam, 0)))) ch.push("split");
+    if (str(a.cat) !== str(b.cat)) ch.push("type " + str(b.cat));
+    if (str(a.date) !== str(b.date) && b.date) ch.push("date " + fds(b.date));
+    if (str(a.note) !== str(b.note)) ch.push("note");
+    if (str(a.rcpt) !== str(b.rcpt)) ch.push(b.rcpt ? "receipt added" : "receipt removed");
+    return ch;
+  }
   function spPut(id, data) {
-    var prev = SP.entries[id] || seedEntries()[id] || {}, o = {}, k;
+    var seed = seedEntries()[id], prev = SP.entries[id] || seed || {}, isNew = !SP.entries[id] && !seed, o = {}, k;
     for (k in prev) o[k] = prev[k];
     for (k in data) o[k] = data[k];
     o.at = Date.now(); o.by = o.by || MEID; o.ed = MEID;
     if (!o.made) o.made = o.at;
+    var act = isNew ? "add" : o.del && !prev.del ? "del" : !o.del && prev.del ? "undel" : "edit", ch = act === "edit" ? spDiff(prev, o) : [];
+    if (act !== "edit" || ch.length) { var lg = (prev.log || []).slice(-14); lg.push({ t: o.at, by: MEID, a: act, c: ch.slice(0, 4) }); o.log = lg; }
     SP.entries[id] = o; SP.dirty[id] = o.at; spSave(); paint(); spSync(true);
   }
   function spNewId() { return MEID + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -1097,7 +1122,7 @@
       if (ch === true) paint();
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
-      if (sb) inboxPull(sb);
+      if (sb) { inboxPull(sb); rcUpload(sb); }
       SP.fails = 0; SP.last = Date.now(); spSave(); SP.status = "ok"; SP.msg = ""; if (S.view === "money" || S.view === "today" || S.view === "info") paint();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
@@ -1125,35 +1150,88 @@
 
   /* ---------- Split UI ---------- */
   var CAT_IC = { Food: "coins", Transport: "train", Activities: "ticket", Shopping: "bag", Stay: "bed", Other: "doc" };
+  var SPCATS = ["Food", "Transport", "Stay", "Activities", "Shopping", "Other"];
   function owedLine(b) { return !b ? "All square" : b > 0 ? OTHER + " owes you" : "You owe " + OTHER; }
+  function whoName(id) { return id === MEID ? ME : OTHER; }
+  /* Split methods, like Splitwise: the raw numbers typed for exact, percent and shares are kept in e.split, by person. */
+  function spModes(payer) {
+    var other = payer === MEID ? OTID : MEID;
+    return [["half", "Equally", "Half each", "coins"],
+      ["full", other === MEID ? "All on you" : "All on " + OTHER, (payer === MEID ? "You" : OTHER) + " paid for " + (other === MEID ? "you" : OTHER) + " only", "wallet"],
+      ["exact", "Exact amounts", "Type what each of you had", "doc"],
+      ["pct", "Percentages", "Like 60 and 40", "spark"],
+      ["units", "Shares", "Like 2 to 1, for nights or people", "check2"]];
+  }
+  function modeName(e) { var m = spModes(e.paidBy).filter(function (x) { return x[0] === (e.mode || "half"); })[0]; return m ? m[1] : "Equally"; }
+  /* The rate an entry was saved at: units of its currency per A$1. Old entries only have orig and aud. */
+  function entryRate(e) { return e.cur === "AUD" ? 1 : num(e.rate, 0) || (num(e.orig, 0) && num(e.aud, 0) ? e.orig / e.aud : rateOf(e.cur)); }
+  function fmtRate(r) { return r >= 100 ? r.toLocaleString("en-AU", { maximumFractionDigits: 2 }) : r.toLocaleString("en-AU", { maximumSignificantDigits: 5 }); }
+
   function splitCard(compact) {
-    var b = spBalance(), st = SP.status;
+    var b = spBalance(), st = SP.status, ac = activeChapter(), P = phaseNow(), lc = P.phase === "during" && ac ? ac.cur : "";
+    var local = b && lc && lc !== "AUD" && (FX.rates && FX.rates[lc] || storedRate(lc)) ? "About " + spAmt(Math.round(Math.abs(b) * rateOf(lc)), lc) + " at today's rate" : "";
     return h("section", { class: "splitc" + (compact ? " sm" : ""), "data-anchor": "sam" },
       h("div", { class: "sp-top" }, h("span", { class: "k" }, "Split with " + OTHER),
         h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine())),
       h("p", { class: "sp-who" }, owedLine(b)),
       h("p", { class: "sp-v" }, "A$" + Math.floor(Math.abs(b) + 1e-9).toLocaleString("en-AU"), h("small", null, "." + ("0" + Math.round(Math.abs(b) * 100) % 100).slice(-2))),
+      local ? h("p", { class: "sp-loc" }, local) : null,
       h("div", { class: "sp-acts" },
         h("button", { class: "btn sm", type: "button", onclick: function () { openSplit(); } }, ic("plus"), "Add expense"),
-        h("button", { class: "btn sm ghost", type: "button", disabled: !b || null, onclick: openSettle }, "Settle up")));
+        h("button", { class: "btn sm ghost", type: "button", disabled: !b || null, onclick: openSettle }, "Settle up"),
+        h("button", { class: "btn sm ghost sp-ico", type: "button", onclick: openActivity, "aria-label": "Activity", title: "Activity" }, ic("clock"))));
   }
   function spCell(e) {
     var sh = e.shares || {}, mine = e.paidBy === MEID, amt = mine ? num(sh[OTID], 0) : num(sh[MEID], 0);
-    var orig = e.cur && e.cur !== "AUD" ? Number(e.orig).toLocaleString("en-AU") + " " + e.cur : money(e.aud);
-    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + ", " + fd(e.date)
-      : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.date ? ", " + fds(e.date) : "");
-    var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, money(e.aud))
+    var orig = spAmt(e.orig, e.cur);
+    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + (e.cur && e.cur !== "AUD" ? " " + orig : "") + ", " + fd(e.date)
+      : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.date ? ", " + fds(e.date) : "") + (e.mode && e.mode !== "half" && e.mode !== "full" ? ", " + modeName(e).toLowerCase() : "");
+    var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, a2(e.aud))
       : e.open ? h("span", { class: "tr" }, h("span", { class: "tag s-tobook" }, "Add price"), chev())
       : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
-      : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), r2(amt).toLocaleString("en-AU", { style: "currency", currency: "AUD", currencyDisplay: "narrowSymbol" }).replace("$", "A$"));
-    return cell({ lead: tile(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins", "trip"), title: str(e.what) || (e.kind === "pay" ? "Settled up" : "Expense"), sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+      : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), a2(amt));
+    var title = h("span", { class: "sp-tt" }, str(e.what) || (e.kind === "pay" ? "Settled up" : "Expense"), e.rcpt ? ic("clip", "sp-clip") : null, e.note ? ic("doc", "sp-clip") : null);
+    var c = cell({ lead: tile(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins", "trip"), title: title, sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+    c.setAttribute("data-q", [e.what, e.note, e.cat, e.cur, e.date ? fd(e.date) : "", e.kind === "pay" ? "settled payment" : ""].join(" ").toLowerCase());
+    return c;
   }
   function splitGroup(limit) {
-    var all = spAll(), shown = limit && !S.spAll ? all.slice(0, limit) : all;
-    var kids = shown.map(spCell);
+    var every = spAll(), cat = S.spCat, all = cat ? every.filter(function (e) { return e.kind === "exp" && (e.cat || "Other") === cat; }) : every;
+    var shown = limit && !S.spAll ? all.slice(0, limit) : all;
+    var kids = [], q = null;
+    if (S.spAll && every.length > 6) {
+      q = h("input", { type: "search", class: "sp-search", placeholder: "Search shared expenses", "aria-label": "Search shared expenses", oninput: function () {
+        var v = q.value.trim().toLowerCase(), n = 0;
+        Array.prototype.forEach.call(document.querySelectorAll('[data-anchor="split"] [data-q]'), function (el) { var hit = !v || el.getAttribute("data-q").indexOf(v) >= 0; el.hidden = !hit; if (hit) n++; });
+        var none = document.querySelector('[data-anchor="split"] .sp-none'); if (none) none.hidden = n > 0;
+      } });
+    }
+    if (cat) kids.push(h("div", { class: "sp-filter" }, tile(CAT_IC[cat] || "coins", "trip"), h("span", null, "Only " + cat), h("button", { type: "button", class: "link", onclick: function () { S.spCat = null; paint(true); } }, "Show all")));
+    kids = kids.concat(shown.map(spCell));
+    if (q) kids.push(h("p", { class: "gf sp-none", hidden: true, style: "padding:14px 16px" }, "Nothing matches."));
     if (all.length > shown.length) kids.push(cell({ cls: "blue", title: "Show all " + all.length, onclick: function () { S.spAll = true; paint(true); }, trail: h("span") }));
-    if (!all.length) kids.push(h("p", { class: "gf", style: "padding:14px 16px" }, "Nothing shared yet. Paid for dinner? Add it and the app keeps the score."));
-    return group("Shared expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), list(kids), "split");
+    else if (S.spAll && limit && every.length > limit && !cat) kids.push(cell({ cls: "blue", title: "Show fewer", onclick: function () { S.spAll = false; paint(true); }, trail: h("span") }));
+    if (!all.length) kids.push(h("p", { class: "gf", style: "padding:14px 16px" }, cat ? "No shared " + cat.toLowerCase() + " yet." : "Nothing shared yet. Paid for dinner? Add it and the app keeps the score."));
+    return group("Shared expenses", h("span", { class: "r" }, plural(all.length, "entry", "entries")), [q, list(kids)], "split");
+  }
+  /* Totals by type, like Splitwise's charts: the whole trip, what you paid, your share, then each type with a bar. */
+  function splitTotals() {
+    var tot = 0, paid = 0, mine = 0, by = {}, n = 0;
+    spAll().forEach(function (e) {
+      if (e.kind !== "exp" || e.open) return;
+      var a = num(e.aud, 0), m = num((e.shares || {})[MEID], 0), c = e.cat || "Other";
+      tot += a; mine += m; if (e.paidBy === MEID) paid += a; n++;
+      by[c] = by[c] || { t: 0, m: 0, n: 0 }; by[c].t += a; by[c].m += m; by[c].n++;
+    });
+    if (!n) return null;
+    var max = 0; Object.keys(by).forEach(function (c) { if (by[c].t > max) max = by[c].t; });
+    var cats = Object.keys(by).sort(function (x, y) { return by[y].t - by[x].t; });
+    var head = h("div", { class: "sp-tot" }, [["Spent together", tot], ["You paid", paid], ["Your share", mine]].map(function (x) { return h("div", null, h("small", null, x[0]), h("b", null, money(x[1]))); }));
+    return group("Shared spending by type", null, list([head].concat(cats.map(function (c) {
+      var o = by[c];
+      return cell({ lead: tile(CAT_IC[c] || "coins", "trip"), title: c, sub: h("span", { class: "sp-bar" }, h("i", { style: "width:" + Math.max(4, Math.round(o.t / max * 100)) + "%" }), h("em", null, plural(o.n, "entry", "entries") + ", your share " + money(o.m))),
+        trail: h("span", { class: "tr", style: "color:var(--ink);font-weight:600" }, money(o.t), chev()), onclick: function () { S.spCat = c; S.spAll = true; paint(true); setTimeout(function () { var g = $('[data-anchor="split"]'); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); } });
+    }))), "split-types", "In A$, at the rate saved with each expense. Tap a type to see its entries.");
   }
   function oldLedger() {
     var done = (T.ledger || []).filter(function (l) { return l.settled; });
@@ -1163,84 +1241,329 @@
   }
   function openSplit(id) { S.sheet = { t: "split", id: id || null, paidBy: null, mode: null }; showSheet(); if (!id) autoFocus("#xs-amt"); }
   function openSettle(id) { S.sheet = { t: "settle", id: typeof id === "string" ? id : null }; showSheet(); }
+  function openActivity() { S.sheet = { t: "activity" }; showSheet(); }
   function segBtns(label, opts, cur, fn) {
     return h("div", { class: "seg", role: "group", "aria-label": label }, opts.map(function (o) {
       return h("button", { type: "button", "aria-pressed": String(cur === o[0]), onclick: function () { fn(o[0]); } }, o[1]);
     }));
+  }
+  /* Tap to pick, in the same style as a booking's status card. */
+  function modePick(sh, payer, redraw) {
+    var M = spModes(payer), cur = M.filter(function (x) { return x[0] === sh.mode; })[0] || M[0], open = !!sh.modeOpen;
+    var head = h("button", { type: "button", class: "stp-h", "aria-expanded": String(open), onclick: function () { sh.modeOpen = !open; redraw(false); } },
+      h("span", { class: "stp-ic s-payhotel" }, ic(cur[3])), h("span", { class: "stp-t" }, h("small", null, "Split"), h("b", null, cur[1])),
+      h("span", { class: "stp-c" }, open ? "Close" : "Change", ic("chev")));
+    var lst = open ? h("div", { class: "stp-list", role: "listbox", "aria-label": "How to split" }, M.map(function (m) {
+      var on = m[0] === cur[0];
+      return h("button", { type: "button", role: "option", "aria-selected": String(on), class: on ? "on" : null, onclick: function () { sh.modeOpen = false; var ch = sh.mode !== m[0]; sh.mode = m[0]; redraw(ch); } },
+        h("span", { class: "stp-ic" }, ic(m[3])), h("span", { class: "stp-t" }, h("b", null, m[1]), h("small", null, m[2])), on ? ic("check", "stp-ok") : null);
+    })) : null;
+    return h("div", { class: "stp" + (open ? " open" : "") }, head, lst);
+  }
+  function rateHint(src, date, cur) {
+    if (!cur || cur === "AUD") return "";
+    if (src === "own") return "Your own rate. It stays with this expense.";
+    if (src === "saved") return "The rate saved with this expense.";
+    if (src === "day" && date) return "Rate on " + fd(date) + ", from the daily reference rates.";
+    if (src === "dayfail" && date) return "No rate for " + fd(date) + " yet, so this uses today's. " + rateNoteText(cur);
+    return rateNoteText(cur);
   }
   function splitSheet() {
     var sh = S.sheet, e = sh.id ? spGet(sh.id) : null;
     var ac = activeChapter(), P = phaseNow(), cur0 = e ? e.cur : P.phase === "during" && ac ? ac.cur : "AUD";
     if (!sh.paidBy) sh.paidBy = e ? e.paidBy : MEID;
     if (!sh.mode) sh.mode = e ? e.mode || "half" : "half";
-    var payer = sh.paidBy, other = payer === MEID ? OTID : MEID;
-    var out = h("span", { class: "val" }, ""), shareOut = h("p", { class: "sp-res" }, "");
+    if (sh.rcpt === undefined) sh.rcpt = sh.rcpt0 = e && e.rcpt || null;
+    var k = sh.keep || {}, curNow = k["xs-cur"] || cur0, dateNow = k["xs-date"] || (e ? e.date : toIso(today()));
+    if (sh.rate === undefined) {
+      if (e && curNow === e.cur && e.cur !== "AUD") { sh.rate = entryRate(e); sh.rateSrc = "saved"; }
+      else { sh.rate = rateOf(curNow); sh.rateSrc = "live"; }
+    }
+    var payer = sh.paidBy, other = payer === MEID ? OTID : MEID, raw = (e && e.split) || {};
+    var out = h("span", { class: "val" }, ""), shareOut = h("p", { class: "sp-res" }, ""), partNote = h("p", { class: "gf sp-left", style: "margin:0" }, "");
+    function rateNow(c) { var r = num($("#xs-rate-in") && $("#xs-rate-in").value, 0); return c === "AUD" ? 1 : r > 0 ? r : rateOf(c); }
     function vals() {
-      var a = num($("#xs-amt").value, 0), c = $("#xs-cur").value, rate = rateOf(c), aud = r2(a / rate), s = {};
+      var a = num($("#xs-amt").value, 0), c = $("#xs-cur").value, rate = rateNow(c), aud = r2(a / rate), s = {}, sp = null, ok = true, msg = "";
+      var p1 = num($("#xs-p1") && $("#xs-p1").value, 0), p2 = num($("#xs-p2") && $("#xs-p2").value, 0);
       if (sh.mode === "full") { s[payer] = 0; s[other] = aud; }
-      else if (sh.mode === "exact") { var mineO = Math.min(a, num($("#xs-mine") && $("#xs-mine").value, 0)), m = r2(mineO / rate); s[MEID] = m; s[OTID] = r2(aud - m); }
-      else { s.phil = r2(aud / 2); s.sam = r2(aud - s.phil); }
-      return { a: a, c: c, aud: aud, s: s };
+      else if (sh.mode === "exact") {
+        var left = r2(a - p1 - p2); sp = {}; sp[MEID] = p1; sp[OTID] = p2;
+        if (a && Math.abs(left) >= 0.01) { ok = false; msg = left > 0 ? spAmt(left, c) + " still to share out" : spAmt(-left, c) + " too much"; }
+        s[MEID] = r2(Math.min(a, p1) / rate); s[OTID] = r2(aud - s[MEID]);
+      } else if (sh.mode === "pct") {
+        var lp = r2(100 - p1 - p2); sp = {}; sp[MEID] = p1; sp[OTID] = p2;
+        if (Math.abs(lp) >= 0.01) { ok = false; msg = lp > 0 ? lp + "% still to share out" : -lp + "% too much"; }
+        s[MEID] = r2(aud * Math.min(100, p1) / 100); s[OTID] = r2(aud - s[MEID]);
+      } else if (sh.mode === "units") {
+        sp = {}; sp[MEID] = p1; sp[OTID] = p2;
+        if (!(p1 + p2 > 0)) { ok = false; msg = "Give at least one share"; s[MEID] = r2(aud / 2); s[OTID] = r2(aud - s[MEID]); }
+        else { s[MEID] = r2(aud * p1 / (p1 + p2)); s[OTID] = r2(aud - s[MEID]); }
+      } else { s.phil = r2(aud / 2); s.sam = r2(aud - s.phil); }
+      return { a: a, c: c, rate: rate, aud: aud, s: s, sp: sp, ok: ok, msg: msg };
     }
     function upd() {
       var v = vals();
-      out.textContent = v.a && v.c !== "AUD" ? "About " + money(v.aud) : "";
-      var rn = $("#xs-rate"); if (rn) rn.textContent = rateNoteText(v.c);
+      out.textContent = v.a && v.c !== "AUD" ? "About " + a2(v.aud) : "";
+      var rn = $("#xs-rate"); if (rn) rn.textContent = rateHint(sh.rateSrc, $("#xs-date").value || dateNow, v.c);
+      var use = $("#xs-rate-live"); if (use) use.hidden = !(v.c !== "AUD" && Math.abs(v.rate - rateOf(v.c)) / rateOf(v.c) > 0.0005);
+      partNote.textContent = v.msg || (sh.mode === "exact" || sh.mode === "pct" || sh.mode === "units" ? "You " + a2(v.s[MEID]) + ", " + OTHER + " " + a2(v.s[OTID]) + "." : "");
+      partNote.classList.toggle("bad", !v.ok);
       var owe = payer === MEID ? v.s[OTID] : v.s[MEID];
-      shareOut.textContent = !v.a ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + "A$" + owe.toFixed(2) + ".";
+      shareOut.textContent = !v.a ? "" : !v.ok ? "" : !owe ? "Nobody owes anything for this." : (payer === MEID ? OTHER + " owes you " : "You owe " + OTHER + " ") + a2(owe) + ".";
     }
-    function rerender() { var keep = {}; ["xs-amt", "xs-cur", "xs-what", "xs-cat", "xs-date", "xs-mine"].forEach(function (k) { var el = $("#" + k); if (el) keep[k] = el.value; }); sh.keep = keep; drawSheet(); }
-    var k = sh.keep || {};
-    var mineVal = k["xs-mine"] !== undefined ? k["xs-mine"] : e && e.mode === "exact" ? String(r2(num((e.shares || {})[MEID], 0) * rateOf(e.cur))) : "";
+    function rerender(dropParts) { var keep = {}; ["xs-amt", "xs-cur", "xs-what", "xs-cat", "xs-date", "xs-p1", "xs-p2", "xs-note", "xs-rate-in"].forEach(function (id) { var el = $("#" + id); if (el && !(dropParts && /^xs-p/.test(id))) keep[id] = el.value; }); sh.keep = keep; drawSheet(); }
+    /* exact and percent: typing one part fills in the other, so the two always add up */
+    function partInput(id, val, unit, otherId) {
+      return h("span", { class: "sp-in" }, h("input", { type: "number", id: id, min: "0", step: "any", inputmode: "decimal", placeholder: "0", value: val, oninput: function () {
+        if (otherId && (sh.mode === "exact" || sh.mode === "pct")) {
+          var total = sh.mode === "pct" ? 100 : num($("#xs-amt").value, 0), mine = num(this.value, 0), o = $("#" + otherId);
+          if (o && total) o.value = String(Math.max(0, r2(total - mine)));
+        }
+        upd();
+      } }), h("span", { class: "u" }, unit));
+    }
+    function partVal(id, who) {
+      if (k[id] !== undefined) return k[id];
+      if (e && e.mode === sh.mode && raw[who] !== undefined) return String(raw[who]);
+      if (e && e.mode === "exact" && sh.mode === "exact" && !e.split) { var m = r2(num((e.shares || {})[MEID], 0) * entryRate(e)); return String(who === MEID ? m : r2(num(e.orig, 0) - m)); }
+      if (sh.mode === "pct") return "50";
+      if (sh.mode === "units") return "1";
+      return "";
+    }
+    var parts = null;
+    if (sh.mode === "exact" || sh.mode === "pct" || sh.mode === "units") {
+      var unit = sh.mode === "pct" ? "%" : sh.mode === "units" ? "shares" : curNow;
+      parts = list([
+        h("div", { class: "frow" }, h("label", { for: "xs-p1" }, "You"), partInput("xs-p1", partVal("xs-p1", MEID), unit, "xs-p2")),
+        h("div", { class: "frow" }, h("label", { for: "xs-p2" }, OTHER), partInput("xs-p2", partVal("xs-p2", OTID), unit, "xs-p1"))]);
+    }
+    function pickRate(date, c) {
+      if (c === "AUD" || sh.rateSrc === "own") return;
+      var t = toIso(today());
+      if (!date || date >= t) { sh.rate = rateOf(c); sh.rateSrc = "live"; var ri = $("#xs-rate-in"); if (ri) ri.value = String(r2x(sh.rate)); upd(); return; }
+      var ask = date + c; sh.rateAsk = ask;
+      fxOnDay(date, c).then(function (r) {
+        if (!S.sheet || S.sheet !== sh || sh.rateAsk !== ask || sh.rateSrc === "own") return;
+        var ri = $("#xs-rate-in");
+        if (r) { sh.rate = r; sh.rateSrc = "day"; } else { sh.rate = rateOf(c); sh.rateSrc = "dayfail"; }
+        if (ri) ri.value = String(r2x(sh.rate)); upd();
+      });
+    }
+    var rateRow = curNow !== "AUD" ? h("div", { class: "frow" }, h("label", { for: "xs-rate-in" }, "Rate"),
+      h("span", { class: "sp-in" }, h("span", { class: "u l" }, "A$1 ="), h("input", { type: "number", id: "xs-rate-in", min: "0", step: "any", inputmode: "decimal", value: k["xs-rate-in"] !== undefined ? k["xs-rate-in"] : String(r2x(sh.rate)), oninput: function () { sh.rateSrc = "own"; upd(); } }), h("span", { class: "u" }, curNow))) : null;
+    var rcRow = receiptRow(sh, rerender);
     var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
       ev.preventDefault();
       var v = vals(), what = $("#xs-what").value.trim();
       if (!what || v.a <= 0) { toast("Add what it was and the amount."); return; }
-      spPut(sh.id || spNewId(), { kind: "exp", what: what.slice(0, 120), date: $("#xs-date").value || toIso(today()), cur: v.c, orig: v.a, aud: v.aud, paidBy: payer, shares: v.s, mode: sh.mode, cat: $("#xs-cat").value, open: false, del: false });
-      toast(sh.id ? "Saved" : "Added " + money(v.aud)); closeSheet();
+      if (!v.ok) { toast(v.msg + "."); return; }
+      var rc = sh.rcpt || null;
+      if (rc && rc !== (e && e.rcpt)) rcQueue(rc);
+      var data = { kind: "exp", what: what.slice(0, 120), note: $("#xs-note").value.trim().slice(0, 600), date: $("#xs-date").value || toIso(today()), cur: v.c, orig: v.a, rate: v.c === "AUD" ? 1 : r2x(v.rate), aud: v.aud, paidBy: payer, shares: v.s, mode: sh.mode, split: v.sp, cat: $("#xs-cat").value, rcpt: rc, open: false, del: false };
+      spPut(sh.id || spNewId(), data);
+      toast(sh.id ? "Saved" : "Added " + a2(v.aud)); closeSheet();
     } },
       list([
-        h("div", { class: "frow" }, h("label", { for: "xs-amt" }, "Amount"), h("input", { type: "number", id: "xs-amt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: upd })),
-        h("div", { class: "frow" }, h("label", { for: "xs-cur" }, "Currency"), h("select", { id: "xs-cur", onchange: upd, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(k["xs-cur"] || cur0))),
+        h("div", { class: "frow" }, h("label", { for: "xs-amt" }, "Amount"), h("input", { type: "number", id: "xs-amt", min: "0", step: "any", inputmode: "decimal", required: true, placeholder: "0", value: k["xs-amt"] !== undefined ? k["xs-amt"] : e && e.orig ? String(e.orig) : "", oninput: function () {
+          if (sh.mode === "exact") { var p1 = $("#xs-p1"), p2 = $("#xs-p2"), a = num(this.value, 0); if (p1 && p2 && a) p2.value = String(Math.max(0, r2(a - num(p1.value, 0)))); }
+          upd();
+        } })),
+        h("div", { class: "frow" }, h("label", { for: "xs-cur" }, "Currency"), h("select", { id: "xs-cur", onchange: function () {
+          var c = this.value; sh.rateSrc = "live"; sh.rate = rateOf(c); rerender(); pickRate($("#xs-date").value, c);
+        }, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(curNow))),
+        rateRow,
         h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), out),
         h("div", { class: "frow" }, h("label", { for: "xs-what" }, "What"), h("input", { type: "text", id: "xs-what", placeholder: "Dinner in Hongdae", maxlength: "120", required: true, value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "" })),
-        h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, CATS.map(function (c) { return h("option", { value: c, selected: c === (k["xs-cat"] || (e ? e.cat : "Food")) }, c); }))),
-        h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: k["xs-date"] || (e ? e.date : toIso(today())) }))]),
-      h("p", { class: "gf", id: "xs-rate", style: "margin:-10px 4px 0" }, rateNoteText(k["xs-cur"] || cur0)),
+        h("div", { class: "frow" }, h("label", { for: "xs-cat" }, "Type"), h("select", { id: "xs-cat", style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, SPCATS.map(function (c) { return h("option", { value: c, selected: c === (k["xs-cat"] || (e ? e.cat : "Food")) }, c); }))),
+        h("div", { class: "frow" }, h("label", { for: "xs-date" }, "Date"), h("input", { type: "date", id: "xs-date", value: dateNow, onchange: function () { pickRate(this.value, $("#xs-cur").value); } }))].filter(Boolean)),
+      curNow !== "AUD" ? h("div", { class: "sp-ratefoot" }, h("p", { class: "gf", id: "xs-rate", style: "margin:0" }, rateHint(sh.rateSrc, dateNow, curNow)),
+        h("button", { type: "button", class: "link", id: "xs-rate-live", hidden: true, onclick: function () { sh.rateSrc = "live"; sh.rate = rateOf($("#xs-cur").value); $("#xs-rate-in").value = String(r2x(sh.rate)); upd(); } }, "Use today's rate")) : null,
       h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid"), segBtns("Who paid", [[MEID, "You"], [OTID, OTHER]], payer, function (v) { sh.paidBy = v; rerender(); })),
-      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Split"), segBtns("Split", [["half", "Half each"], ["full", other === MEID ? "All yours" : "All " + OTHER + "'s"], ["exact", "Exact"]], sh.mode, function (v) { sh.mode = v; rerender(); }),
-        sh.mode === "exact" ? list(h("div", { class: "frow" }, h("label", { for: "xs-mine" }, "Your part"), h("input", { type: "number", id: "xs-mine", min: "0", step: "any", inputmode: "decimal", placeholder: "In the same currency", value: mineVal, oninput: upd }))) : null,
-        h("p", { class: "gf", style: "margin:0" }, sh.mode === "full" ? (payer === MEID ? "You paid for " + OTHER + " only." : OTHER + " paid for you only.") : sh.mode === "exact" ? "Type your part. " + OTHER + " gets the rest." : "Split 50/50.")),
+      h("div", { class: "sp-q" }, modePick(sh, payer, rerender), parts, partNote),
       shareOut,
+      list([h("div", { class: "frow ta" }, h("textarea", { id: "xs-note", maxlength: "600", rows: "2", "aria-label": "Notes", placeholder: "Notes, like who ordered what" }, k["xs-note"] !== undefined ? k["xs-note"] : str(e && e.note))), rcRow]),
       h("button", { class: "btn", type: "submit" }, e ? "Save" : "Add expense"),
       e ? h("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
-        h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + new Date(e.made).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "")),
-        twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted", function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null);
+        h("p", { class: "gf", style: "margin:0" }, e.pre ? "From the old ledger." : "Added by " + (e.by === MEID ? "you" : OTHER) + (e.made ? ", " + whenText(e.made) : "")),
+        twoTap("xs-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted " + str(e.what), function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null,
+      e && e.log && e.log.length ? group("History", null, list(e.log.slice().reverse().slice(0, 8).map(function (l) { return logCell(l, e, true); }))) : null);
     setTimeout(upd, 0);
-    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at today's rate, synced with " + OTHER), form];
+    return [shead("coins", "trip", e ? "Shared expense" : "Add a shared expense", "Saved in A$ at the rate below, synced with " + OTHER), form];
+  }
+  function r2x(r) { return r >= 100 ? Math.round(r * 100) / 100 : Math.round(r * 1e5) / 1e5; }
+  function whenText(t) { return new Date(t).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  var ACT_WORD = { add: "added", edit: "changed", del: "deleted", undel: "brought back" }, ACT_IC = { add: "plus", edit: "refresh", del: "x", undel: "undo" };
+  function logCell(l, e, inSheet) {
+    var who = l.by === MEID ? "You" : OTHER, what = inSheet ? "it" : str(e.what) || (e.kind === "pay" ? "a payment" : "an expense");
+    var sub = [l.c && l.c.length ? l.c.join(", ") : "", whenText(l.t)].filter(Boolean).join(". ");
+    var o = { lead: tile(ACT_IC[l.a] || "refresh", "trip"), title: who + " " + (ACT_WORD[l.a] || "changed") + " " + what, sub: sub, trail: h("span") };
+    if (!inSheet) {
+      o.trail = e.del && l.a !== "del" ? h("span", { class: "tr", style: "color:var(--sec);font-size:14px" }, "Deleted") : e.del ? h("span", { class: "tr" }, h("button", { type: "button", class: "link", onclick: function (ev) { ev.stopPropagation(); spPut(e.id, { del: false }); toast("Brought back " + str(e.what)); drawSheet(); } }, "Restore"))
+        : h("span", { class: "tr", style: "color:var(--ink)" }, e.kind === "pay" ? a2(e.aud) : spAmt(e.orig, e.cur));
+      if (!e.del) o.onclick = function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); };
+    }
+    return cell(o);
+  }
+  /* Everything either of you did to the shared expenses, newest first, deleted ones included so they can come back. */
+  function spEvents() {
+    var ev = [], seeds = seedEntries();
+    Object.keys(SP.entries).forEach(function (id) {
+      var e = spWith(id, SP.entries[id]);
+      if (e.log && e.log.length) e.log.forEach(function (l) { ev.push({ e: e, l: l }); });
+      else if (!seeds[id]) ev.push({ e: e, l: { t: num(e.made, 0) || num(e.at, 0), by: e.by, a: e.del ? "del" : "add", c: [] } });
+    });
+    return ev.sort(function (a, b) { return b.l.t - a.l.t; });
+  }
+  function activitySheet() {
+    var ev = spEvents(), shown = S.sheet.more ? ev : ev.slice(0, 40);
+    var kids = [shead("clock", "trip", "Activity", "Every add, change and delete by you and " + OTHER)];
+    kids.push(ev.length ? list(shown.map(function (x) { return logCell(x.l, x.e, false); }).concat(ev.length > shown.length ? [cell({ cls: "blue", title: "Show all " + ev.length, onclick: function () { S.sheet.more = true; drawSheet(); }, trail: h("span") })] : []))
+      : h("p", { class: "gf" }, "Nothing yet. Each change either of you makes shows here."));
+    kids.push(h("div", { class: "sp-acts2" }, h("button", { class: "btn soft", type: "button", onclick: spExport }, ic("share"), "Export as a spreadsheet (CSV)")));
+    if (RC.state === "sql") kids.push(h("p", { class: "gf" }, "Receipt photos are saved on this phone only for now. One extra setup step in Supabase shares them with " + OTHER + "."));
+    return kids;
+  }
+  function spExport() {
+    function q(v) { v = str(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    var rows = [["Date", "What", "Type", "Paid by", "Amount", "Currency", "Rate per A$1", "A$", ME + "'s share A$", OTHER + "'s share A$", "Split", "Note"]];
+    spAll().slice().reverse().forEach(function (e) {
+      var sh = e.shares || {};
+      rows.push([e.date, e.kind === "pay" ? "Payment: " + str(e.what) : e.what, e.kind === "pay" ? "Settle up" : e.cat, whoName(e.paidBy), e.orig, e.cur, r2x(entryRate(e)), r2(num(e.aud, 0)), r2(num(sh[MEID], 0)), r2(num(sh[OTID], 0)), e.kind === "pay" ? "" : modeName(e), e.note]);
+    });
+    var b = spBalance();
+    rows.push([]); rows.push(["Balance", owedLine(b), "", "", "", "", "", r2(Math.abs(b))]);
+    shareFile(new File(["﻿" + rows.map(function (r) { return r.map(q).join(","); }).join("\r\n")], "shared-expenses.csv", { type: "text/csv" }));
   }
   function settleSheet() {
     var sh = S.sheet, e = sh.id ? spGet(sh.id) : null, b = spBalance();
     if (!sh.from) sh.from = e ? e.paidBy : b < 0 ? MEID : OTID;
-    var from = sh.from, to = from === MEID ? OTID : MEID;
-    var amt0 = e ? e.aud : Math.abs(b);
+    if (!sh.cur) sh.cur = e ? e.cur || "AUD" : "AUD";
+    var from = sh.from, to = from === MEID ? OTID : MEID, c = sh.cur, rate = e && e.cur === c ? entryRate(e) : rateOf(c);
+    var dig = 2; try { dig = new Intl.NumberFormat("en", { style: "currency", currency: c }).resolvedOptions().maximumFractionDigits; } catch (er) { dig = 2; }
+    var amt0 = sh.amt !== undefined ? sh.amt : e ? (e.cur === c ? e.orig : r2(e.aud * rate)) : Math.round(Math.abs(b) * (c === "AUD" ? 1 : rate) * Math.pow(10, dig)) / Math.pow(10, dig);
+    var inA = h("span", { class: "val" }, "");
+    function upd() { var a = num($("#st-amt").value, 0); inA.textContent = c !== "AUD" && a ? "About " + a2(a / rate) : ""; }
     var form = h("form", { style: "display:grid;gap:20px", onsubmit: function (ev) {
       ev.preventDefault();
-      var a = r2(num($("#st-amt").value, 0));
+      var a = num($("#st-amt").value, 0), aud = r2(a / rate);
       if (a <= 0) { toast("Add the amount."); return; }
-      var s = {}; s[from] = 0; s[to] = a;
-      spPut(sh.id || spNewId(), { kind: "pay", what: $("#st-what").value.trim().slice(0, 120) || (from === MEID ? "You paid " + OTHER : OTHER + " paid you"), date: $("#st-date").value || toIso(today()), cur: "AUD", orig: a, aud: a, paidBy: from, shares: s, mode: "full", cat: "Other", del: false });
-      toast("Settled " + money(a)); closeSheet();
+      var s = {}; s[from] = 0; s[to] = aud;
+      spPut(sh.id || spNewId(), { kind: "pay", what: $("#st-what").value.trim().slice(0, 120) || (from === MEID ? "You paid " + OTHER : OTHER + " paid you"), date: $("#st-date").value || toIso(today()), cur: c, orig: a, rate: c === "AUD" ? 1 : r2x(rate), aud: aud, paidBy: from, shares: s, mode: "full", cat: "Other", del: false });
+      toast("Settled " + a2(aud)); closeSheet();
     } },
-      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid whom"), segBtns("Who paid", [[MEID, "You paid " + OTHER], [OTID, OTHER + " paid you"]], from, function (v) { sh.from = v; drawSheet(); })),
+      h("div", { class: "sp-q" }, h("p", { class: "lb2" }, "Who paid whom"), segBtns("Who paid", [[MEID, "You paid " + OTHER], [OTID, OTHER + " paid you"]], from, function (v) { sh.from = v; sh.amt = $("#st-amt").value; drawSheet(); })),
       list([
-        h("div", { class: "frow" }, h("label", { for: "st-amt" }, "Amount in A$"), h("input", { type: "number", id: "st-amt", min: "0", step: "0.01", inputmode: "decimal", required: true, value: amt0 ? String(r2(amt0)) : "" })),
-        h("div", { class: "frow" }, h("label", { for: "st-what" }, "Note"), h("input", { type: "text", id: "st-what", placeholder: "Wise transfer", maxlength: "120", value: e ? str(e.what) : "" })),
-        h("div", { class: "frow" }, h("label", { for: "st-date" }, "Date"), h("input", { type: "date", id: "st-date", value: e ? e.date : toIso(today()) }))]),
-      h("p", { class: "gf", style: "margin:0" }, !b ? "You're all square." : owedLine(b) + " " + money(Math.abs(b)) + " right now."),
+        h("div", { class: "frow" }, h("label", { for: "st-amt" }, "Amount"), h("input", { type: "number", id: "st-amt", min: "0", step: "any", inputmode: "decimal", required: true, value: amt0 ? String(amt0) : "", oninput: upd })),
+        h("div", { class: "frow" }, h("label", { for: "st-cur" }, "Currency"), h("select", { id: "st-cur", onchange: function () { sh.cur = this.value; sh.amt = undefined; drawSheet(); }, style: "border:0;background:none;font-size:17px;text-align:right;color:var(--blue)" }, curOptions(c))),
+        c !== "AUD" ? h("div", { class: "frow" }, h("span", { class: "lb" }, "In A$"), inA) : null,
+        h("div", { class: "frow" }, h("label", { for: "st-what" }, "Note"), h("input", { type: "text", id: "st-what", placeholder: "Wise transfer, cash", maxlength: "120", value: e ? str(e.what) : "" })),
+        h("div", { class: "frow" }, h("label", { for: "st-date" }, "Date"), h("input", { type: "date", id: "st-date", value: e ? e.date : toIso(today()) }))].filter(Boolean)),
+      c !== "AUD" ? h("p", { class: "gf", style: "margin:-10px 4px 0" }, e && e.cur === c ? "Rate saved with this payment: A$1 is " + fmtRate(rate) + " " + c + "." : rateNoteText(c)) : null,
+      h("p", { class: "gf", style: "margin:0" }, !b ? "You're all square." : owedLine(b) + " " + a2(Math.abs(b)) + " right now."),
       h("button", { class: "btn", type: "submit" }, e ? "Save" : "Record payment"),
-      e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); closeSheet(); }, "danger")) : null);
-    return [shead("check", "trip", "Settle up", "Log money sent between you, so the balance goes back to zero"), form];
+      e ? h("div", { style: "text-align:right" }, twoTap("st-del", "Delete", function () { spPut(e.id, { del: true }); toast("Deleted the payment", function () { spPut(e.id, { del: false }); }); closeSheet(); }, "danger")) : null);
+    setTimeout(upd, 0);
+    return [shead("check", "trip", "Settle up", "Log money sent between you, in any currency, so the balance goes back to zero"), form];
+  }
+
+  /* ---------- receipt photos ----------
+     A photo is shrunk to a JPEG of at most 1400 px, kept on this phone in Cache Storage and, once the receipts
+     SQL has run in Supabase, uploaded so the other phone can open it. The entry itself only carries the photo's id. */
+  var RC = { q: {}, mem: {}, state: "" };
+  try { RC.q = JSON.parse(localStorage.getItem("wt-rcpt-q") || "{}") || {}; RC.state = localStorage.getItem("wt-rcpt-st") || ""; } catch (e) { /* storage blocked */ }
+  function rcSaveQ() { try { localStorage.setItem("wt-rcpt-q", JSON.stringify(RC.q)); localStorage.setItem("wt-rcpt-st", RC.state); } catch (e) { /* ignore */ } }
+  function rcKey(id) { return location.origin + "/__receipt/" + encodeURIComponent(id); }
+  function rcPutLocal(id, data) {
+    RC.mem[id] = data;
+    if (!window.caches) return Promise.resolve();
+    return caches.open("wt-receipts").then(function (c) { return c.put(rcKey(id), new Response(data, { headers: { "Content-Type": "text/plain" } })); }).catch(function () {});
+  }
+  function rcGetLocal(id) {
+    if (RC.mem[id]) return Promise.resolve(RC.mem[id]);
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open("wt-receipts").then(function (c) { return c.match(rcKey(id)); }).then(function (r) { return r ? r.text() : null; })
+      .then(function (t) { if (t) RC.mem[id] = t; return t; }, function () { return null; });
+  }
+  function rcGet(id) {
+    return rcGetLocal(id).then(function (t) {
+      if (t) return t;
+      var sb = supaCfg(); if (!sb) return null;
+      return supaRpc(sb, "receipt_get", { p_key: sb.key, p_id: id }).then(function (d) {
+        if (typeof d === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(d)) { rcPutLocal(id, d); return d; }
+        return null;
+      }, function (err) { if (err && err.setup) { RC.state = "sql"; rcSaveQ(); } return null; });
+    });
+  }
+  function rcQueue(id) { RC.q[id] = Date.now(); rcSaveQ(); }
+  function rcUpload(sb) {
+    var ids = Object.keys(RC.q);
+    if (!ids.length) return Promise.resolve();
+    return ids.reduce(function (p, id) {
+      return p.then(function () {
+        return rcGetLocal(id).then(function (d) {
+          if (!d) { delete RC.q[id]; return; }
+          return supaRpc(sb, "receipt_put", { p_key: sb.key, p_id: id, p_data: d }).then(function () { delete RC.q[id]; RC.state = ""; });
+        });
+      });
+    }, Promise.resolve()).then(rcSaveQ, function (err) { RC.state = err && err.setup ? "sql" : "later"; rcSaveQ(); });
+  }
+  function rcCompress(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth, hh = img.naturalHeight, sc = Math.min(1, 1400 / Math.max(w, hh, 1)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(hh * sc));
+        var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var d = c.toDataURL("image/jpeg", 0.72); if (d.length > 1400000) d = c.toDataURL("image/jpeg", 0.5);
+        res(d);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("image")); };
+      img.src = url;
+    });
+  }
+  function receiptRow(sh, redraw) {
+    var pick = h("input", { type: "file", accept: "image/*", hidden: true, onchange: function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      toast("Adding the photo");
+      rcCompress(f).then(function (d) {
+        var id = "rc-" + MEID + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        return rcPutLocal(id, d).then(function () { sh.rcpt = id; redraw(); toast("Photo added. Save to keep it"); });
+      }).catch(function () { toast("That photo couldn't be read. Try a JPEG or a screenshot."); });
+    } });
+    if (!sh.rcpt) return h("div", { class: "cell blue sp-rc" }, h("span"), h("button", { type: "button", class: "sp-rc-add", onclick: function () { pick.click(); } }, ic("clip"), "Add a receipt photo"), pick);
+    var img = h("img", { alt: "Receipt", class: "sp-thumb" }), state = h("span", { class: "st" }, "Loading");
+    rcGet(sh.rcpt).then(function (d) {
+      if (d) { img.src = d; state.textContent = sh.rcpt !== sh.rcpt0 ? "Kept when you save" : RC.q[sh.rcpt] ? (RC.state === "sql" ? "On this phone. Shared once the receipt setup is done" : "Uploads with the next sync") : "Saved and shared"; }
+      else state.textContent = "Not on this phone yet. It loads when " + OTHER + "'s phone has uploaded it.";
+    });
+    function view() { if (img.src) zoomViewer([{ src: img.src, alt: "Receipt" }], 0, "Receipt", function () { fetch(img.src).then(function (r) { return r.blob(); }).then(function (b) { shareFile(new File([b], "receipt.jpg", { type: "image/jpeg" })); }); }); }
+    return h("div", { class: "cell sp-rc has" }, h("button", { type: "button", class: "sp-thumb-b", onclick: view, "aria-label": "Open the receipt" }, img),
+      h("span", null, h("span", { class: "tt" }, "Receipt photo"), state),
+      h("span", { class: "tr" }, h("button", { type: "button", class: "link", onclick: function () { pick.click(); } }, "Replace"), " ", h("button", { type: "button", class: "link danger", onclick: function () { sh.rcpt = null; redraw(); } }, "Remove"), pick));
+  }
+
+  /* Rate on a past day, for an expense typed in late. The free daily reference rates on jsDelivr go back to 2024. */
+  var FXDAY = {};
+  try { FXDAY = JSON.parse(localStorage.getItem("wt-fxday") || "{}") || {}; } catch (e) { FXDAY = {}; }
+  function fxOnDay(iso, cur) {
+    if (!cur || cur === "AUD") return Promise.resolve(1);
+    if (FXDAY[iso] && FXDAY[iso][cur]) return Promise.resolve(FXDAY[iso][cur]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "") || iso >= toIso(today()) || iso < "2024-03-03" || navigator.onLine === false) return Promise.resolve(null);
+    var urls = ["https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@" + iso + "/v1/currencies/aud.json", "https://" + iso + ".currency-api.pages.dev/v1/currencies/aud.json"];
+    return (function next(i) {
+      if (i >= urls.length) return Promise.resolve(null);
+      return fetchTimeout(urls[i], 9000, {}).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        var o = j && j.aud; if (!o || typeof o !== "object") throw 0;
+        var keep = {}, want = {}; COMMON.concat(T.rates.list.map(function (x) { return x[0]; })).concat([cur]).forEach(function (c) { want[c] = 1; });
+        Object.keys(o).forEach(function (k2) { var K = k2.toUpperCase(), v = parseFloat(o[k2]); if (want[K] && v > 0 && isFinite(v)) keep[K] = v; });
+        if (!keep[cur]) return null;
+        FXDAY[iso] = keep;
+        var ds = Object.keys(FXDAY).sort(); while (ds.length > 40) delete FXDAY[ds.shift()];
+        try { localStorage.setItem("wt-fxday", JSON.stringify(FXDAY)); } catch (e) { /* ignore */ }
+        return keep[cur];
+      }).catch(function () { return next(i + 1); });
+    })(0);
   }
   function syncSettings() { return h("div", null, supaSettings(), supaCfg() ? null : ghSettings()); }
   function ghSettings() {
@@ -1322,7 +1645,7 @@
   function drawSheet() {
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
-    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : itemSheet(item(S.sheet.id));
+    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
@@ -3151,7 +3474,7 @@
     function done(ok) { if (ok && btn) { btn.disabled = true; btn.classList.add("ran"); btn.replaceChildren(ic("check"), document.createTextNode("Done")); } }
     if (d.act === "split") {
       var aud = r2(amt / rateOf(cur)), id = spNewId(), payer = p.paid === "other" ? OTID : MEID;
-      spPut(id, { kind: "exp", what: p.what.slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(p.date || "") ? p.date : toIso(today()), cur: cur, orig: amt, aud: aud, paidBy: payer, shares: { phil: r2(aud / 2), sam: r2(aud - r2(aud / 2)) }, mode: "half", cat: CATS.indexOf(p.cat) >= 0 ? p.cat : "Other", open: false, del: false });
+      spPut(id, { kind: "exp", what: p.what.slice(0, 120), date: /^\d{4}-\d{2}-\d{2}$/.test(p.date || "") ? p.date : toIso(today()), cur: cur, orig: amt, aud: aud, paidBy: payer, shares: { phil: r2(aud / 2), sam: r2(aud - r2(aud / 2)) }, mode: "half", rate: cur === "AUD" ? 1 : r2x(rateOf(cur)), cat: SPCATS.indexOf(p.cat) >= 0 ? p.cat : "Other", open: false, del: false });
       toast("Shared " + money(aud) + ", half each", function () { spPut(id, { del: true }); });
       done(true); return;
     }
