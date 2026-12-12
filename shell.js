@@ -5,7 +5,21 @@
 (function () {
   "use strict";
   var DBNAME = "eoytrip", FILES = "eoytrip-files";
-  var bootEl = document.getElementById("boot");
+  var bootEl = document.getElementById("boot"), bootIc = bootEl.querySelector(".boot-ic"), bootBg = bootEl.querySelector(".boot-bg");
+  /* The page's first frame is a copy of the iPhone launch screen. Once that copy is on screen, the iPhone app takes
+     its own launch picture away (TripBridgeViewController), so the logo never blinks out between the two. */
+  (function painted() {
+    var told = false;
+    function dec(img) { return img && img.decode ? img.decode().catch(function () {}) : Promise.resolve(); }
+    function tell() {
+      if (told) return; told = true;
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        try { window.webkit.messageHandlers.launch.postMessage(1); } catch (e) { /* not in the iPhone app, or an older build */ }
+      }); });
+    }
+    Promise.all([dec(bootBg), dec(bootIc)]).then(tell); setTimeout(tell, 1500);
+  })();
+  function bootMsg(text) { bootEl.hidden = false; bootEl.className = "boot boot-msg"; bootEl.textContent = text; }
   /* the splash fades into whatever comes next instead of vanishing */
   function bootOut() {
     if (bootEl.hidden || bootEl.classList.contains("boot-out")) return;
@@ -239,7 +253,6 @@
   var PIN = { main: 4, sam: 4 };
   function lockScreen(files, msg, pick, saved, fids) {
     saved = saved || {}; fids = fids || {};
-    bootOut();
     var old = document.querySelector(".lock"); if (old) old.remove();
     var wrap = document.createElement("div"); wrap.className = "lock";
     document.body.appendChild(wrap);
@@ -447,15 +460,70 @@
     }
     var pre = pick && profileOf(files, pick);
     if (pre) ask(pre); else chooser();
+    bootToLock(wrap);
+  }
+
+  /* Opening to the profile screen: the launch logo glides into the logo's place on that screen while the launch
+     picture fades away behind it. One move of about half a second. */
+  function bootToLock(wrap) {
+    if (bootEl.hidden) return;
+    var target = wrap.querySelector(".lock-card > img:first-child");
+    if (!target || !bootIc || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { bootOut(); return; }
+    wrap.classList.add("from-boot");
+    requestAnimationFrame(function () {
+      var a = bootIc.getBoundingClientRect(), b = target.getBoundingClientRect();
+      if (!a.width || !b.width) { wrap.classList.add("landed"); bootOut(); return; }
+      var dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      bootEl.classList.add("boot-fly");
+      bootIc.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0) scale(" + (b.width / a.width).toFixed(4) + ")";
+      setTimeout(function () {
+        wrap.classList.add("landed"); bootEl.hidden = true; bootEl.classList.remove("boot-fly"); bootIc.style.transform = "";
+      }, 520);
+    });
+  }
+  /* Opening straight into the app: the app draws underneath the launch picture, then the logo swells and fades
+     while the picture lifts away. The app itself stays still, so the phone only animates one flat layer. */
+  function revealApp() {
+    var t0 = Date.now(), root = document.documentElement;
+    (function wait() {
+      var v = document.getElementById("view"), ready = root.hasAttribute("data-ready");
+      var drawn = v && v.children.length, t = Date.now() - t0;
+      if (!ready && !(drawn && t > 900) && t < 4000) { requestAnimationFrame(wait); return; }
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        bootEl.classList.add("boot-go");
+        setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-go"); root.classList.remove("booting"); }, 580);
+      }); });
+    })();
+  }
+  /* Which profile opens without the profile screen: the one used last on this phone, if it is remembered here
+     (saved, or behind Face ID in the iPhone app). With nothing saved about the last one, the only remembered profile. */
+  function straightIn(files, saved, fids, last) {
+    function ok(id) { return !!(profileOf(files, id) && (saved[id] || (fids[id] && fids[id].native && NAT))); }
+    if (last && ok(last)) return last;
+    var can = files.profiles.map(function (p) { return p.id; }).filter(ok);
+    return can.length === 1 ? can[0] : null;
   }
 
   function boot() {
+    var choose = false; // "Switch profile" asks for the profile screen once
+    try { choose = sessionStorage.getItem("wt-choose") === "1"; sessionStorage.removeItem("wt-choose"); } catch (e) { /* ignore */ }
     fetchBoth().then(function (files) {
-      return Promise.all([keyGet(), fidGet("main"), fidGet("sam")]).then(function (r) {
-        var fids = {}; if (r[1]) fids.main = r[1]; if (r[2]) fids.sam = r[2];
-        lockScreen(files, null, null, r[0], fids);
+      return Promise.all([keyGet(), fidGet("main"), fidGet("sam"), kget("last").catch(function () { return null; })]).then(function (r) {
+        var saved = r[0], fids = {}; if (r[1]) fids.main = r[1]; if (r[2]) fids.sam = r[2];
+        var id = choose ? null : straightIn(files, saved, fids, r[3]), p = id && profileOf(files, id), key = null;
+        if (!p) return lockScreen(files, null, null, saved, fids);
+        return (saved[id] ? Promise.resolve(saved[id]) : fidUnlock(fids[id], id)).then(function (k) { key = k; return openVault(k, p.buf); }).then(function (bundle) {
+          PROFILE = id; start(bundle, p.cfg, key, true);
+        }, function (e) {
+          // the same answers as tapping the profile on the profile screen
+          var msg = null;
+          if (key && saved[id]) { delete saved[id]; keyDel(id); msg = "Your password changed. Please type the new one."; }
+          else if (key) { delete fids[id]; fidDel(id); msg = "Your password changed. Please type the new one, then turn " + BIO + " on again."; }
+          else if (e && e.code === "21") { delete fids[id]; fidDel(id); msg = BIO + " needs setting up again. Type your password first."; }
+          lockScreen(files, msg, msg ? id : null, saved, fids); // Face ID cancelled: the profile screen, tap to try again
+        });
       });
-    }).catch(function () { bootEl.textContent = "Could not load. Check your internet and open the app again."; });
+    }).catch(function () { bootMsg("Could not load. Check your internet and open the app again."); });
   }
 
   /* ---------- local stand-in for the artifact database ---------- */
@@ -688,7 +756,7 @@
     changes: changes,
     update: hardUpdate,
     logout: logOut,
-    lock: function () { location.reload(); } // back to the profile chooser; a remembered profile opens without its password, a Face ID one with Face ID
+    lock: function () { try { sessionStorage.setItem("wt-choose", "1"); } catch (e) { /* ignore */ } location.reload(); } // back to the profile chooser; a remembered profile opens without its password, a Face ID one with Face ID
   };
 
   /* ---------- start the trip app ---------- */
@@ -766,8 +834,9 @@
     document.addEventListener("touchend", end, { passive: true });
     document.addEventListener("touchcancel", function () { if (y0 !== null) { y0 = null; reset(); } }, { passive: true });
   }
-  function start(bundle, cfg, key) {
+  function start(bundle, cfg, key, quick) {
     VKEY = key; delete key.raw;
+    tx("keys", "readwrite", function (s) { s.put(PROFILE, "last"); }).catch(function () {});
     BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {
@@ -778,10 +847,11 @@
         if (what === "haskey") return apiKeyGet().then(function (k) { return !!k; });
         return Promise.resolve(null);
       } };
-      bootOut(); document.getElementById("shell").hidden = false;
+      if (quick) revealApp(); else bootOut();
+      document.getElementById("shell").hidden = false;
       pullToUpdate(cfg);
       return loadScript("app.js?v=" + (cfg.v || ""));
-    }).catch(function () { bootEl.hidden = false; bootEl.textContent = "Something went wrong. Close the app and open it again."; });
+    }).catch(function () { bootMsg("Something went wrong. Close the app and open it again."); });
   }
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
