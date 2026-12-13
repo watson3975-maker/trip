@@ -815,7 +815,7 @@
     });
   }
   /* One question with a picture or text, answered as JSON in a fixed shape (receipt reading, taxi addresses).
-     Uses the same key from Info > About this app as the guide; nothing leaves the phone without it. */
+     Uses the same key from Tools > Settings > Claude key as the guide; nothing leaves the phone without it. */
   function askJson(o) {
     return apiKeyGet().then(function (key) {
       if (!key) throw fail("no_key");
@@ -955,7 +955,7 @@
     return h("div", { class: "keybox" }, h("p", null, h("b", null, "Claude key. "), "Needed for taxi cards written by Claude, reading receipt photos, and answers right here from the sparkle button. Without it, a question opens in the Claude app instead. Get a key at platform.claude.com. It stays only on this phone."), input, h("div", { class: "app-btns" }, save, test, del), status);
   }
 
-  /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
+  /* ---------- "Send to Claude", update and lock buttons (shown in Tools, Settings, About this app) ---------- */
   var BUILD = "", BUILD_ID = "", BAKED = {}, VKEY = null;
   function changes() {
     var out = { app: "World Tour", build: BUILD, sent: now(), changes: {} };
@@ -1034,11 +1034,12 @@
   /* Log out: forget this profile on this phone, back to the profile chooser; its password is needed again */
   function logOut() { Promise.all([keyDel(PROFILE), fidDel(PROFILE)]).then(function () { location.reload(); }); }
   window.TRIPAPP = {
-    aboutButtons: function (h) {
+    keyForm: function (h) { return keyForm(h); },
+    aboutButtons: function (h, noKey) {
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { hardUpdate(e.currentTarget); } }, "Update app");
       var b3 = h("button", { type: "button", onclick: logOut }, "Log out of " + (NAMES[PROFILE] || PROFILE));
-      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. App version " + String(APPV).slice(0, 6) + (window.__nativeBuild ? ", iPhone build " + window.__nativeBuild : "") + ". Bookings from " + (BUILD ? BUILD.slice(0, 10) : "?") + "; changes since then are kept on this phone and synced."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
+      return h("div", null, noKey ? null : keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. App version " + String(APPV).slice(0, 6) + (window.__nativeBuild ? ", iPhone build " + window.__nativeBuild : "") + ". Bookings from " + (BUILD ? BUILD.slice(0, 10) : "?") + "; changes since then are kept on this phone and synced."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes,
     version: function () { return APPV; },

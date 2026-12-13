@@ -7,7 +7,8 @@
   /* Profile: Philipp's copy has none. Sam's copy (T.profile) covers only his part of the trip and ends in South Africa. */
   var PR = T.profile || null, ME = PR ? PR.me : "Philipp", OTHER = PR ? PR.other : "Sam", ENDS = PR ? PR.endText : null;
   var DAY = 86400000;
-  var NAV = [["today", "Today", "sun"], ["trip", "Trip", "route"], ["wallet", "Wallet", "wallet"], ["tasks", "Tasks", "check2"], ["money", "Money", "coins"]];
+  // Dec 13 2026 layout: Tasks lives inside Trip, and the old Info screen is the Tools tab (its view id stays "info")
+  var NAV = [["today", "Today", "sun"], ["trip", "Trip", "route"], ["wallet", "Wallet", "wallet"], ["money", "Money", "coins"], ["info", "Tools", "tools"]];
   var VIEWS = ["today", "trip", "wallet", "tasks", "money", "info", "packing", "plan"];
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -987,7 +988,7 @@
     else if (S.moneySeg.value !== S.mTab) S.moneySeg.set(S.mTab, true);
     requestAnimationFrame(function () { if (S.moneySeg) S.moneySeg.place(); });
     var sub = S.mTab === "budget" ? "Every amount is my share in A$" : spAll().length ? plural(spAll().filter(function (e) { return e.kind === "exp"; }).length, "shared expense", "shared expenses") + " with " + OTHER : "Shared costs with " + OTHER;
-    return [large("Money", sub), h("div", { class: "gseg-bar" }, S.moneySeg.el), h("div", { id: "money-body", class: "trip-body money-body", "data-mode": S.mTab }, moneyBody())];
+    return [large("Money", sub, [h("button", { class: "btn sm soft", type: "button", onclick: function () { scanReceiptNow(); } }, ic("camera"), "Scan receipt")]), h("div", { class: "gseg-bar" }, S.moneySeg.el), h("div", { id: "money-body", class: "trip-body money-body", "data-mode": S.mTab }, moneyBody())];
   }
   function setMoneyTab(m, dir) {
     if (S.mTab === m && $("#money-body")) return;
@@ -1193,7 +1194,7 @@
   function spSync(soon) {
     var c = syncCfg(), sb = supaCfg();
     clearTimeout(SP.timer);
-    if (!c.token && !sb) { spStatus("local", "Only on this phone. Turn on Supabase sync, or add the sync key, in Info, About this app."); return; }
+    if (!c.token && !sb) { spStatus("local", "Only on this phone. Turn on Supabase sync, or add the sync key, in Tools, Settings, About this app."); return; }
     if (SP.busy) { SP.again = true; return; }
     if (soon === "later") { SP.timer = setTimeout(spSync, Math.min(120000, 15000 * Math.pow(2, SP.fails))); return; }
     if (typeof navigator !== "undefined" && navigator.onLine === false) { spStatus("offline", "Offline"); SP.timer = setTimeout(spSync, 20000); return; }
@@ -1206,7 +1207,7 @@
       SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
-      spStatus(err && err.auth ? "auth" : "offline", err && err.setup ? "Supabase answered, but its setup SQL hasn't been run yet." : err && err.auth ? (err.sb ? "Supabase refused the trip key (" : "The sync key was refused (") + err.status + "). Check it in Info, About this app." : "Can't reach the sync right now");
+      spStatus(err && err.auth ? "auth" : "offline", err && err.setup ? "Supabase answered, but its setup SQL hasn't been run yet." : err && err.auth ? (err.sb ? "Supabase refused the trip key (" : "The sync key was refused (") + err.status + "). Check it in Tools, Settings, Claude key." : "Can't reach the sync right now");
     }).then(function () {
       SP.busy = false;
       if (SP.again) spSync(); else if (!document.hidden) spSync("later");
@@ -1554,7 +1555,7 @@
         toast(j.total > 0 ? "Filled in from the receipt. Check it, then add it" + (c && !curOk ? ". Pick the currency, " + c + " isn't in the list" : "") : "Couldn't find a total on that receipt. The photo is attached.");
       }).catch(function (err) {
         sh.scanning = false; if (S.sheet === sh) rerender();
-        toast(err && err.code === "no_key" ? "Photo attached. With a Claude API key in Info, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err) + " The photo is attached.");
+        toast(err && err.code === "no_key" ? "Photo attached. With a Claude key in Tools, Settings, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err) + " The photo is attached.");
       });
     } });
     var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { photoPick(scanPick); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
@@ -1828,6 +1829,9 @@
   }
 
   /* ---------- Info ---------- */
+  function aboutDis() {
+    return dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version().slice(0, 6) + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h, true) : null], "about");
+  }
   function dis(icon, ch, title, sub, body, anchor, open) {
     return h("details", { class: "dis", "data-anchor": anchor, open: open || null },
       h("summary", { class: "cell has-lead" }, tile(icon, ch), h("span", null, h("span", { class: "tt" }, title), sub ? h("span", { class: "st" }, sub) : null), chev()),
@@ -1854,17 +1858,16 @@
         dis("alert", "trip", "If something is stolen", "Six steps, in order", h("ol", null, ins.theft.map(function (s) { return h("li", null, h("span", null, s)); })), "theft"),
         dis("doc", "trip", "What the policy pays", "Limits and exclusions", [rows(ins.limits), h("p", { class: "sec-t" }, "Not covered"), h("ul", { class: "b" }, ins.notCovered.map(function (s) { return h("li", null, s); }))], "limits")]), "insurance-g");
     var bagWords = items().filter(function (it) { return it.kind === "flight" && /^20 kg/.test(it.bags || ""); }).map(function (it) { return it.carrier; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
-    return [large("Info", ins ? "Safety, insurance and entry rules" : "Safety and entry rules"),
+    return [large("Tools", "On the road, safety, travel info and settings"),
       group("Emergency", null, list([emer, contactCell(I.consular), ins ? contactCell(ins.contacts[0]) : null].filter(Boolean)), "emergency", PR && PR.sosNote ? PR.sosNote : "In South Africa, 112 from a mobile reaches all services. In Europe, 112 works everywhere. Vietnam fire is 114."),
       insGroup,
-      group("Travel", null, list([
+      group("Travel info", null, list([
         dis("bag", "trip", "Bag limits", PR ? "20 kg for " + bagWords.join(" and ") : "20 kg for Peach, Airlink, VietJet and Jetstar", rows(bags), "bags"),
         dis("passport", "trip", "Passports and entry", "Which passport where", h("div", { class: "rows" }, I.passports.map(function (r) {
           return h("div", null, h("span", null, r[0]), h("span", { class: "rv" }), h("span", { class: "rs" }, ME + ": " + r[1] + (r[2] ? ". " + OTHER + ": " + r[2] + "." : "")));
         })), "passports"),
         dis("clock", "trip", "Time zones", "Live clocks", h("div", { class: "rows" }, zones.map(function (z) { return h("div", null, h("span", null, z[0]), h("span", { class: "rv", "data-tz": z[1] }, clock(z[1]))); })), "zones"),
-        dis("globe", "trip", "Money and local tips", "Currency and good to know", rows(I.tips), "tips"),
-        dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version().slice(0, 6) + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
+        dis("globe", "trip", "Money and local tips", "Currency and good to know", rows(I.tips), "tips")]), "travel")].filter(Boolean);
   }
 
   /* ---------- sheets ---------- */
@@ -2096,7 +2099,7 @@
 
   /* ---------- search palette ---------- */
   var PAL = { sel: 0, results: [] };
-  var INFO_SECTIONS = [["emergency", "Emergency numbers", "phone"], ["insurance", "Travel insurance", "shield"], ["theft", "If something is stolen", "alert"], ["limits", "What the policy pays", "doc"], ["bags", "Bag limits", "bag"], ["passports", "Passports and entry", "passport"], ["zones", "Time zones", "clock"], ["tips", "Money and local tips", "globe"]];
+  var INFO_SECTIONS = [["emergency", "Emergency numbers", "phone"], ["insurance", "Travel insurance", "shield"], ["theft", "If something is stolen", "alert"], ["limits", "What the policy pays", "doc"], ["bags", "Bag limits", "bag"], ["passports", "Passports and entry", "passport"], ["zones", "Time zones", "clock"], ["tips", "Money and local tips", "globe"], ["phrases", "Phrases", "bubble"], ["taxi", "Taxi cards", "taxi"], ["offline-i", "Offline check", "wifi"], ["claudekey", "Claude key", "spark"], ["flightkey", "Flight status key", "plane"], ["reminders", "Phone reminders", "bell"], ["about", "About this app", "info"]];
   function palResults(q) {
     q = q.trim().toLowerCase();
     var out = [];
@@ -2452,13 +2455,13 @@
   var pendingAnchor = null;
   var APP_MAP = [
     "today: home screen. Anchors: now (where we are, only during the trip), todo (the to do list), tickets (paid bookings missing ref, seat or ticket file), next (next departure), trip (countries and dates), cost",
-    "tasks: all tasks by due date. Anchors: late, this-week, next-four-weeks, later, add",
+    "tasks: all tasks by due date (shown as the Tasks part of the Trip tab). Anchors: late, this-week, next-four-weeks, later, add",
     "trip: itinerary by country. Anchors: korea, japan, sa, europe, bali, vietnam, trip (whole trip admin), calendar (day by day calendar)",
     "wallet: every booking as a pass. Anchors (filters): all, flight, stay, move (trains and cars), other (admin), action (still to book), gaps (missing ref, seat or ticket)",
     "money: costs. Anchors: total, due (still to book), budget (daily spending budget per stop), log (spending log), converter (currency converter), country (cost by country), sam (what Sam owes), paid",
     "plan: day by day plan for Seoul and Japan, 11 to 23 Dec (Sam's plan). Anchors: day, timeline, notes",
     "packing: Philipp's packing list (only in his profile). Anchors: plan, now, docs, wear, clothes, cold, warm, wash, meds, tech, fly, pack, shop, safe (keeping the suitcase safe)",
-    "info: Anchors: emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), about"
+    "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude key), flightkey (flight status key), reminders, about"
   ];
   try { var saved = JSON.parse(localStorage.getItem("eoy-guide") || "[]"); if (Array.isArray(saved)) G.turns = saved.slice(-12); } catch (e) { /* storage blocked */ }
   function keepTurns() { try { localStorage.setItem("eoy-guide", JSON.stringify(G.turns.slice(-12))); } catch (e) { /* ignore */ } }
@@ -2538,7 +2541,8 @@
     if (isNarrow() && G.open) guideClose();
     if (g.type === "item") { openItem(g.id); return; }
     if (g.type === "day") { openDay(g.id); return; }
-    if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : "list"; remember(); }
+    if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : g.anchor === "tasks" ? "todo" : "list"; remember(); }
+    if (g.view === "tasks") { S.tripMode = "todo"; remember(); g.view = "trip"; }
     if (g.view === "money" && g.anchor) { var mt = MONEY_BUDGET.indexOf(g.anchor) >= 0 ? "budget" : "split"; if (S.mTab !== mt) { S.mTab = mt; remember(); if (S.view === "money") paint(true); } }
     if (g.view === "wallet") { S.query = ""; S.filter = WFILTERS.some(function (f) { return f[0] === g.anchor; }) ? g.anchor : "all"; }
     if (S.sheet) closeSheet();
@@ -2590,8 +2594,8 @@
     if (code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled" || code === "capability_removed") return "The guide is not available in this view.";
     if (code === "rate_limited") return "Too many questions at once, or your Claude usage limit is reached. Try again in a little while.";
     if (code === "session_expired") return "Please sign in to Claude again.";
-    if (code === "no_key") return "The guide needs your Claude API key. Add it in Info, About this app, Claude key.";
-    if (code === "bad_key") return "That API key did not work. Check it in Info, About this app, Claude key.";
+    if (code === "no_key") return "The guide needs your Claude API key. Add it in Tools, Settings, Claude key.";
+    if (code === "bad_key") return "That API key did not work. Check it in Tools, Settings, Claude key.";
     if (code === "offline") return "No internet right now. The guide needs a connection.";
     if (code === "no_credit") return "Your Claude API account is out of credit. Top it up at platform.claude.com.";
     if (code === "refused") return "I can't help with that one. Try asking it another way.";
@@ -2847,7 +2851,7 @@
         h("div", { class: "hand-btns" },
           h("a", { class: "hand-go", href: hd.url, target: "_blank", rel: "noopener", onclick: function () { handCopy(hd.full); } }, ic("spark"), "Ask in Claude"),
           h("button", { type: "button", class: "hand-copy", onclick: function (e) { var x = e.currentTarget; handCopy(hd.full).then(function (ok) { toast(ok ? "Copied the question with all trip details. Paste it into Claude." : "Copy is blocked here."); if (ok) { x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1500); } }); } }, ic("copy"), "Copy")),
-        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/about"); } }, ic("spark"), "Add a key for answers here"),
+        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/claudekey"); } }, ic("spark"), "Add a key for answers here"),
         h("p", { class: "hand-note" }, hd.cut ? "The link carries the most relevant trip details. Tapping it also copies all of them, so you can paste the full version if Claude needs more." : "Tapping it also copies the question, in case Claude opens without it.")));
   }
   function ask(q) {
@@ -3022,7 +3026,7 @@
     var u = urgentCount();
     var links = function () {
       return NAV.map(function (x) {
-        return h("a", { href: "#" + x[0], "aria-current": x[0] === S.view ? "page" : null }, ic(x[2]), h("span", null, x[1]), x[0] === "tasks" && u ? h("span", { class: "badge", "aria-label": u + " due this week" }, String(u)) : null);
+        return h("a", { href: "#" + x[0], "aria-current": x[0] === S.view ? "page" : null }, ic(x[2]), h("span", null, x[1]), x[0] === "trip" && u ? h("span", { class: "badge", "aria-label": u + " due this week" }, String(u)) : null);
       });
     };
     var tabs = $("#tabs"), lens = tabs.querySelector(".lens");
@@ -3031,7 +3035,7 @@
     var as = tabLinks(tabs);
     if (as.length !== NAV.length) { tabs._geo = null; as.forEach(function (c) { c.remove(); }); put(tabs, links()); }
     else as.forEach(function (a, i) {
-      var x = NAV[i], cur = x[0] === S.view, b = a.querySelector(".badge"), want = x[0] === "tasks" && u ? String(u) : "";
+      var x = NAV[i], cur = x[0] === S.view, b = a.querySelector(".badge"), want = x[0] === "trip" && u ? String(u) : "";
       if (cur !== (a.getAttribute("aria-current") === "page")) { if (cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
       if (want && (!b || b.textContent !== want)) { if (b) b.remove(); put(a, [h("span", { class: "badge", "aria-label": u + " due this week" }, want)]); }
       else if (!want && b) b.remove();
@@ -3042,6 +3046,7 @@
   }
   function route() {
     var v = (location.hash || "").replace("#", "");
+    if (v === "tasks") { S.tripMode = "todo"; remember(); v = "trip"; try { history.replaceState(null, "", "#trip"); } catch (e) { /* ignore */ } }
     var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
     S.view = nv;
     if (changed) noteRoute(prev, nv);
@@ -3069,13 +3074,11 @@
       window.TRIPAPP && window.TRIPAPP.lock ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.lock(); } }, ic("left"), "Switch profile") : null,
       window.TRIPAPP && window.TRIPAPP.logout ? h("button", { class: "si", type: "button", onclick: function () { window.TRIPAPP.logout(); } }, ic("out"), "Log out") : null,
       h("button", { class: "si ask-btn", type: "button", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark"), "Ask the guide"),
-      h("a", { id: "side-info", href: "#info" }, ic("shield"), "Info and emergency"),
       h("div", { class: "foot" }, h("span", { class: "sync", "data-state": "wait" }), h("span", { id: "sync-text" }, "Connecting"))]);
     put($("#top"), [
       h("span", { class: "app-n" }, "World Tour"),
       h("button", { class: "nb ask-btn", type: "button", "aria-label": "Ask the trip guide", onclick: function () { G.open ? guideClose() : guideOpen(); } }, ic("spark")),
       h("button", { class: "nb", type: "button", "aria-label": "Search", onclick: openPal }, ic("search")),
-      h("a", { class: "nb", href: "#info", "aria-label": "Info and emergency numbers" }, ic("shield"), h("span", { class: "sync", "data-state": "wait" })),
       h("button", { class: "nb add", type: "button", "aria-label": "New", onclick: function (e) { openMenu(e.currentTarget); } }, ic("plus"))]);
     document.addEventListener("keydown", function (e) {
       if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); $("#pal").open ? closePal() : openPal(); return; }
@@ -3398,7 +3401,7 @@
   }
 
   /* ---------- Trip: the switcher stays, only the part below it changes ---------- */
-  var TRIP_MODES = [["list", "Itinerary", "list"], ["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
+  var TRIP_MODES = [["list", "Plan", "list"], ["cal", "Calendar", "cal"], ["map", "Map", "pin"], ["todo", "Tasks", "check2"]];
   function tripSeg() {
     if (!S.tripSeg) S.tripSeg = gseg("Trip view", TRIP_MODES, S.tripMode, function (v, dir) { setTripMode(v, dir); });
     else if (S.tripSeg.value !== S.tripMode) S.tripSeg.set(S.tripMode, true);
@@ -3408,7 +3411,13 @@
   function tripBody() {
     if (S.tripMode === "cal") return calendar().concat([calWholeTrip()]);
     if (S.tripMode === "map") return [viewMap()];
+    if (S.tripMode === "todo") return tasksBody();
     return itinerary();
+  }
+  /* the Tasks list inside Trip: the old Tasks page without its big title */
+  function tasksBody() {
+    var v = viewTasks(), head = v[0], acts = head.querySelector(".acts"), sub = head.querySelector("p");
+    return [h("div", { class: "tasks-top" }, h("span", null, sub ? sub.textContent : ""), acts ? h("div", { class: "acts" }, Array.prototype.slice.call(acts.childNodes)) : null)].concat(v.slice(1));
   }
   function setTripMode(m, dir) {
     if (S.tripMode === m && $("#trip-body")) return;
@@ -4157,7 +4166,7 @@
   function quietPaint(view) { if ((!view || S.view === view) && !S.sheet && !typing(document.activeElement) && !SW) paint(); }
   function aiFail(e) {
     var code = e && typeof e === "object" ? e.code : e, extra = e && typeof e === "object" && e.detail && code !== "no_key" && code !== "offline" ? " " + e.detail : "";
-    return (({ no_key: "This needs your Claude key. Add it in Info, About this app, Claude key.", offline: "No internet right now.", bad_key: "The Claude key was refused. Check it in Info, About this app.",
+    return (({ no_key: "This needs your Claude key. Add it in Tools, Settings, Claude key.", offline: "No internet right now.", bad_key: "The Claude key was refused. Check it in Tools, Settings, Claude key.",
       no_credit: "The Claude API account has no credit left.", rate_limited: "Claude is busy. Try again in a minute.", refused: "Claude couldn't read that one." })[code] || "That didn't work. Try again.") + extra;
   }
 
@@ -4291,7 +4300,7 @@
     if (days.length) out.push([!!wxOk, wxOk ? "Weather saved " + agoText(Math.min.apply(null, Object.keys(WX.by).map(function (c) { return WX.by[c].at; }))) : "No weather saved yet"]);
     out.push([!!FX.rates, FX.rates ? "Exchange rates saved " + agoText(FX.at) : "No exchange rates saved yet"]);
     var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
-    if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Info > Taxi cards"]);
+    if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Tools > Taxi cards"]);
     return out;
   }
   function offlineBody() {
@@ -4469,7 +4478,7 @@
 
   /* ---------- live flight status: AeroDataBox through API.market, with a key kept on this phone ---------- */
   var FS = { key: null, keyRead: false, by: lsGet("wt-fs", {}) };
-  function fsKey() { if (FS.keyRead) return Promise.resolve(FS.key); return tool("keystore").then(function (ks) { return ks ? ks.get("flightkey") : null; }).then(function (k) { FS.key = k || null; FS.keyRead = true; return FS.key; }); }
+  function fsKey() { if (FS.keyRead) return Promise.resolve(FS.key); return tool("keystore").then(function (ks) { return ks ? ks.get("flightkey") : null; }).then(function (k) { if (!FS.keyRead) { FS.key = k || null; FS.keyRead = true; } return FS.key; }); } // a key saved while this read was on its way wins
   function fsNo(no) { var m = /([A-Z0-9]{2})\s*0*(\d{1,4})/i.exec(str(no).replace(/\s+/g, "")); return m ? (m[1] + m[2]).toUpperCase() : null; }
   function fsTime(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime); var s = t && (t.local || t.utc); var m = /T?(\d{2}:\d{2})/.exec(str(s).split(" ")[1] || str(s)); return m ? m[1] : ""; }
   function fsUtc(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime), u = t && t.utc; var d = u ? new Date(str(u).replace(" ", "T").replace(/Z?$/, "Z")) : null; return d && !isNaN(d) ? d.getTime() : 0; }
@@ -4478,7 +4487,7 @@
     if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit, false, leg)); return; }
     if (hit) box.replaceChildren(fsView(hit, true, leg));
     key.then(function (k) {
-      if (!k) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live gates and delays need a flight status key. ",
+      if (!k) { (FS.wait = FS.wait || []).push(function () { fsLoad(no, iso, box, leg); }); if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live gates and delays need a flight status key. ",
         h("button", { type: "button", class: "link", onclick: function () { Array.prototype.forEach.call(document.querySelectorAll("dialog[open]"), function (d) { if (d._close) d._close(); else { d.close(); } }); go("info/flightkey"); } }, "Add the key"))); return; }
       if (!navigator.onLine) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "No internet right now.")); return; }
       if (!hit) box.replaceChildren(h("div", { class: "fs-card fs-load" }, h("div", { class: "fs-sk w1" }), h("div", { class: "fs-sk w2" }), h("div", { class: "fs-sk w3" })));
@@ -4491,7 +4500,7 @@
             from: str(f.departure.airport && f.departure.airport.iata), to: str(f.arrival && f.arrival.airport && f.arrival.airport.iata), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
           FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o, false, leg));
         }).catch(function (e) {
-          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Info, On the road, Live flight status." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
+          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Tools, Settings, Flight status key." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
           box.replaceChildren(hit ? fsView(hit, true, leg) : h("p", { class: "fs-none" }, m));
         });
     });
@@ -4560,7 +4569,7 @@
       h("div", { class: "app-btns" },
         h("button", { type: "button", class: "pri", onclick: function () {
           var v = input.value.trim(); if (v.length < 8) { status.textContent = "That key looks too short. Copy the whole key from api.market."; return; }
-          tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; input.value = ""; status.textContent = "Saved. Open a flight leaving in the next two days to see it."; });
+          tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; input.value = ""; (FS.wait || []).splice(0).forEach(function (f) { f(); }); status.textContent = "Saved. Open a flight leaving in the next two days to see it."; });
         } }, "Save key"),
         h("button", { type: "button", onclick: function () { tool("keystore").then(function (ks) { return ks.set("flightkey", null); }).then(function () { FS.key = null; status.textContent = "Key removed."; }); } }, "Remove key")),
       status);
@@ -4569,10 +4578,10 @@
   /* ---------- extras on a ticket: live status for a flight, the taxi card for a hotel ---------- */
   function nowTools(ch) {
     var st = stayTonight(), ph = ch && (ch.id === "korea" || ch.id === "japan");
-    if (!st && !ph) return null;
     return h("div", { class: "now-tools" },
       st ? h("button", { type: "button", onclick: function () { openTaxi(st); } }, ic("taxi"), "Taxi card") : null,
-      ph ? h("button", { type: "button", onclick: function () { S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); } }, ic("bubble"), "Phrases") : null);
+      ph ? h("button", { type: "button", onclick: function () { S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); } }, ic("bubble"), "Phrases") : null,
+      h("button", { type: "button", onclick: function () { scanReceiptNow(); } }, ic("camera"), "Scan receipt"));
   }
   function tkExtra(it) {
     var out = [flightStatus(it)];
@@ -4672,23 +4681,50 @@
 
   /* ---------- Info: phrases, taxi cards, reminders, offline, flight key ---------- */
   var viewInfo0 = VIEWFN.info;
+  /* Tools tab (Dec 13 2026, Bob: good features were hidden in About): shortcuts on top, then On the road,
+     safety, travel info, and one Settings group with both keys, reminders and the app's version. */
+  ICONS.tools = '<path d="M14.7 6.3a4 4 0 0 0-5.3 5.2L4 16.9 7.1 20l5.4-5.4a4 4 0 0 0 5.2-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>';
+  function toolsGrid() {
+    var st = stayTonight(), ch = activeChapter(), ph = ch && (ch.id === "korea" || ch.id === "japan");
+    function t(icon, label, fn) { return h("button", { type: "button", class: "tg-b", onclick: fn }, h("span", { class: "tg-i" }, ic(icon)), h("span", null, label)); }
+    return h("div", { class: "tools-grid", "data-anchor": "shortcuts" },
+      t("taxi", "Taxi card", function () { if (st) openTaxi(st); else go("info/taxi"); }),
+      t("bubble", "Phrases", function () { if (ph) S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); }),
+      t("camera", "Scan receipt", function () { scanReceiptNow(); }),
+      t("phone", "Emergency", function () { go("info/emergency"); }),
+      t("plane", "Flight status", function () { go("info/flightkey"); }),
+      t("wifi", "Offline check", function () { go("info/offline-i"); }));
+  }
+  function scanReceiptNow() { S.mTab = "split"; remember(); openSplit(); }
+  var viewInfo0 = VIEWFN.info;
   VIEWFN.info = function () {
     var k = viewInfo0(), stays = taxiStays();
-    var tools = group("On the road", null, list([
+    var road = group("On the road", null, list([
       dis("bubble", "trip", "Phrases", "Korean and Japanese, tap to hear", phrasesBody(), "phrases"),
       stays.length ? dis("taxi", "trip", "Taxi cards", "Hotel addresses to show a driver", h("div", { class: "rows" }, stays.map(function (it) {
         var t = taxiFor(it);
         return h("button", { type: "button", class: "cell", onclick: function () { openTaxi(it); } }, h("span", null, h("span", { class: "tt" }, it.title), h("span", { class: "st" }, t ? (t.src === "ai" ? "Written by Claude" : "Saved") + ", works offline" : "Not added yet")), chev());
       })), "taxi") : null,
+      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
+    var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
+    var settings = group("Settings", null, list([
+      keys ? dis("spark", "trip", "Claude key", "For the guide, taxi cards and receipt scan", keys(h), "claudekey") : null,
+      dis("plane", "trip", "Flight status key", FS.key ? "Saved on this phone" : "Gates and delays, from api.market", fsKeyForm(), "flightkey"),
       dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),
-      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i"),
-      dis("plane", "trip", "Live flight status", "Gates and delays", fsKeyForm(), "flightkey")].filter(Boolean)), "tools");
-    var at = 1; k.splice(at, 0, tools);
-    return k;
+      aboutDis()].filter(Boolean)), "settings");
+    // k: Tools title, Emergency, Insurance (when there is one), Travel info
+    return [k[0], toolsGrid(), road].concat(k.slice(1), [settings]);
   };
 
+  function flightGroup(it, fs) { return group("Next flight", rlink("Booking", null, function () { openItem(it.id); }), fs, "flight"); }
+  /* Today shows the live status of a flight leaving within the next two days (or one that left yesterday) */
+  function nextFlightCard() {
+    var fl = items().filter(function (it) { return it.kind === "flight"; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+    for (var i = 0; i < fl.length; i++) { var fs = flightStatus(fl[i]); if (fs) return flightGroup(fl[i], fs); }
+    return null;
+  }
   VIEWFN.today = function () {
-    var k = viewToday(), ib = inboxCard(), extra = [offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
+    var k = viewToday(), ib = inboxCard(), extra = [nextFlightCard(), offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
     if (k[1] && k[1].classList && k[1].classList.contains("now")) at = 2;
     if (ib) extra.unshift(ib);
     k.splice.apply(k, [at, 0].concat(extra));
