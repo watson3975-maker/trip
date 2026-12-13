@@ -1784,6 +1784,16 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 .lock.from-boot .lock-card > img:first-child { animation: none; opacity: 0; }
 .lock.from-boot.landed .lock-card > img:first-child { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .boot.boot-go, .boot.boot-go .boot-ic { transform: none; transition: opacity .2s; } }
+.pg-wrap { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.4); }
+.pg-card { width: 100%; max-width: 340px; background: var(--card); color: var(--ink); border-radius: 18px; padding: 20px 18px 12px; box-shadow: var(--shadow); font-family: var(--font); text-align: center; }
+.pg-card b { display: block; font-size: 17px; margin-bottom: 6px; }
+.pg-card p { margin: 0 0 14px; color: var(--sec); font-size: 14px; line-height: 1.4; }
+.pg-card button { display: block; width: 100%; border: 0; border-radius: 12px; padding: 12px; font: inherit; font-size: 16px; }
+.pg-go { background: var(--blue); color: #fff; font-weight: 600; margin-bottom: 6px; }
+.pg-no { background: transparent; color: var(--blue); }
+.boot-sky { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; overflow: visible; }
+.boot-trail { stroke: #C9F27A; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 9; }
+.boot-plane path { fill: #C9F27A; stroke: rgba(6, 23, 15, .55); stroke-width: .6; paint-order: stroke; }
 
 /* ---------- travel tools ---------- */
 .wx-box { padding: 12px 0 10px; }
@@ -1858,7 +1868,7 @@ dialog.taxi:not([open]) { display: none; }
 .sp-scan .ic svg { width: 18px; height: 18px; }
 .sp-scan:disabled { opacity: .6; }
 </style>
-<link rel="preload" href="app.js?v=5fa101de26" as="script">
+<link rel="preload" href="app.js?v=87cbe759c9" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><img class="boot-bg" src="boot.jpg" alt=""><img class="boot-ic" src="icon-512.png" alt=""><div class="boot-wait"><b>World Tour</b><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -1872,6 +1882,6 @@ dialog.taxi:not([open]) { display: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=5fa101de26"></script>
+<script src="shell.js?v=87cbe759c9"></script>
 </body>
 </html>

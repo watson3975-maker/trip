@@ -33,6 +33,12 @@
 	<array>
 		<string>arm64</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera lets you take a photo of a receipt for a shared expense.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Photos lets you pick a receipt or ticket picture you already took.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Photos lets you save a ticket or receipt picture from the app.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID opens your trip profile without typing the password.</string>
 	<key>NSMicrophoneUsageDescription</key>

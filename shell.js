@@ -490,10 +490,69 @@
       var drawn = v && v.children.length, t = Date.now() - t0;
       if (!ready && !(drawn && t > 900) && t < 4000) { requestAnimationFrame(wait); return; }
       requestAnimationFrame(function () { requestAnimationFrame(function () {
+        if (PLANE_ON && flyOut()) return;
         bootEl.classList.add("boot-go");
         setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-go"); root.classList.remove("booting"); }, 580);
       }); });
     })();
+  }
+  /* The opening flight (Dec 13 2026): the little plane on the logo takes off. It leaves the logo, swings out and
+     climbs off the top right of the screen, growing as it comes closer, with a dotted trail behind it like the one
+     on the logo. The launch picture lifts away while it flies, so the app is there when the plane has gone.
+     About 0.9 s, all on the phone's graphics layer, after Face ID and after the app has drawn. */
+  var PLANE_ON = false; /* switched on once the flight is tuned */
+  var PLANE = "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z";
+  function flyOut() {
+    var root = document.documentElement;
+    if (!bootIc || !bootEl.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return false;
+    var r = bootIc.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    if (!r.width || !W) return false;
+    var NS = "http://www.w3.org/2000/svg", T = 900;
+    function el(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); return n; }
+    // the plane on the logo sits right of the globe, a little below the middle, flying up and to the right
+    var x0 = r.left + r.width * .83, y0 = r.top + r.height * .47;
+    var P = [[x0, y0], [x0 + W * .3, y0 + H * .13], [W * .98, H * .2], [W * 1.25, -H * .14]];
+    function at(u) {
+      var v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u;
+      return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]];
+    }
+    var N = 36, pts = [], lens = [0];
+    for (var i = 0; i <= N; i++) { pts.push(at(i / N)); if (i) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+    var L = lens[N], d = "M" + pts.map(function (q) { return q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("L");
+    var sky = el("svg", { class: "boot-sky", width: W, height: H, viewBox: "0 0 " + W + " " + H, "aria-hidden": "true" });
+    var mask = el("mask", { id: "boot-trail-m", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
+    var reveal = el("path", { d: d, fill: "none", stroke: "#fff", "stroke-width": 14, "stroke-linecap": "round", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
+    mask.appendChild(reveal); sky.appendChild(mask);
+    var trail = el("path", { class: "boot-trail", d: d, fill: "none", mask: "url(#boot-trail-m)" });
+    sky.appendChild(trail);
+    var size = r.width * .2, plane = el("g", { class: "boot-plane" });
+    var shape = el("path", { d: PLANE, transform: "translate(-12 -12)" });
+    plane.appendChild(shape); sky.appendChild(plane);
+    document.body.appendChild(sky);
+    // the plane: faster and faster along the curve, turning with it, from logo size to about four times that
+    var ease = function (t) { return t * t * (1.6 - .6 * t); }, frames = [], trailFrames = [];
+    for (var k = 0; k <= 24; k++) {
+      var t = k / 24, u = ease(t), j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
+      var x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, y = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
+      var ang = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]) * 180 / Math.PI + 90;
+      var sc = size / 24 * (1 + 3 * u * u);
+      frames.push({ offset: t, transform: "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + ang.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")" });
+      trailFrames.push({ offset: t, strokeDashoffset: (L - (lens[j] + (lens[j + 1] - lens[j]) * f)).toFixed(1) });
+    }
+    plane.style.transformOrigin = "0 0";
+    plane.animate(frames, { duration: T, fill: "forwards" });
+    reveal.animate(trailFrames, { duration: T, fill: "forwards" });
+    trail.animate([{ opacity: 1 }, { opacity: 1, offset: .62 }, { opacity: 0 }], { duration: T + 150, fill: "forwards" });
+    // the logo lets go of its plane: a small lift, then it fades; the picture behind lifts away a moment later
+    bootEl.style.pointerEvents = "none";
+    bootIc.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.06)", opacity: 1, offset: .25 }, { transform: "scale(.9)", opacity: 0 }],
+      { duration: 480, easing: "cubic-bezier(.3,0,.3,1)", fill: "forwards" });
+    bootEl.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 1, transform: "scale(1)", offset: .3 }, { opacity: 0, transform: "scale(1.05)" }],
+      { duration: 760, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+    setTimeout(function () { bootEl.hidden = true; bootEl.style.pointerEvents = ""; root.classList.remove("booting");
+      bootEl.getAnimations && bootEl.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }, 790);
+    setTimeout(function () { sky.remove(); }, T + 200);
+    return true;
   }
   /* Which profile opens without the profile screen: the one used last on this phone, if it is remembered here
      (saved, or behind Face ID in the iPhone app). With nothing saved about the last one, the only remembered profile. */
@@ -743,7 +802,26 @@
   }
   function offlineFix() {
     var sw = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
-    return Promise.all([BUNDLE ? loadFiles(BUNDLE) : null, sw]).then(offlineCheck);
+    return Promise.all([BUNDLE ? loadFiles(BUNDLE) : null, sw]).then(saveCore).then(offlineCheck);
+  }
+  /* Download now also saves any part of the app itself that this phone's copy lacks (Dec 13 2026: the check could say
+     "part of the app isn't saved" while Download now only fetched ticket files, so it never went away). It fetches each
+     missing piece and puts it in the app's own saved copy, the one for this version, or the newest there is. */
+  function saveCore() {
+    if (!window.caches) return null;
+    var core = ["index.html", "app.js?v=" + APPV, "shell.js?v=" + APPV, "d3.min.js", "countries-50m.json"].map(function (u) { return new URL(u, location.href).href; });
+    return caches.keys().then(function (ks) {
+      var mine = ks.filter(function (k) { return k.indexOf("eoytrip-") === 0 && k !== FILES; });
+      var name = mine.filter(function (k) { return APPV && k.indexOf("eoytrip-" + APPV) === 0; })[0] || mine[mine.length - 1] || "eoytrip-" + (APPV || "app");
+      return caches.open(name).then(function (c) {
+        return Promise.all(core.map(function (u) {
+          return caches.match(u, { ignoreVary: true }).then(function (m) {
+            if (m) return null;
+            return fetch(u, { cache: "reload" }).then(function (r) { if (r.ok) return c.put(u, r); }).catch(function () {});
+          });
+        }));
+      });
+    }).catch(function () {});
   }
   /* other keys kept on this phone only, by name */
   var OTHER_KEYS = { flightkey: 1 };

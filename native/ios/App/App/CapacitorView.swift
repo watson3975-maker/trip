@@ -25,6 +25,8 @@ class TripBridgeViewController: CAPBridgeViewController {
         content?.add(LaunchMessages(owner: self), name: "launch")
         content?.add(TripMessages(owner: self), name: "remind")
         content?.add(TripMessages(owner: self), name: "widget")
+        // tells the page this build may open the camera (Info.plist has NSCameraUsageDescription); builds before Dec 13 crash on it
+        content?.add(TripMessages(owner: self), name: "camera")
         UNUserNotificationCenter.current().delegate = Reminders.shared
     }
 

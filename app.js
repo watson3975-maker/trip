@@ -347,7 +347,7 @@
   }
   function pickFile(id) {
     if (!S.assets || !S.db) { openItem(id); toast("Files can't be saved on this device."); return; }
-    S.pickFor = id; $("#gpick").click();
+    S.pickFor = id; photoPick($("#gpick"));
   }
   /* Ticket screen: opens in front of everything (a modal dialog, above the booking sheet).
      For each traveller: a clean pass with the facts you show at check in, real check in and
@@ -1557,7 +1557,7 @@
         toast(err && err.code === "no_key" ? "Photo attached. With a Claude API key in Info, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err && err.code) + " The photo is attached.");
       });
     } });
-    var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { scanPick.click(); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
+    var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { photoPick(scanPick); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
     /* Splitwise flow: the amount and currency, what it was, then one line, "Paid by you and split equally".
        Everything else (date, type, rate, notes, receipt, history) waits under More. */
     function guessCat(t) {
@@ -1757,6 +1757,19 @@
       img.src = url;
     });
   }
+  /* iPhone app builds from before Dec 13 2026 have no camera permission text, and iOS closes the app the moment
+     "Take Photo" is chosen. Those builds lack the "camera" message handler, so on them the app asks for a photo
+     from the library instead (that needs no permission), and says the camera comes with the next update. */
+  function photoPick(input) {
+    if (!nativeH("launch") || nativeH("camera")) { input.click(); return; }
+    var box = h("div", { class: "pg-wrap", role: "dialog", "aria-modal": "true", onclick: function (ev) { if (ev.target === box) box.remove(); } },
+      h("div", { class: "pg-card" },
+        h("b", null, "Choose Photo Library"),
+        h("p", null, "In the menu that opens, pick Photo Library or Choose File. Taking a photo from inside the app needs the next app update, so for now take it with the Camera app first."),
+        h("button", { type: "button", class: "pg-go", onclick: function () { box.remove(); input.click(); } }, "Choose a photo"),
+        h("button", { type: "button", class: "pg-no", onclick: function () { box.remove(); } }, "Cancel")));
+    document.body.appendChild(box);
+  }
   function receiptRow(sh, redraw) {
     var pick = h("input", { type: "file", accept: "image/*", hidden: true, onchange: function () {
       var f = this.files && this.files[0]; if (!f) return;
@@ -1766,7 +1779,7 @@
         return rcPutLocal(id, d).then(function () { sh.rcpt = id; redraw(); toast("Photo added. Save to keep it"); });
       }).catch(function () { toast("That photo couldn't be read. Try a JPEG or a screenshot."); });
     } });
-    if (!sh.rcpt) return h("div", { class: "cell blue sp-rc" }, h("span"), h("button", { type: "button", class: "sp-rc-add", onclick: function () { pick.click(); } }, ic("clip"), "Add a receipt photo"), pick);
+    if (!sh.rcpt) return h("div", { class: "cell blue sp-rc" }, h("span"), h("button", { type: "button", class: "sp-rc-add", onclick: function () { photoPick(pick); } }, ic("clip"), "Add a receipt photo"), pick);
     var img = h("img", { alt: "Receipt", class: "sp-thumb" }), state = h("span", { class: "st" }, "Loading");
     rcGet(sh.rcpt).then(function (d) {
       if (d) { img.src = d; state.textContent = sh.rcpt !== sh.rcpt0 ? "Kept when you save" : RC.q[sh.rcpt] ? (RC.state === "sql" ? "On this phone. Shared once the receipt setup is done" : "Uploads with the next sync") : "Saved and shared"; }
@@ -1775,7 +1788,7 @@
     function view() { if (img.src) zoomViewer([{ src: img.src, alt: "Receipt" }], 0, "Receipt", function () { fetch(img.src).then(function (r) { return r.blob(); }).then(function (b) { shareFile(new File([b], "receipt.jpg", { type: "image/jpeg" })); }); }); }
     return h("div", { class: "cell sp-rc has" }, h("button", { type: "button", class: "sp-thumb-b", onclick: view, "aria-label": "Open the receipt" }, img),
       h("span", null, h("span", { class: "tt" }, "Receipt photo"), state),
-      h("span", { class: "tr" }, h("button", { type: "button", class: "link", onclick: function () { pick.click(); } }, "Replace"), " ", h("button", { type: "button", class: "link danger", onclick: function () { sh.rcpt = null; redraw(); } }, "Remove"), pick));
+      h("span", { class: "tr" }, h("button", { type: "button", class: "link", onclick: function () { photoPick(pick); } }, "Replace"), " ", h("button", { type: "button", class: "link danger", onclick: function () { sh.rcpt = null; redraw(); } }, "Remove"), pick));
   }
 
   /* Rate on a past day, for an expense typed in late. The free daily reference rates on jsDelivr go back to 2024. */
@@ -4253,7 +4266,7 @@
       return fix ? o.fix() : o.check();
     }).then(function (r) {
       OFF.busy = false; OFF.res = r; OFF.at = Date.now();
-      if (fix && r) toast(r.missing.length ? plural(r.missing.length, "file", "files") + " still missing. Try again with better signal." : "Everything is saved on this phone");
+      if (fix && r) toast(r.missing.length ? plural(r.missing.length, "file", "files") + " still missing. Try again with better signal." : !r.app ? "Part of the app still isn't saved. Try again with better signal." : "Everything is saved on this phone");
       offlineRefresh();
     }, function () { OFF.busy = false; OFF.at = Date.now(); offlineRefresh(); });
   }
