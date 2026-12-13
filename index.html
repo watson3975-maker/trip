@@ -13,8 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="World Tour">
-<meta name="theme-color" content="#EEF3EE" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#050D09" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#D6E7DC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#06180F" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -1920,8 +1920,95 @@ dialog.taxi:not([open]) { display: none; }
 .sp-scan { display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: center; justify-self: center; margin: -4px auto 4px; padding: 7px 14px; border-radius: 999px; background: var(--blue-bg); color: var(--blue); font-size: 15px; font-weight: 600; }
 .sp-scan .ic svg { width: 18px; height: 18px; }
 .sp-scan:disabled { opacity: .6; }
+
+/* ---------- RICH, Dec 14 2026 (Bob: the white look was bland). A deep, colourful ground under the whole app with a
+   glow in each tab's own colour, glassy cards that let it show through, titles in a colour gradient and bright
+   shortcut tiles. No blur on the cards, so it costs the phone nothing extra while scrolling. ---------- */
+:root { --bg: #DFEAE2; --tabc: #0F8A55;
+  --card-rich: rgba(255, 255, 255, .7); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(12, 60, 36, .08);
+  --card-shadow: 0 1px 2px rgba(12, 40, 24, .05), 0 14px 34px -14px rgba(12, 60, 36, .28); }
+body[data-view="today"] { --tabc: #0F8A55; } body[data-view="trip"], body[data-view="tasks"] { --tabc: #0A8C99; }
+body[data-view="wallet"] { --tabc: #4F5FE0; } body[data-view="money"] { --tabc: #C98410; } body[data-view="info"] { --tabc: #E2553D; }
+body::before, body[data-view="today"]::before { opacity: 1; height: auto; bottom: 0;
+  background:
+    radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 38%, transparent), transparent 72%),
+    radial-gradient(75% 42% at 100% 4%, rgba(201, 242, 122, .6), transparent 70%),
+    radial-gradient(80% 45% at 0% 78%, rgba(98, 190, 214, .26), transparent 70%),
+    radial-gradient(85% 50% at 100% 100%, rgba(255, 190, 140, .34), transparent 70%),
+    linear-gradient(180deg, #D6E7DC 0%, #E4ECE3 45%, #EDE8DC 100%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #030C08;
+  --card-rich: rgba(22, 40, 30, .72); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 0 .5px rgba(255, 255, 255, .07);
+  --card-shadow: 0 18px 40px -18px rgba(0, 0, 0, .7); }
+  :root:not([data-theme="light"]) body[data-view="today"] { --tabc: #3DD68C; } :root:not([data-theme="light"]) body[data-view="trip"] { --tabc: #33C3CE; }
+  :root:not([data-theme="light"]) body[data-view="wallet"] { --tabc: #8C98FF; } :root:not([data-theme="light"]) body[data-view="money"] { --tabc: #F2B64A; }
+  :root:not([data-theme="light"]) body[data-view="info"] { --tabc: #FF8A6E; }
+  :root:not([data-theme="light"]) body::before { background:
+    radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 26%, transparent), transparent 72%),
+    radial-gradient(70% 40% at 100% 4%, rgba(201, 242, 122, .13), transparent 70%),
+    radial-gradient(80% 45% at 0% 80%, rgba(40, 150, 170, .16), transparent 70%),
+    radial-gradient(85% 50% at 100% 100%, rgba(90, 70, 200, .16), transparent 70%),
+    linear-gradient(180deg, #06180F 0%, #04100A 50%, #050A10 100%); } }
+:root[data-theme="dark"] { --bg: #030C08; --card-rich: rgba(22, 40, 30, .72); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 0 .5px rgba(255, 255, 255, .07); --card-shadow: 0 18px 40px -18px rgba(0, 0, 0, .7); }
+:root[data-theme="dark"] body::before { background: radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 26%, transparent), transparent 72%), radial-gradient(70% 40% at 100% 4%, rgba(201, 242, 122, .13), transparent 70%), radial-gradient(85% 50% at 100% 100%, rgba(90, 70, 200, .16), transparent 70%), linear-gradient(180deg, #06180F, #050A10); }
+body { background: var(--bg); }
+
+/* glassy cards over the colour */
+.list, .tg-b, .month, .widget, .mapcard, .scrub, .legcard, .seg, .gseg { background: var(--card-rich); box-shadow: var(--card-edge), var(--card-shadow); }
+.tg-b { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.list .cell { background: transparent; }
+
+/* each tab opens on a coloured header card in its own colour, like the Today card: white serif title on top */
+.lt { position: relative; overflow: hidden; margin: 2px 0 8px; padding: 22px 20px 20px; border-radius: 28px; color: #fff; align-items: flex-end;
+  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tabc) 30%, #FFFFFF 25%), transparent 62%),
+    radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--tabc) 60%, #000 40%), transparent 70%),
+    linear-gradient(150deg, color-mix(in srgb, var(--tabc) 92%, #FFF) 0%, color-mix(in srgb, var(--tabc) 72%, #0B1A12) 100%);
+  box-shadow: 0 24px 46px -24px color-mix(in srgb, var(--tabc) 85%, #000), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.lt::after { content: ""; position: absolute; right: -40px; top: -60px; width: 200px; height: 200px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 65%); }
+.lt h1 { color: #fff; text-shadow: 0 1px 12px rgba(0, 0, 0, .12); }
+.lt p { color: rgba(255, 255, 255, .84); }
+.lt .date { color: rgba(255, 255, 255, .9); }
+.lt .acts { position: relative; z-index: 1; }
+.lt .acts .btn, .lt .acts .btn.soft { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lt { background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tabc) 40%, transparent), transparent 62%),
+    linear-gradient(150deg, color-mix(in srgb, var(--tabc) 55%, #0B1A12) 0%, color-mix(in srgb, var(--tabc) 25%, #050D09) 100%); } }
+:root[data-theme="dark"] .lt { background: linear-gradient(150deg, color-mix(in srgb, var(--tabc) 55%, #0B1A12) 0%, color-mix(in srgb, var(--tabc) 25%, #050D09) 100%); }
+/* plain list icons in forest green instead of grey */
+:root { --c-air: #1C7A52; --c2-air: #5CC98B; --c-trip: #1C7A52; }
+.gh h2 .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+
+/* shortcut tiles: each its own bright colour, white icon, soft glow */
+.tg-b { --tc: #0F8A55; --tc2: #5CC98B; }
+.tg-b[data-tc="taxi"] { --tc: #E08A00; --tc2: #FFC53D; } .tg-b[data-tc="bubble"] { --tc: #3D5BD9; --tc2: #7FA2FF; }
+.tg-b[data-tc="camera"] { --tc: #DB4F2F; --tc2: #FF9A6B; } .tg-b[data-tc="phone"] { --tc: #C81E3C; --tc2: #FF6B7D; }
+.tg-b[data-tc="plane"] { --tc: #6340D6; --tc2: #A88BFF; } .tg-b[data-tc="wifi"] { --tc: #0A8C99; --tc2: #4FD6D0; }
+.tg-i { width: 46px; height: 46px; border-radius: 15px; color: #fff; background: linear-gradient(150deg, var(--tc2), var(--tc));
+  box-shadow: 0 8px 18px -8px var(--tc), inset 0 1px 0 rgba(255, 255, 255, .4); }
+
+/* sheets sit on the same coloured ground */
+dialog.sh { background: linear-gradient(180deg, #DDEBE1 0%, #E9EDE4 55%, #EFEADF 100%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) dialog.sh { background: linear-gradient(180deg, #0A2016 0%, #06120C 60%, #060B10 100%); } }
+:root[data-theme="dark"] dialog.sh { background: linear-gradient(180deg, #0A2016 0%, #06120C 60%, #060B10 100%); }
+.sbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* no close buttons on a phone: every sheet, ticket, viewer, card and the guide closes with a pull down
+   (Dec 14 2026, Bob). On a computer, with a mouse, the buttons stay. */
+.sbar .grab { width: 44px; height: 5px; margin: 2px auto 4px; opacity: .9; }
+.taxi-h { position: relative; }
+.taxi-h > span:nth-child(3) { flex: 1; text-align: center; font-size: 16px; font-weight: 600; color: #6b6b73; }
+.taxi-h .grab { position: absolute; left: 50%; top: 4px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: rgba(60, 60, 67, .3); }
+.g-h { position: relative; }
+.g-h::before { content: ""; position: absolute; left: 50%; top: 4px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--ter); }
+.zv-h::before { content: ""; position: absolute; left: 50%; top: 6px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: rgba(255, 255, 255, .45); }
+.zv-h { position: relative; }
+.mc-h { position: relative; }
+@media (hover: none) and (pointer: coarse) {
+  .x-btn { visibility: hidden; pointer-events: none; }
+  .sbar .row:has(> .x-btn:only-child), .pal-in .x-btn, .g-h .x-btn, .mc-h .x-btn, .pg-no.x-btn { display: none; }
+  #mapcard .mc-h::after { content: ""; position: absolute; left: 50%; top: -8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--ter); }
+}
 </style>
-<link rel="preload" href="app.js?v=3fabae8b81" as="script">
+<link rel="preload" href="app.js?v=c3dc7caa74" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><img class="boot-bg" src="boot.jpg" alt=""><img class="boot-ic" src="icon-512.png" alt=""><div class="boot-wait"><b>World Tour</b><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -1935,6 +2022,6 @@ dialog.taxi:not([open]) { display: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=3fabae8b81"></script>
+<script src="shell.js?v=c3dc7caa74"></script>
 </body>
 </html>

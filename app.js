@@ -443,7 +443,7 @@
     if (pax.length > 1) tabs = h("div", { class: "dv-tabs", role: "group", "aria-label": "Traveller" }, pax.map(function (p, j) {
       return h("button", { type: "button", "aria-pressed": String(j === cur), onclick: function () { show(j); } }, str(p.name).split(" ")[0] || "Ticket " + (j + 1));
     }));
-    put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done", onclick: close }, "Done"), h("b", null, it.title), h("span", { class: "dv-sp" })), tabs, body].filter(Boolean));
+    put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done x-btn", onclick: close }, "Done"), h("b", null, it.title), h("span", { class: "dv-sp" })), tabs, body].filter(Boolean));
     document.body.appendChild(dlg); dlg.showModal(); show(cur);
   }
   function removeFile(id, fid) {
@@ -1768,7 +1768,8 @@
         h("b", null, "Choose Photo Library"),
         h("p", null, "In the menu that opens, pick Photo Library or Choose File. Taking a photo from inside the app needs the next app update, so for now take it with the Camera app first."),
         h("button", { type: "button", class: "pg-go", onclick: function () { box.remove(); input.click(); } }, "Choose a photo"),
-        h("button", { type: "button", class: "pg-no", onclick: function () { box.remove(); } }, "Cancel")));
+        h("button", { type: "button", class: "pg-no x-btn", onclick: function () { box.remove(); } }, "Cancel")));
+    pullAway(box.firstChild, function () { box.remove(); });
     document.body.appendChild(box);
   }
   function receiptRow(sh, redraw) {
@@ -1891,7 +1892,7 @@
   function openNewTask() { S.sheet = { t: "task" }; showSheet(); autoFocus("#tk-text"); }
   function openAttach() { S.sheet = { t: "attach" }; showSheet(); }
   function closeSheet() { S.sheet = null; var d = $("#sheet"); if (d.open) d.close(); }
-  function sbar() { return h("div", { class: "sbar" }, h("span", { class: "grab", "aria-hidden": "true" }), h("div", { class: "row" }, h("button", { class: "done", type: "button", onclick: closeSheet }, "Done"))); }
+  function sbar() { return h("div", { class: "sbar" }, h("span", { class: "grab", "aria-hidden": "true" }), h("div", { class: "row" }, h("button", { class: "done x-btn", type: "button", onclick: closeSheet }, "Done"))); }
   function shead(icon, ch, title, sub) { return h("div", { class: "shead" }, tile(icon, ch, true), h("div", null, h("h2", null, title), sub ? h("p", null, sub) : null)); }
   function drawSheet() {
     if (!S.sheet) return;
@@ -2157,7 +2158,7 @@
           if (e.key === "ArrowDown") { e.preventDefault(); PAL.sel = Math.min(PAL.results.length - 1, PAL.sel + 1); markPal(); }
           else if (e.key === "ArrowUp") { e.preventDefault(); PAL.sel = Math.max(0, PAL.sel - 1); markPal(); }
           else if (e.key === "Enter") { e.preventDefault(); runPal(PAL.sel); }
-        } }), h("button", { class: "link", type: "button", onclick: closePal }, "Cancel")),
+        } }), h("button", { class: "link x-btn", type: "button", onclick: closePal }, "Cancel")),
       h("div", { class: "pal-list", id: "pal-list", role: "listbox" }));
     PAL.results = palResults(""); PAL.sel = 0; drawPal();
     if (!d.open) d.showModal();
@@ -2266,6 +2267,7 @@
       return h("button", { type: "button", "aria-pressed": String(M.focus === c[0]), "data-ch": c[0], onclick: function () { M.focus = c[0]; M.lastTr = null; Array.prototype.forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-ch") === c[0])); }); mapFit(c[0], true); } }, c[1]);
     }));
     var card = h("div", { class: "mapcard", id: "mapcard" });
+    pullAway(card, function () { mapSelect(null); }, function () { return !!M.sel; });
     setTimeout(mapMount, 0);
     return h("section", { class: "mapwrap", "data-anchor": "map" }, chips, h("div", { class: "mapstage" }, box, card), scrub);
   }
@@ -2434,7 +2436,7 @@
       var s = M.stops[sel.stop], it = s.item ? item(s.item) : null;
       var mv = s.seg ? items().filter(function (x) { return (x.kind === "flight" || x.kind === "train") && (x.date === s.seg.from || x.date === s.seg.to) && x.ch !== "trip"; }) : [];
       c.replaceChildren(); put(c, [
-        h("div", { class: "mc-h", "data-ch": s.ch }, tile(s.home ? "pin" : s.minor ? "plane" : "bed", s.ch, true), h("span", null, h("b", null, s.label), h("span", { class: "st" }, s.sub)), h("button", { class: "nb", type: "button", "aria-label": "Close", onclick: function () { mapSelect(null); } }, ic("x"))),
+        h("div", { class: "mc-h", "data-ch": s.ch }, tile(s.home ? "pin" : s.minor ? "plane" : "bed", s.ch, true), h("span", null, h("b", null, s.label), h("span", { class: "st" }, s.sub)), h("button", { class: "nb x-btn", type: "button", "aria-label": "Close", onclick: function () { mapSelect(null); } }, ic("x"))),
         it ? list([cell({ title: it.title, sub: [it.room, it.status === "free" ? "Free stay" : it.ref ? "Ref " + it.ref : ""].filter(Boolean).join(", "), onclick: function () { openItem(it.id); } })]) : null,
         mv.length ? list(mv.map(function (x) { return cell({ lead: tile(KIND_IC[x.kind], x.ch), title: x.title, sub: fd(x.date) + (x.kind === "flight" && x.legs[0].dep ? ", " + x.legs[0].dep : ""), onclick: function () { openItem(x.id); } }); })) : null,
         s.seg ? h("button", { class: "btn soft sm", type: "button", onclick: function () { stopPlay(); M.t = gap(pd(T.start), pd(s.seg.from)) + 0.6; mapPlaceYou(); } }, ic("locate"), "Jump to " + fds(s.seg.from)) : null]);
@@ -2444,7 +2446,7 @@
     if (!x) return;
     var title = lg.id === "t-europe" ? PLACES[lg.pts[0]][2] + " to " + PLACES[lg.pts[lg.pts.length - 1]][2] : x.title;
     c.replaceChildren(); put(c, [
-      h("div", { class: "mc-h", "data-ch": lg.ch }, tile(lg.mode === "flight" ? "plane" : "train", lg.ch, true), h("span", null, h("b", null, title), h("span", { class: "st" }, [whenOf(x), x.carrier !== "Not chosen yet" ? x.carrier : ""].filter(Boolean).join(", "))), h("button", { class: "nb", type: "button", "aria-label": "Close", onclick: function () { mapSelect(null); } }, ic("x"))),
+      h("div", { class: "mc-h", "data-ch": lg.ch }, tile(lg.mode === "flight" ? "plane" : "train", lg.ch, true), h("span", null, h("b", null, title), h("span", { class: "st" }, [whenOf(x), x.carrier !== "Not chosen yet" ? x.carrier : ""].filter(Boolean).join(", "))), h("button", { class: "nb x-btn", type: "button", "aria-label": "Close", onclick: function () { mapSelect(null); } }, ic("x"))),
       x.kind === "flight" ? h("div", { class: "legcard" }, legRoute(x)) : null,
       list([needsAction(x) ? cell({ title: STATUS[x.status], sub: x.price, trail: h("span", { class: "tr warn" }, range(x.low, x.high)) }) : cell({ title: x.ref ? "Ref " + x.ref : "No ref yet", sub: [shortSeats(x.seats) ? "Seat " + shortSeats(x.seats) : "", x.kind === "flight" && x.bags ? shortBags(x.bags) + " checked" : ""].filter(Boolean).join(", ") }),
         cell({ cls: "blue", title: "Open booking", onclick: function () { openItem(x.id); } })])]);
@@ -2777,7 +2779,7 @@
         h("span", { class: "g-tt" }, h("b", null, "Trip guide"), h("span", { class: "g-ctx" }, h("i"), h("span", { id: "g-ctx" }, "Knows the whole trip"))),
         readBtn,
         h("button", { class: "g-hb", type: "button", "aria-label": "New chat", title: "New chat", onclick: function () { if (G.busy && G.ctl) G.ctl.abort(); speakStop(); G.turns = []; keepTurns(); drawLog(); } }, ic("refresh")),
-        h("button", { class: "g-hb", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
+        h("button", { class: "g-hb x-btn", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
       h("div", { id: "g-dock", class: "g-dock" }, chips,
         h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else if (G.listening) micStop(true); else ask(input.value); } },
@@ -3135,6 +3137,7 @@
   /* ---------- going back: the top layer closes first, then the screen you came from ---------- */
   function topLayer() {
     var zv = document.querySelector("dialog.zv[open]"); if (zv) return { el: zv, close: zv._close, kind: "zv" };
+    var tx = document.querySelector("dialog.taxi[open]"); if (tx) return { el: tx, close: tx._close || function () { tx.close(); tx.remove(); }, kind: "taxi" };
     var dv = document.querySelectorAll("dialog.docview[open]");
     if (dv.length) { var d = dv[dv.length - 1]; return { el: d, close: d._close || function () { d.close(); d.remove(); }, kind: "doc" }; }
     if ($("#pal").open) return { el: $("#pal"), close: closePal, kind: "pal" };
@@ -3166,6 +3169,39 @@
     if (!view.animate) return;
     view._anim = side ? view.animate([{ opacity: .001, transform: "translate3d(" + (side * 22) + "%,0,0)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" })
       : view.animate([{ opacity: .001, transform: "translate3d(0,8px,0)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+
+  /* ---------- pull a card down to put it away (map card, small notes): no close button needed ---------- */
+  function pullAway(el, onGo, when) {
+    var s = null;
+    el.addEventListener("touchstart", function (e) {
+      s = null;
+      if (e.touches.length !== 1 || (when && !when()) || (e.target.closest && e.target.closest("input, textarea, select, [data-noswipe]"))) return;
+      s = { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, lock: false };
+    }, { passive: true });
+    el.addEventListener("touchmove", function (e) {
+      if (!s) return;
+      var t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (!s.lock) {
+        if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+        if (dy > 0 && dy > Math.abs(dx) * 1.2) { s.lock = true; s.y = t.clientY - 1; dy = 1; el.style.transition = "none"; }
+        else { s = null; return; }
+      }
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      s.dy = dy; el.style.transform = "translate3d(0," + dy.toFixed(1) + "px,0)"; el.style.opacity = String(1 - Math.min(.6, dy / 320));
+    }, { passive: false });
+    function end() {
+      var g = s; s = null;
+      if (!g || !g.lock) return;
+      el.style.transition = "transform .24s cubic-bezier(.32,.72,0,1), opacity .24s ease";
+      if (g.dy > 70) {
+        el.style.transform = "translate3d(0,90px,0)"; el.style.opacity = "0";
+        setTimeout(function () { onGo(); el.style.transition = "none"; el.style.transform = ""; el.style.opacity = ""; void el.offsetWidth; el.style.transition = ""; }, 220);
+      } else { el.style.transform = ""; el.style.opacity = ""; }
+    }
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", function () { if (s) s.dy = 0; end(); }, { passive: true });
   }
 
   /* ---------- swipe engine ----------
@@ -3204,7 +3240,10 @@
     var t = e.touches[0], edge = t.clientX < 26, L = topLayer(), view = $("#view");
     if (document.querySelector(".lock") || $("#shell").hidden) return;
     if (L) {
-      if (!edge && (L.kind === "doc" || L.kind === "sheet") && pullOk(e.target, L.el)) SW = { mode: "down", el: L.el, layer: L };
+      // every open layer closes with a pull down (Dec 14 2026, Bob: no Done buttons, just swipe); the guide's chat
+      // list starts at its newest message, so there the pull starts on its header or when the list is at its top
+      var inHead = L.kind === "guide" && e.target.closest && e.target.closest(".g-h");
+      if (!edge && L.kind !== "zv" && (inHead || pullOk(e.target, L.el))) SW = { mode: "down", el: L.el, layer: L };
       else if (!edge || L.kind === "zv" || L.kind === "guide") return;
       else SW = { mode: "edge", el: L.el, layer: L };
     } else if (!view.contains(e.target) && !(edge && e.target.closest && e.target.closest("#shell") && !e.target.closest(".tabs, .side"))) return;
@@ -3309,6 +3348,15 @@
     } else { swSettle(s.el, 0, 340); if (tabs) placeLens(tabs); }
   }
   function swipeInit() {
+    // a tap on the dimmed area around a sheet or the search closes it too
+    ["#sheet", "#pal"].forEach(function (sel) {
+      var d = $(sel); if (!d) return;
+      d.addEventListener("click", function (e) {
+        if (e.target !== d) return;
+        var r = d.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) (sel === "#pal" ? closePal : closeSheet)();
+      });
+    });
     document.addEventListener("touchstart", swStart, { passive: true });
     document.addEventListener("touchmove", swMove, { passive: false });
     document.addEventListener("touchend", swEnd, { passive: true });
@@ -3446,7 +3494,7 @@
     var dlg = h("dialog", { class: "zv", "aria-label": title || "Viewer" });
     var count = h("span", { class: "zv-n" }), strip = h("div", { class: "zv-strip" }), stage = h("div", { class: "zv-stage" }, strip);
     var shareBtn = share ? h("button", { type: "button", class: "zv-b", "aria-label": "Share or save", onclick: function () { share(i); } }, ic("share")) : h("span", { class: "zv-b" });
-    var head = h("div", { class: "zv-h" }, h("button", { type: "button", class: "zv-done", onclick: close }, "Done"), h("div", { class: "zv-t" }, h("b", null, title || ""), count), shareBtn);
+    var head = h("div", { class: "zv-h" }, h("button", { type: "button", class: "zv-done x-btn", onclick: close }, "Done"), h("div", { class: "zv-t" }, h("b", null, title || ""), count), shareBtn);
     var P = pages.map(function (pg) {
       var img = h("img", { alt: pg.alt || "", draggable: "false" });
       var wrap = h("div", { class: "zv-img" }, img, (pg.links || []).map(function (L) {
@@ -4413,7 +4461,8 @@
         h("a", { class: "btn sm soft", href: maps, target: "_blank", rel: "noopener" }, ic("pin"), "Map"))
     ];
     body = h("div", { class: "taxi-b" }, body);
-    put(dlg, [h("div", { class: "taxi-h" }, h("button", { type: "button", class: "dv-done", onclick: done }, "Done"), h("span", null, "Taxi card"), h("span", { class: "dv-sp" })), body]);
+    put(dlg, [h("div", { class: "taxi-h" }, h("span", { class: "grab", "aria-hidden": "true" }), h("button", { type: "button", class: "dv-done x-btn", onclick: done }, "Done"), h("span", null, "Taxi card"), h("span", { class: "dv-sp" })), body]);
+    dlg._close = done;
     document.body.appendChild(dlg); dlg.showModal();
   }
   function stayTonight() {
@@ -4686,7 +4735,7 @@
   ICONS.tools = '<path d="M14.7 6.3a4 4 0 0 0-5.3 5.2L4 16.9 7.1 20l5.4-5.4a4 4 0 0 0 5.2-5.3l-2.6 2.6-2.4-.6-.6-2.4z"/>';
   function toolsGrid() {
     var st = stayTonight(), ch = activeChapter(), ph = ch && (ch.id === "korea" || ch.id === "japan");
-    function t(icon, label, fn) { return h("button", { type: "button", class: "tg-b", onclick: fn }, h("span", { class: "tg-i" }, ic(icon)), h("span", null, label)); }
+    function t(icon, label, fn) { return h("button", { type: "button", class: "tg-b", "data-tc": icon, onclick: fn }, h("span", { class: "tg-i" }, ic(icon)), h("span", null, label)); }
     return h("div", { class: "tools-grid", "data-anchor": "shortcuts" },
       t("taxi", "Taxi card", function () { if (st) openTaxi(st); else go("info/taxi"); }),
       t("bubble", "Phrases", function () { if (ph) S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); }),
