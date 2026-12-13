@@ -561,18 +561,45 @@
     var flight = plane.animate(frames, { duration: T, fill: "forwards" });
     reveal.animate(trailFrames, { duration: T, fill: "forwards" });
     trail.animate([{ opacity: 1 }, { opacity: 1, offset: .62 }, { opacity: 0 }], { duration: T + 150, fill: "forwards" });
-    // the logo lets go of its plane: a small lift, then it fades; the picture behind lifts away a moment later
+    // The logo lets go of its plane and sinks back softly into the dark (Dec 13 2026, Bob: no more logo pop), while the
+    // screen opens behind the plane: a round window that follows it and widens until the whole app shows, edged
+    // with a faint lime ring. The app itself settles from a touch larger into place underneath.
     bootEl.style.pointerEvents = "none";
-    bootIc.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.06)", opacity: 1, offset: .25 }, { transform: "scale(.9)", opacity: 0 }],
-      { duration: 480, easing: "cubic-bezier(.3,0,.3,1)", fill: "forwards" });
-    var lift = bootEl.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 1, transform: "scale(1)", offset: .4 }, { opacity: 0, transform: "scale(1.05)" }],
-      { duration: 820, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+    bootIc.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0px)" }, { transform: "scale(.9)", opacity: 0, filter: "blur(10px)" }],
+      { duration: 560, easing: "cubic-bezier(.33,0,.2,1)", fill: "forwards" });
+    var wait = bootEl.querySelector(".boot-wait");
+    if (wait) wait.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
+    var shellEl = document.getElementById("shell");
+    if (shellEl && shellEl.animate) shellEl.animate([{ transform: "scale(1.04)", opacity: .55 }, { transform: "scale(1)", opacity: 1 }],
+      { duration: 1050, delay: 120, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    var st = bootEl.style, canMask = "webkitMaskImage" in st || "maskImage" in st, lift = null;
+    var ring = el("circle", { class: "boot-ring", cx: x0, cy: y0, r: 0, fill: "none" });
+    sky.insertBefore(ring, trail);
+    var D = Math.hypot(W, H), RT = 1100, t0 = performance.now(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+    var inOut = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+    function iris() {
+      if (gone) return;
+      var t = Math.min(1, (performance.now() - t0) / RT), e = t < .1 ? 0 : inOut((t - .1) / .9), u = ease(Math.min(1, t * 1.1));
+      var j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
+      var px = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, py = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
+      var cx = Math.max(0, Math.min(W, ox + (px - ox) * .55)), cy = Math.max(0, Math.min(H, oy + (py - oy) * .55));
+      var rad = e * D * 1.1, soft = 40 + 90 * e;
+      var g = "radial-gradient(circle at " + cx.toFixed(1) + "px " + cy.toFixed(1) + "px, transparent " + rad.toFixed(1) + "px, #000 " + (rad + soft).toFixed(1) + "px)";
+      if (canMask) { st.webkitMaskImage = g; st.maskImage = g; }
+      ring.setAttribute("cx", cx.toFixed(1)); ring.setAttribute("cy", cy.toFixed(1)); ring.setAttribute("r", (rad + soft * .35).toFixed(1));
+      ring.style.opacity = (e > 0 ? Math.min(1, e * 6) * (1 - e) : 0).toFixed(3);
+      if (t < 1) requestAnimationFrame(iris); else lifted();
+    }
+    // the boot screen has its own dark fill, so the page's own background can show through the opening at once
+    if (canMask) { root.classList.remove("booting"); requestAnimationFrame(iris); }
+    else lift = bootEl.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], { duration: 820, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
     // tidy up when each part has played, with a timer as a backstop in case the phone drops a finish
     var gone = false, over = false;
-    function lifted() { if (gone) return; gone = true; bootEl.hidden = true; bootEl.style.pointerEvents = ""; root.classList.remove("booting");
+    function lifted() { if (gone) return; gone = true; bootEl.hidden = true; bootEl.style.pointerEvents = ""; st.webkitMaskImage = st.maskImage = ""; root.classList.remove("booting");
       bootEl.getAnimations && bootEl.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }
     function landed() { if (!over) { over = true; sky.remove(); } }
-    lift.onfinish = lifted; flight.onfinish = function () { setTimeout(landed, 150); };
+    if (lift) lift.onfinish = lifted;
+    flight.onfinish = function () { setTimeout(landed, 150); };
     setTimeout(lifted, 2500); setTimeout(landed, 3000);
     return true;
   }

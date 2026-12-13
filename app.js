@@ -1922,6 +1922,7 @@
           h("div", { class: "m" }, h("span", { class: "ln" }, ic("plane")), h("span", null, l.dur || "")),
           h("div", { class: "p r" }, h("b", null, l.to), h("span", null, (l.arr || "Time open") + (l.plus ? " +1" : "") + ", " + l.toName))));
     })));
+    if (it.kind === "flight") { var fsx = flightStatus(it); if (fsx) kids.push(fsx); } // live status on the booking too, not only inside the ticket
     if (it.kind !== "cost" && it.files && it.files.length) kids.push(h("button", { type: "button", class: "showticket", onclick: function () { openTicket(it); } }, ic("ticket"), it.files.length > 1 ? "Show tickets" : "Show ticket", h("span", { class: "n" }, it.files.length > 1 ? String(it.files.length) : "")));
     var acts = [];
     if (it.ref) acts.push(cell({ cls: "blue", title: "Copy booking ref", trail: h("span", { class: "tr" }, it.ref), onclick: function () { copy(it.ref); } }));
@@ -4471,38 +4472,72 @@
   function fsKey() { if (FS.keyRead) return Promise.resolve(FS.key); return tool("keystore").then(function (ks) { return ks ? ks.get("flightkey") : null; }).then(function (k) { FS.key = k || null; FS.keyRead = true; return FS.key; }); }
   function fsNo(no) { var m = /([A-Z0-9]{2})\s*0*(\d{1,4})/i.exec(str(no).replace(/\s+/g, "")); return m ? (m[1] + m[2]).toUpperCase() : null; }
   function fsTime(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime); var s = t && (t.local || t.utc); var m = /T?(\d{2}:\d{2})/.exec(str(s).split(" ")[1] || str(s)); return m ? m[1] : ""; }
-  function fsLoad(no, iso, box) {
+  function fsUtc(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime), u = t && t.utc; var d = u ? new Date(str(u).replace(" ", "T").replace(/Z?$/, "Z")) : null; return d && !isNaN(d) ? d.getTime() : 0; }
+  function fsLoad(no, iso, box, leg) {
     var key = fsKey(), cacheId = no + "|" + iso, hit = FS.by[cacheId];
-    if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit)); return; }
-    if (hit) box.replaceChildren(fsView(hit, true));
+    if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit, false, leg)); return; }
+    if (hit) box.replaceChildren(fsView(hit, true, leg));
     key.then(function (k) {
       if (!k) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live gates and delays need a flight status key. ",
         h("button", { type: "button", class: "link", onclick: function () { Array.prototype.forEach.call(document.querySelectorAll("dialog[open]"), function (d) { if (d._close) d._close(); else { d.close(); } }); go("info/flightkey"); } }, "Add the key"))); return; }
       if (!navigator.onLine) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "No internet right now.")); return; }
-      if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Checking the live status…"));
+      if (!hit) box.replaceChildren(h("div", { class: "fs-card fs-load" }, h("div", { class: "fs-sk w1" }), h("div", { class: "fs-sk w2" }), h("div", { class: "fs-sk w3" })));
       return fetch("https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/" + encodeURIComponent(no) + "/" + iso + "?dateLocalRole=Departure", { headers: { "x-api-market-key": k, Accept: "application/json" } })
         .then(function (r) { if (r.status === 401 || r.status === 403) throw { code: "key" }; if (r.status === 429) throw { code: "limit" }; if (r.status === 204) return []; if (!r.ok) throw { code: "err" }; return r.json(); })
         .then(function (j) {
           var f = (Array.isArray(j) ? j : []).filter(function (x) { return x && x.departure; })[0];
           var o = f ? { at: Date.now(), status: str(f.status), dep: fsTime(f.departure), sched: fsTime({ scheduledTime: f.departure.scheduledTime }), term: str(f.departure.terminal), gate: str(f.departure.gate),
-            desk: str(f.departure.checkInDesk), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
-          FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o));
+            desk: str(f.departure.checkInDesk), dUtc: fsUtc(f.departure), aUtc: fsUtc(f.arrival),
+            from: str(f.departure.airport && f.departure.airport.iata), to: str(f.arrival && f.arrival.airport && f.arrival.airport.iata), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
+          FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o, false, leg));
         }).catch(function (e) {
           var m = e && e.code === "key" ? "The flight status key was refused. Check it in Info, On the road, Live flight status." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
-          box.replaceChildren(hit ? fsView(hit, true) : h("p", { class: "fs-none" }, m));
+          box.replaceChildren(hit ? fsView(hit, true, leg) : h("p", { class: "fs-none" }, m));
         });
     });
   }
-  function fsView(o, old) {
-    if (o.none) return h("p", { class: "fs-none" }, "No live data for this flight yet. It usually shows a day or two before.");
-    var late = o.sched && o.dep && o.dep !== o.sched, bad = /cancel|divert/i.test(o.status);
-    var mins = late ? (function () { var a = o.dep.split(":"), b = o.sched.split(":"), d = (a[0] * 60 + +a[1]) - (b[0] * 60 + +b[1]); if (d < -720) d += 1440; return d; })() : 0;
-    if (late && !bad && mins >= 5 && /expected|scheduled|unknown|^$/i.test(o.status || "")) o = Object.assign({}, o, { status: "Delayed " + (mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m" : mins + " min") });
-    function f(l, v) { return v ? h("div", { class: "tk-f" }, h("span", null, l), h("b", null, v)) : null; }
-    return h("div", null,
-      h("p", { class: "fs-st" + (bad ? " bad" : late ? " late" : " ok") }, h("i"), (o.status && o.status !== "Unknown" ? o.status.replace(/([a-z])([A-Z])/g, "$1 $2") : "Scheduled") + (late ? ", now " + o.dep + " (was " + o.sched + ")" : "")),
-      h("div", { class: "tk-facts" }, f("Terminal", o.term), f("Gate", o.gate), f("Check in desk", o.desk), f("Lands", o.arr && o.arr !== o.arrSched ? o.arr + " (was " + o.arrSched + ")" : o.arr), f("Bags at belt", o.belt)),
-      h("p", { class: "fs-src" }, "Flight data by AeroDataBox, " + agoText(o.at) + (old ? ", checking again…" : "")));
+  /* The live status card (Dec 13 2026, Bob: "make it look nicer"): a coloured status pill and a countdown, the route
+     with big times and a plane on a line that moves as the flight goes, then tiles for terminal, gate, check in and belt. */
+  function fsDur(m) { m = Math.max(0, Math.round(m)); var d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60), mm = m % 60; return d ? d + "d " + hh + "h" : hh ? hh + "h " + (mm < 10 ? "0" : "") + mm + "m" : mm + " min"; }
+  function fsView(o, old, leg) {
+    leg = leg || {};
+    if (o.none) return h("div", { class: "fs-empty" }, h("span", { class: "fs-ei" }, ic("clock")), h("p", null, h("b", null, "No live data yet"), h("span", null, "Gates and delays usually show a day or two before the flight.")));
+    var st = str(o.status), late = o.sched && o.dep && o.dep !== o.sched, bad = /cancel|divert/i.test(st);
+    var mins = late ? (function () { var a = o.dep.split(":"), b = o.sched.split(":"), d = (a[0] * 60 + +a[1]) - (b[0] * 60 + +b[1]); if (d < -720) d += 1440; if (d > 720) d -= 1440; return d; })() : 0;
+    var now = Date.now(), dU = o.dUtc || 0, aU = o.aUtc || 0;
+    var landed = /arrived|landed/i.test(st) || (aU && now > aU + 5 * 60000 && /depart|enroute|en route|approach/i.test(st));
+    var flying = !landed && (/depart|enroute|en route|approach/i.test(st) || (dU && aU && now > dU + 10 * 60000 && now < aU));
+    var boarding = /boarding|gate ?closed/i.test(st);
+    var tone = bad ? "bad" : landed ? "done" : flying ? "air" : late && mins >= 5 ? "late" : mins <= -5 ? "ok" : "ok";
+    var word = bad ? (/divert/i.test(st) ? "Diverted" : "Cancelled") : landed ? "Landed" : flying ? "In the air" : boarding ? st.replace(/([a-z])([A-Z])/g, "$1 $2") :
+      late && mins >= 5 ? "Delayed " + fsDur(mins) : late && mins <= -5 ? "Early " + fsDur(-mins) : "On time";
+    var when = "";
+    if (!bad) {
+      if (landed) when = aU ? "Landed " + agoText(aU) : "";
+      else if (flying && aU) when = "Lands in " + fsDur((aU - now) / 60000);
+      else if (dU && dU > now) when = "Leaves in " + fsDur((dU - now) / 60000);
+    }
+    var prog = landed ? 1 : flying && dU && aU && aU > dU ? Math.min(.96, Math.max(.04, (now - dU) / (aU - dU))) : 0;
+    var from = o.from || str(leg.from), to = o.to || str(leg.to);
+    function end(code, t, was, right) {
+      return h("div", { class: "fs-end" + (right ? " r" : "") }, h("b", { class: "fs-code" }, code || "…"),
+        h("span", { class: "fs-time" + (was ? " moved" : "") }, t || "--:--"), was ? h("s", { class: "fs-was" }, was) : null);
+    }
+    function tile(icon, l, v, wait) {
+      return h("div", { class: "fs-tile" + (v ? "" : " wait") }, h("span", { class: "fs-tl" }, ic(icon), l), h("b", null, v || wait || "Not yet"));
+    }
+    var arrMoved = o.arr && o.arrSched && o.arr !== o.arrSched;
+    var tiles = [tile("pin", "Terminal", o.term, "TBA"), tile("ticket", "Gate", o.gate, "Not yet"), tile("passport", "Check in", o.desk, "TBA")];
+    if (o.belt || landed || flying) tiles.push(tile("bag", "Bag belt", o.belt, "After landing"));
+    else if (o.aTerm) tiles.push(tile("pin", "Lands at", "Terminal " + o.aTerm));
+    var plane = h("span", { class: "fs-plane", style: "left:" + (prog * 100).toFixed(1) + "%" }, ic("plane"));
+    return h("div", { class: "fs-card fs-" + tone },
+      h("div", { class: "fs-top" }, h("span", { class: "fs-pill" }, h("i"), word), when ? h("span", { class: "fs-when" }, when) : null),
+      h("div", { class: "fs-route" }, end(from, o.dep, late ? o.sched : ""),
+        h("div", { class: "fs-path" + (prog ? " go" : "") }, h("span", { class: "fs-line" }, h("span", { class: "fs-prog", style: "width:" + (prog * 100).toFixed(1) + "%" })), plane),
+        end(to, o.arr, arrMoved ? o.arrSched : "", true)),
+      h("div", { class: "fs-tiles" }, tiles),
+      h("p", { class: "fs-src" }, (old ? "Checking again… " : "Updated " + agoText(o.at) + " · ") + "AeroDataBox"));
   }
   function flightStatus(it) {
     if (it.kind !== "flight") return null;
@@ -4510,8 +4545,9 @@
     if (!legs.length) return null;
     return h("section", { class: "tk-fs" }, legs.map(function (l) {
       var box = h("div", { class: "fs-box" }), no = fsNo(l.no);
-      setTimeout(function () { fsLoad(no, l.date || it.date, box); }, 0);
-      return h("div", null, h("h3", { class: "tk-h" }, "Live status " + no, h("button", { type: "button", class: "link", onclick: function () { delete FS.by[no + "|" + (l.date || it.date)]; fsLoad(no, l.date || it.date, box); } }, "Refresh")), box);
+      setTimeout(function () { fsLoad(no, l.date || it.date, box, l); }, 0);
+      return h("div", null, h("h3", { class: "tk-h" }, h("span", { class: "fs-h" }, h("span", { class: "fs-live" }), "Live status", h("em", null, no)),
+        h("button", { type: "button", class: "fs-ref", "aria-label": "Refresh live status", onclick: function (e) { var b = e.currentTarget; b.classList.add("spin"); setTimeout(function () { b.classList.remove("spin"); }, 900); delete FS.by[no + "|" + (l.date || it.date)]; fsLoad(no, l.date || it.date, box, l); } }, ic("refresh"))), box);
     }));
   }
   function fsKeyForm() {
@@ -4523,7 +4559,7 @@
       input,
       h("div", { class: "app-btns" },
         h("button", { type: "button", class: "pri", onclick: function () {
-          var v = input.value.trim(); if (v.length < 16) { status.textContent = "That key looks too short."; return; }
+          var v = input.value.trim(); if (v.length < 8) { status.textContent = "That key looks too short. Copy the whole key from api.market."; return; }
           tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; input.value = ""; status.textContent = "Saved. Open a flight leaving in the next two days to see it."; });
         } }, "Save key"),
         h("button", { type: "button", onclick: function () { tool("keystore").then(function (ks) { return ks.set("flightkey", null); }).then(function () { FS.key = null; status.textContent = "Key removed."; }); } }, "Remove key")),
