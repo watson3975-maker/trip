@@ -1683,6 +1683,24 @@ body[data-view="trip"] .trip-body .list, body[data-view="trip"] .trip-body .mont
 .sp-cat.c-shopping { background: linear-gradient(160deg, #FF7FB0, #E04882); }
 .sp-cat.c-other { background: linear-gradient(160deg, #A9B3AE, #6F7A75); }
 .sp-cat.c-pay { background: linear-gradient(160deg, #5CC98B, #11A36A); }
+/* swipe left on an expense: Edit and Delete sit under the row */
+.sr { position: relative; overflow: hidden; touch-action: pan-y; }
+.sr > .cell { background-color: var(--card); z-index: 1; }
+.sr > button.cell:hover { background-color: var(--card); box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--ink) 4%, transparent); }
+.sr > button.cell:active { background-color: var(--card); box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--ink) 7%, transparent); }
+.sr.drag > .cell, .sr.open > .cell { transform-origin: center; }
+.sr.drag > button.cell:active { transform: none; }
+.sr + .sr > .cell::before, .sr + .cell::before { content: ""; position: absolute; top: 0; right: 0; left: var(--inset, 16px); height: .5px; background: var(--sep); }
+.sr-acts { position: absolute; top: 0; right: 0; bottom: 0; width: 0; display: flex; justify-content: flex-end; overflow: hidden; }
+.sr-acts button { flex: 1 1 50%; min-width: 0; display: grid; place-content: center; justify-items: center; gap: 4px; color: #fff; font: 600 13px/1 var(--font); white-space: nowrap;
+  transition: flex-grow .25s cubic-bezier(.32,.72,0,1); }
+.sr-acts .ic svg { width: 21px; height: 21px; stroke-width: 2; }
+.sr-edit { background: #8E8E93; }
+.sr-del { background: var(--red); }
+.sr.full .sr-edit { flex-grow: 0; flex-basis: 0; padding: 0; }
+.sr.full .sr-del { flex-grow: 1; justify-content: start; padding-left: 26px; }
+.sr.gone { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .sr-acts button { transition: none; } }
 .sp-mon { padding: 14px 16px 6px; font: 700 12px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--sec); }
 .sp-mon:first-child { padding-top: 12px; }
 .sp-empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 22px 24px; color: var(--sec); font-size: 15px; }
@@ -1769,7 +1787,7 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 .lock.from-boot.landed .lock-card > img:first-child { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .boot.boot-go, .boot.boot-go .boot-ic { transform: none; transition: opacity .2s; } }
 </style>
-<link rel="preload" href="app.js?v=bf8071f463" as="script">
+<link rel="preload" href="app.js?v=019a525bc2" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><img class="boot-bg" src="boot.jpg" alt=""><img class="boot-ic" src="icon-512.png" alt=""><div class="boot-wait"><b>World Tour</b><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -1783,6 +1801,6 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=bf8071f463"></script>
+<script src="shell.js?v=019a525bc2"></script>
 </body>
 </html>

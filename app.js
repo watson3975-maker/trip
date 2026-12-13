@@ -50,6 +50,8 @@
     spark: '<path class="f" d="M11 2.5c.4 3.8 2.7 6.1 6.5 6.5-3.8.4-6.1 2.7-6.5 6.5-.4-3.8-2.7-6.1-6.5-6.5 3.8-.4 6.1-2.7 6.5-6.5z"/><path class="f" d="M18 13.5c.25 2.1 1.4 3.25 3.5 3.5-2.1.25-3.25 1.4-3.5 3.5-.25-2.1-1.4-3.25-3.5-3.5 2.1-.25 3.25-1.4 3.5-3.5z"/>',
     send: '<path d="M12 19V5M6 11l6-6 6 6"/>', stop: '<rect class="f" x="7" y="7" width="10" height="10" rx="2"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    trash: '<path d="M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
     refresh: '<path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9M19.5 4v5h-5M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15M4.5 20v-5h5"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
     speaker: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
@@ -1289,11 +1291,88 @@
     var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || ""), lead = h("span", { class: "sp-lead" },
       h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
       h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
-    var c = cell({ lead: lead, title: title, sub: sub, trail: trail, onclick: function () { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); } });
+    function edit() { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); }
+    function del() {
+      spPut(e.id, { del: true });
+      toast(e.kind === "pay" ? "Deleted the payment" : "Deleted " + (str(e.what) || "the expense"), function () { spPut(e.id, { del: false }); });
+    }
+    var c = cell({ lead: lead, title: title, sub: sub, trail: trail, onclick: edit });
     c.classList.add("sp-row");
-    c.setAttribute("data-q", [e.what, e.note, e.cat, e.cur, e.date ? fd(e.date) : "", e.kind === "pay" ? "settled payment" : ""].join(" ").toLowerCase());
-    return c;
+    var w = h("div", { class: "sr", "data-q": [e.what, e.note, e.cat, e.cur, e.date ? fd(e.date) : "", e.kind === "pay" ? "settled payment" : ""].join(" ").toLowerCase() },
+      h("div", { class: "sr-acts", "aria-hidden": "true" },
+        h("button", { type: "button", class: "sr-edit", tabindex: "-1", onclick: function () { rowClose(w, true); edit(); } }, ic("pencil"), h("span", null, "Edit")),
+        h("button", { type: "button", class: "sr-del", tabindex: "-1", onclick: function () { rowGone(w, del); } }, ic("trash"), h("span", null, "Delete"))),
+      c);
+    rowSwipe(w, c, del);
+    return w;
   }
+  /* Swipe left on an expense, like Mail: Edit and Delete slide out from under it. A long swipe deletes at once.
+     Every delete goes through the activity history, so Undo on the toast or Restore there brings it back. */
+  var ROW = null, ROW_OPEN = null, ROW_AW = 156;
+  function rowSet(w, x, anim) {
+    var f = w.lastChild, a = w.firstChild;
+    f.style.transition = a.style.transition = anim ? "transform " + anim + "ms cubic-bezier(.32,.72,0,1), width " + anim + "ms cubic-bezier(.32,.72,0,1)" : "none";
+    f.style.transform = x ? "translate3d(" + x.toFixed(1) + "px,0,0)" : "";
+    a.style.width = Math.max(0, -x).toFixed(1) + "px";
+  }
+  function rowClose(w, quick) {
+    if (!w) return;
+    w.classList.remove("open", "full"); if (ROW_OPEN === w) ROW_OPEN = null;
+    rowSet(w, 0, quick ? 1 : 320);
+  }
+  function rowGone(w, fn) {
+    if (ROW_OPEN === w) ROW_OPEN = null;
+    var H = w.offsetHeight; w.classList.add("full", "gone");
+    rowSet(w, -w.offsetWidth, 220);
+    if (navigator.vibrate) navigator.vibrate(8);
+    w.style.height = H + "px"; void w.offsetHeight;
+    w.style.transition = "height 240ms cubic-bezier(.32,.72,0,1) 120ms"; w.style.height = "0px";
+    setTimeout(fn, 360);
+  }
+  function rowSwipe(w, front, del) {
+    w.addEventListener("touchstart", function (ev) {
+      if (ROW_OPEN && ROW_OPEN !== w) rowClose(ROW_OPEN);
+      var t = ev.touches[0];
+      if (ev.touches.length !== 1 || t.clientX < 22 || w.classList.contains("gone")) { ROW = null; return; }
+      ROW = { w: w, x0: t.clientX, y0: t.clientY, base: w.classList.contains("open") ? -ROW_AW : 0, x: 0, lock: null, vx: 0, lx: t.clientX, lt: ev.timeStamp || Date.now() };
+    }, { passive: true });
+    w.addEventListener("touchmove", function (ev) {
+      var r = ROW; if (!r || r.w !== w) return;
+      var t = ev.touches[0], dx = t.clientX - r.x0, dy = t.clientY - r.y0;
+      if (!r.lock) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.2 && (dx < 0 || r.base)) { r.lock = "x"; r.x0 = t.clientX - (dx < 0 ? -1 : 1); dx = t.clientX - r.x0; w.classList.add("drag"); }
+        else { ROW = null; return; }
+      }
+      if (ev.cancelable) ev.preventDefault();
+      var now = ev.timeStamp || Date.now(), dt = Math.max(1, now - r.lt);
+      r.vx = .7 * ((t.clientX - r.lx) / dt) + .3 * r.vx; r.lx = t.clientX; r.lt = now;
+      var x = r.base + dx, W = w.offsetWidth;
+      if (x > 0) x = rubber(x, 24);
+      var full = x < -Math.max(ROW_AW + 40, W * .6);
+      if (full !== w.classList.contains("full")) { w.classList.toggle("full", full); if (navigator.vibrate) navigator.vibrate(6); }
+      r.x = x;
+      rowSet(w, x);
+    }, { passive: false });
+    function end() {
+      var r = ROW; ROW = null; if (!r || r.w !== w || !r.lock) return;
+      w.classList.remove("drag");
+      if (w.classList.contains("full")) { rowGone(w, del); return; }
+      var open = r.vx < -.35 ? true : r.vx > .35 ? false : r.x < -ROW_AW / 2;
+      if (open) { w.classList.add("open"); ROW_OPEN = w; rowSet(w, -ROW_AW, 320); }
+      else rowClose(w);
+      w._justSwiped = Date.now();
+    }
+    w.addEventListener("touchend", end, { passive: true });
+    w.addEventListener("touchcancel", function () { if (ROW && ROW.w === w) { ROW.x = ROW.base; ROW.vx = 0; w.classList.remove("full"); end(); } }, { passive: true });
+    // a tap on an open row, or the click right after a swipe, only closes it
+    front.addEventListener("click", function (ev) {
+      if (w.classList.contains("open") || Date.now() - (w._justSwiped || 0) < 350) { ev.preventDefault(); ev.stopImmediatePropagation(); rowClose(w); }
+    }, true);
+  }
+  // touching anywhere else, or scrolling, closes an open row
+  document.addEventListener("touchstart", function (ev) { if (ROW_OPEN && !ROW_OPEN.contains(ev.target)) rowClose(ROW_OPEN); }, { passive: true, capture: true });
+  window.addEventListener("scroll", function () { if (ROW_OPEN && !ROW) rowClose(ROW_OPEN); }, { passive: true });
   function splitGroup(limit) {
     var every = spAll(), cat = S.spCat, all = cat ? every.filter(function (e) { return e.kind === "exp" && (e.cat || "Other") === cat; }) : every;
     var shown = limit && !S.spAll ? all.slice(0, limit) : all;
@@ -3107,6 +3186,8 @@
     }
     if (!SW.lock) {
       if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+      var sr = SW.mode === "tabs" && e.target.closest && e.target.closest(".sr");
+      if (sr && (dx < 0 || sr.classList.contains("open"))) { SW = null; return; }
       if (Math.abs(dx) > Math.abs(dy) * 1.3 && (SW.mode !== "edge" || dx > 0)) {
         SW.lock = "x"; SW.x0 = t.clientX - (dx > 0 ? 1 : -1); dx = t.clientX - SW.x0;
         SW.el.style.transition = "none"; SW.el.style.willChange = "transform"; document.body.classList.add("swiping");
