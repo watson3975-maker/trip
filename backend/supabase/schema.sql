@@ -37,6 +37,8 @@ create index if not exists inbox_trip on public.inbox (trip_hash, state, receive
 
 alter table public.split_entries enable row level security;
 alter table public.inbox enable row level security;
+-- the resend-inbound function writes with the service role key; newer projects give it no table rights by default
+grant select, insert on table public.inbox to service_role;
 revoke all on public.split_entries, public.inbox from anon, authenticated;
 
 create or replace function public.trip_hash(p_key text)
