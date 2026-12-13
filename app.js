@@ -109,7 +109,8 @@
   function num(v, d) { var n = parseFloat(v); return isFinite(n) && n >= 0 ? n : d; }
   function str(v) { return v === null || v === undefined ? "" : String(v); }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
-  function clock(tz) { try { return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }).format(nowDate()); } catch (e) { return ""; } }
+  var CLK = {};
+  function clock(tz) { try { return (CLK[tz] || (CLK[tz] = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }))).format(nowDate()); } catch (e) { return ""; } }
   function chip(status) { return h("span", { class: "chip s-" + status }, STATUS[status] || status); }
   function more(href, label) { return h("a", { class: "more", href: href }, label, ic("right")); }
   function cardHead(title, right, count) { return h("div", { class: "card-h" }, h("h2", null, title, count !== undefined ? h("span", { class: "count" }, String(count)) : null), right || null); }
@@ -433,7 +434,7 @@
       if (it.map) acts.push(ext("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), "Directions", "pin"));
       acts = acts.concat(calButtons(it));
       var qrBlock = p.qr ? h("section", { class: "tk-qr" }, h("h3", { class: "tk-h" }, p.qrTitle || "QR code", h("span", null, "Works offline")), p.qrNote ? h("p", { class: "tk-tip" }, p.qrNote) : null, docBlock(p.qr)) : null;
-      body.replaceChildren.apply(body, [].concat(untilChip(it), passCard(p), tkBags(it), qrBlock, tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
+      body.replaceChildren.apply(body, [].concat(untilChip(it), passCard(p), tkExtra(it), tkBags(it), qrBlock, tk.tip ? h("p", { class: "tk-tip" }, tk.tip) : null, acts.length ? h("div", { class: "tk-acts" }, acts) : null,
         p.files.length ? h("h3", { class: "tk-h" }, it.kind === "stay" ? "Original confirmation" : p.files.length > 1 ? "Original tickets" : "Original ticket", h("span", null, "Tap a page to zoom")) : null,
         p.files.map(docBlock)).filter(Boolean));
       body.scrollTop = 0;
@@ -582,7 +583,8 @@
         h("p", { class: "k" }, seg && seg.tz ? clock(seg.tz) + " here, " + clock("Australia/Sydney") + " in Sydney" : fd(P.iso)),
         h("p", { class: "city" }, seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS || "Going home")),
         h("p", { class: "s" }, stayIt ? stayIt.title + ", night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : (PR ? "Last day of the trip together." : "Flying home to Sydney.")),
-        ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null));
+        ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null,
+        nowTools(ch)));
     }
 
     var pf = planFeature(P.iso || toIso(today())); if (pf) out.push(pf);
@@ -1531,6 +1533,31 @@
       });
     }
     var rcRow = receiptRow(sh, rerender);
+    /* photo of a receipt: kept as the receipt, and Claude fills in the amount, currency, what and type */
+    var scanPick = h("input", { type: "file", accept: "image/*", hidden: true, onchange: function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      sh.scanning = true; rerender();
+      rcCompress(f).then(function (d) {
+        var id = "rc-" + MEID + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        return rcPutLocal(id, d).then(function () { sh.rcpt = id; return readReceipt(d); });
+      }).then(function (j) {
+        sh.scanning = false;
+        if (S.sheet !== sh) return;
+        function setv(id, v) { var el = $("#" + id); if (el && v !== undefined && v !== null && v !== "") el.value = v; }
+        var c = str(j.currency).toUpperCase().trim(), sel = $("#xs-cur"), curOk = sel && Array.prototype.some.call(sel.options, function (o) { return o.value === c; });
+        if (j.total > 0) setv("xs-amt", String(j.total));
+        if (curOk) { sel.value = c; sh.rateSrc = "live"; sh.rate = rateOf(c); }
+        if (str(j.what).trim()) setv("xs-what", str(j.what).trim().slice(0, 120));
+        if (CAT_IC[j.type]) { setv("xs-cat", j.type); sh.catTouched = true; }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str(j.date)) && j.date <= toIso(today()) && j.date >= "2026-01-01") setv("xs-date", j.date);
+        sh.more = true; rerender(); pickRate($("#xs-date").value, $("#xs-cur").value); showCat($("#xs-cat").value);
+        toast(j.total > 0 ? "Filled in from the receipt. Check it, then add it" + (c && !curOk ? ". Pick the currency, " + c + " isn't in the list" : "") : "Couldn't find a total on that receipt. The photo is attached.");
+      }).catch(function (err) {
+        sh.scanning = false; if (S.sheet === sh) rerender();
+        toast(err && err.code === "no_key" ? "Photo attached. With a Claude API key in Info, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err && err.code) + " The photo is attached.");
+      });
+    } });
+    var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { scanPick.click(); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
     /* Splitwise flow: the amount and currency, what it was, then one line, "Paid by you and split equally".
        Everything else (date, type, rate, notes, receipt, history) waits under More. */
     function guessCat(t) {
@@ -1569,6 +1596,7 @@
           if (sh.mode === "exact") { var p1 = $("#xs-p1"), p2 = $("#xs-p2"), a = num(this.value, 0); if (p1 && p2 && a) p2.value = String(Math.max(0, r2(a - num(p1.value, 0)))); }
           upd();
         } })),
+      scanBtn,
       h("div", { class: "sp-desc" }, catIc,
         h("input", { type: "text", id: "xs-what", placeholder: "What was it for?", maxlength: "120", "aria-label": "What it was", value: k["xs-what"] !== undefined ? k["xs-what"] : e ? str(e.what) : "", oninput: function () {
           if (sh.catTouched || (e && e.cat)) return; var g = guessCat(this.value); if (g) { $("#xs-cat").value = g; showCat(g); }
@@ -2856,7 +2884,7 @@
       else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes), y: window.scrollY };
       var c = viaRoute && VC[S.view];
       S.restoreY = null;
-      if (c && c.sig === vsig() && Date.now() - c.at < 180000 && S.view !== "today") {
+      if (c && c.sig === vsig() && Date.now() - c.at < (S.view === "today" ? 60000 : 180000)) {
         delete VC[S.view];
         view.replaceChildren.apply(view, c.nodes);
         view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
@@ -2878,9 +2906,18 @@
   function tabLinks(tabs) { return Array.prototype.filter.call(tabs.children, function (c) { return c.tagName === "A"; }); }
   /* the lens and the switcher thumb stretch a little in the direction you move, like a drop of glass, and settle when you stop */
   function stretchOf(v) { var st = 1 + Math.min(.2, Math.abs(v) * .011); return st.toFixed(3); }
+  /* tab sizes only change with the window, so keep them: reading them after each redraw forced a full page layout before the frame */
+  function tabGeo(tabs) {
+    if (tabs._geo) return tabs._geo;
+    var cw = tabs.clientWidth; if (!cw) return null;
+    var list = tabLinks(tabs).map(function (a) { return { a: a, l: a.offsetLeft, w: a.offsetWidth }; });
+    if (list.some(function (t) { return !t.w; })) return null;
+    return (tabs._geo = { cw: cw, of: function (a) { return list.filter(function (t) { return t.a === a; })[0]; } });
+  }
   function lensTo(tabs, a, x, m, st) {
     var lens = tabs.querySelector(".lens"); if (!lens) return;
     if (!a) { lens._o = "0"; lens.style.opacity = "0"; return; }
+    if (!m) m = tabGeo(tabs);
     var t = m && m.of(a), w = t ? t.w : a.offsetWidth, l0 = t ? t.l : a.offsetLeft, cw = m ? m.cw : tabs.clientWidth;
     var left = x == null ? l0 : Math.max(4, Math.min(x - w / 2, cw - w - 4));
     if (lens._w !== w) { lens._w = w; lens.style.width = w + "px"; }
@@ -2957,7 +2994,8 @@
     tabs.addEventListener("pointercancel", function (e) { end(e, true); });
     // the pointer handler has already opened the tab, so skip the link's own click
     tabs.addEventListener("click", function (e) { if (eat && e.detail) { e.preventDefault(); eat = false; } }, true);
-    window.addEventListener("resize", function () { tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { tabs._geo = null; placeLens(tabs); });
+    window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   function drawNav() {
@@ -2971,7 +3009,7 @@
     if (!lens) { lens = h("i", { class: "lens", "aria-hidden": "true" }); tabs.appendChild(lens); glassTabs(tabs, lens); }
     // update the tab bar in place: rebuilding it on every redraw restarts the glass lens and costs a layout
     var as = tabLinks(tabs);
-    if (as.length !== NAV.length) { as.forEach(function (c) { c.remove(); }); put(tabs, links()); }
+    if (as.length !== NAV.length) { tabs._geo = null; as.forEach(function (c) { c.remove(); }); put(tabs, links()); }
     else as.forEach(function (a, i) {
       var x = NAV[i], cur = x[0] === S.view, b = a.querySelector(".badge"), want = x[0] === "tasks" && u ? String(u) : "";
       if (cur !== (a.getAttribute("aria-current") === "page")) { if (cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
@@ -3097,8 +3135,14 @@
     var dir = S.navDir; S.navDir = null;
     view.style.transform = ""; view.style.opacity = ""; view.style.transition = "";
     if (CALM) return;
-    view.classList.remove("enter", "enter-next", "enter-prev"); void view.offsetWidth;
-    view.classList.add(dir === "next" ? "enter-next" : dir === "prev" || dir === "back" ? "enter-prev" : "enter");
+    // the Web Animations API starts the slide without forcing a layout first, so the new page is laid out once, in its first frame
+    var side = dir === "next" ? 1 : dir === "prev" || dir === "back" ? -1 : 0;
+    view.classList.remove("enter", "enter-next", "enter-prev");
+    view.classList.add(side > 0 ? "enter-next" : side < 0 ? "enter-prev" : "enter");
+    if (view._anim) { try { view._anim.cancel(); } catch (e) {} }
+    if (!view.animate) return;
+    view._anim = side ? view.animate([{ opacity: .001, transform: "translate3d(" + (side * 22) + "%,0,0)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" })
+      : view.animate([{ opacity: .001, transform: "translate3d(0,8px,0)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
 
   /* ---------- swipe engine ----------
@@ -4078,7 +4122,498 @@
       it.kind === "train" && b.c ? row("suit", "Big bags", b.c, false) : null,
       b.note ? h("p", { class: "tk-tip" }, b.note) : null);
   }
-  VIEWFN.today = function () { var k = viewToday(), ib = inboxCard(); if (ib) k.splice(Math.min(1, k.length), 0, ib); return k; };
+
+  /* ---------- travel tools: weather, offline check, taxi card, phrases, receipt reading, flight status,
+     and the schedule handed to the iPhone app for reminders and the widget ---------- */
+  ICONS.bubble = '<path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5H4.5z"/><path d="M8.5 9.5h7M8.5 12h4.5"/>';
+  ICONS.wifi = '<path d="M2.8 9.2a13 13 0 0 1 18.4 0M6 12.6a8.5 8.5 0 0 1 12 0M9.2 16a4 4 0 0 1 5.6 0"/><circle class="f" cx="12" cy="19" r="1.2"/>';
+  ICONS.bell = '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>';
+  ICONS.camera = '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>';
+  ICONS.taxi = '<path d="M9.5 6.5h5M5 15.5V11l1.8-4.5h10.4L19 11v4.5"/><rect x="3.5" y="11" width="17" height="5.5" rx="1.5"/><path d="M7 16.5v2M17 16.5v2"/>';
+
+  function tool(name) { return window.claude && window.claude.use ? window.claude.use(name).catch(function () { return null; }) : Promise.resolve(null); }
+  function lsGet(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } }
+  function quietPaint(view) { if ((!view || S.view === view) && !S.sheet && !typing(document.activeElement) && !SW) paint(); }
+  function aiFail(code) {
+    return ({ no_key: "Add your Claude API key in Info, About this app, first.", offline: "No internet right now.", bad_key: "The Claude API key was refused. Check it in Info, About this app.",
+      no_credit: "The Claude API account has no credit left.", rate_limited: "Claude is busy. Try again in a minute.", refused: "Claude couldn't read that one." })[code] || "That didn't work. Try again.";
+  }
+
+  /* time zones of the airports and stations in the plan, so times read from bookings become real moments */
+  var AIRTZ = { SYD: "Australia/Sydney", MEL: "Australia/Melbourne", ICN: "Asia/Seoul", GMP: "Asia/Seoul", SEL: "Asia/Seoul", KIX: "Asia/Tokyo", ITM: "Asia/Tokyo", NRT: "Asia/Tokyo", HND: "Asia/Tokyo",
+    OSA: "Asia/Tokyo", KYO: "Asia/Tokyo", TYO: "Asia/Tokyo", DOH: "Asia/Qatar", AUH: "Asia/Dubai", DXB: "Asia/Dubai", CPT: "Africa/Johannesburg", GRJ: "Africa/Johannesburg", HDS: "Africa/Johannesburg",
+    JNB: "Africa/Johannesburg", ZRH: "Europe/Zurich", STR: "Europe/Berlin", LHR: "Europe/London", LON: "Europe/London", MXP: "Europe/Rome", MIL: "Europe/Rome", DPS: "Asia/Makassar",
+    HAN: "Asia/Ho_Chi_Minh", SGN: "Asia/Ho_Chi_Minh", SIN: "Asia/Singapore", BKK: "Asia/Bangkok" };
+  var TZF = {};
+  function tzOff(tz, t) {
+    var p = {}, f = TZF[tz] || (TZF[tz] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    f.formatToParts(new Date(t)).forEach(function (x) { p[x.type] = +x.value; });
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - t;
+  }
+  /* "2026-12-15", "11:20", "Asia/Seoul" -> the moment, or null when there is no clock time */
+  function zoned(iso, hm, tz) {
+    var q = String(iso || "").split("-"), m = /(\d{1,2})[:.](\d{2})/.exec(str(hm));
+    if (q.length < 3 || !m) return null;
+    try { var g = Date.UTC(+q[0], +q[1] - 1, +q[2], +m[1], +m[2]), t = g - tzOff(tz, g); return new Date(g - tzOff(tz, t)); } catch (e) { return null; }
+  }
+  function tzOfItem(it, code) { return AIRTZ[code] || (chapter(it.ch) || {}).tz || "Australia/Sydney"; }
+  /* every departure with a clock time: flights by leg, trains with a time */
+  function departures() {
+    var out = [];
+    items().forEach(function (it) {
+      if (it.skip) return;
+      if (it.kind === "flight") (it.legs || []).forEach(function (l, i) {
+        var at = zoned(l.date || it.date, l.dep, tzOfItem(it, l.from)); if (!at) return;
+        out.push({ it: it, leg: l, i: i, at: at, kind: "flight", no: str(l.no), from: str(l.fromName || l.from), to: str(l.toName || l.to), dep: str(l.dep),
+          intl: !AIRTZ[l.from] || AIRTZ[l.from] !== AIRTZ[l.to] });
+      });
+      else if (it.kind === "train") {
+        var dep = str(it.time).split(" to ")[0], at = zoned(it.date, dep, tzOfItem(it));
+        if (at) out.push({ it: it, at: at, kind: "train", no: str(it.fare), from: str(it.from), to: str(it.to), dep: (/(\d{1,2}[:.]\d{2})/.exec(dep) || [""])[0] });
+      }
+    });
+    return out.sort(function (a, b) { return a.at - b.at; });
+  }
+
+  /* ---------- weather: Open-Meteo, free and without a key, saved for offline ---------- */
+  var WX = lsGet("wt-wx", { by: {} }), WXBUSY = false, WXFAIL = 0;
+  var WXALIAS = { EUR: "ZRH" };
+  function wxCode(iso) {
+    var s = whereOn(iso), code = s && s.code;
+    if (!code || s.ch === "air") { var nx = stops().filter(function (x) { return x.from > iso; })[0]; code = nx && nx.code; }
+    code = WXALIAS[code] || code;
+    return code && PLACES[code] ? code : null;
+  }
+  function wxDays() {
+    var P = phaseNow(), start = P.phase === "during" ? P.now : P.phase === "before" && -P.day <= 12 ? pd(T.start) : null;
+    if (!start) return [];
+    var out = [];
+    for (var i = 0; i < 7; i++) { var iso = toIso(addDays(start, i)); if (iso >= T.end) break; out.push({ iso: iso, code: wxCode(iso) }); }
+    return out.filter(function (d) { return d.code; });
+  }
+  function wxFetch(force) {
+    if (WXBUSY || !navigator.onLine || (!force && Date.now() - WXFAIL < 10 * 60e3)) return;
+    var codes = wxDays().map(function (d) { return d.code; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    var stale = codes.filter(function (c) { var w = WX.by[c]; return force || !w || Date.now() - w.at > 3 * 3600e3; });
+    if (!stale.length) return;
+    WXBUSY = true; var got = 0;
+    Promise.all(stale.map(function (c) {
+      var p = PLACES[c];
+      var u = "https://api.open-meteo.com/v1/forecast?latitude=" + p[1] + "&longitude=" + p[0] + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=16";
+      return fetch(u).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+        var d = j.daily || {}, days = {};
+        (d.time || []).forEach(function (iso, i) { days[iso] = [d.weather_code[i], d.temperature_2m_max[i], d.temperature_2m_min[i], d.precipitation_probability_max ? d.precipitation_probability_max[i] : null]; });
+        WX.by[c] = { at: Date.now(), days: days }; got++;
+      }).catch(function () { /* keep the old forecast */ });
+    })).then(function () { WXBUSY = false; if (got < stale.length) WXFAIL = Date.now(); if (got) { lsSet("wt-wx", WX); wxRefresh(); } });
+  }
+  function wxRefresh() {
+    var old = S.view === "today" && document.querySelector('#view [data-anchor="weather"]');
+    if (!old) { quietPaint("today"); return; }
+    var n = weatherCard(); if (n) old.replaceWith(n);
+  }
+  function wmo(c) {
+    if (c === 0) return ["☀️", "Sunny"]; if (c === 1) return ["🌤️", "Mostly sunny"]; if (c === 2) return ["⛅", "Some cloud"]; if (c === 3) return ["☁️", "Cloudy"];
+    if (c === 45 || c === 48) return ["🌫️", "Fog"]; if (c >= 51 && c <= 57) return ["🌦️", "Drizzle"]; if (c >= 61 && c <= 67) return ["🌧️", "Rain"];
+    if (c >= 71 && c <= 77) return ["🌨️", "Snow"]; if (c >= 80 && c <= 82) return ["🌦️", "Showers"]; if (c === 85 || c === 86) return ["🌨️", "Snow showers"];
+    if (c >= 95) return ["⛈️", "Storms"]; return ["🌡️", ""];
+  }
+  function wxOf(d) { var w = WX.by[d.code]; return w && w.days && w.days[d.iso]; }
+  function weatherCard() {
+    var days = wxDays(); if (!days.length) return null;
+    setTimeout(wxFetch, 600);
+    var have = days.filter(wxOf); if (!have.length) return null;
+    var last = null, t0 = wxOf(days[0]);
+    var strip = h("div", { class: "wx", "data-noswipe": "" }, days.map(function (d) {
+      var w = wxOf(d), name = PLACES[d.code][2], first = name !== last; last = name;
+      if (!w) return null;
+      var ic2 = wmo(w[0]), dd = pd(d.iso);
+      return h("div", { class: "wx-d" + (d.iso === toIso(today()) ? " on" : "") + (first ? " new" : "") },
+        h("span", { class: "wx-w" }, d.iso === toIso(today()) ? "Today" : WD[dd.getDay()]),
+        h("span", { class: "wx-p" }, first ? name : " "),
+        h("span", { class: "wx-i", role: "img", "aria-label": ic2[1] }, ic2[0]),
+        h("b", null, Math.round(w[1]) + "°"), h("span", { class: "wx-lo" }, Math.round(w[2]) + "°"),
+        w[3] !== null && w[3] >= 30 ? h("span", { class: "wx-r" }, w[3] + "%") : h("span", { class: "wx-r" }, " "));
+    }));
+    var head = t0 ? wmo(t0[0])[1] + ", " + Math.round(t0[2]) + "° to " + Math.round(t0[1]) + "°" + (t0[3] >= 50 ? ", " + t0[3] + "% chance of rain" : "") : "";
+    var w0 = WX.by[days[0].code];
+    return group("Weather", h("span", { class: "r" }, PLACES[days[0].code][2]), h("div", { class: "list wx-box" }, head ? h("p", { class: "wx-head" }, head) : null, strip), "weather",
+      "Forecast from Open-Meteo" + (w0 ? ", updated " + agoText(w0.at) : "") + ". Saved for offline.");
+  }
+  function agoText(t) { var m = Math.round((Date.now() - t) / 60000); return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; }
+
+  /* ---------- offline check before travel days ---------- */
+  var OFF = { res: null, at: 0, busy: false };
+  function offlineRun(fix) {
+    if (OFF.busy) return;
+    OFF.busy = true; offlineRefresh();
+    tool("offline").then(function (o) {
+      if (!o) return null;
+      return fix ? o.fix() : o.check();
+    }).then(function (r) {
+      OFF.busy = false; OFF.res = r; OFF.at = Date.now();
+      if (fix && r) toast(r.missing.length ? plural(r.missing.length, "file", "files") + " still missing. Try again with better signal." : "Everything is saved on this phone");
+      offlineRefresh();
+    }, function () { OFF.busy = false; OFF.at = Date.now(); offlineRefresh(); });
+  }
+  function missingNames(ids) {
+    var by = {};
+    items().forEach(function (it) { (it.files || []).forEach(function (f) { by[f.id] = it.title; }); });
+    return ids.map(function (id) { return by[id] || "a ticket file"; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  }
+  function offlineBody() {
+    var r = OFF.res;
+    if (!r) return h("div", { class: "off-b" }, h("p", { class: "off-l" }, OFF.busy ? "Checking…" : "Not checked yet."));
+    var ok = !r.missing.length && r.app;
+    return h("div", { class: "off-b" },
+      h("p", { class: "off-l " + (ok ? "ok" : "bad") }, ic(ok ? "check" : "alert"),
+        ok ? (r.total ? "All " + plural(r.total, "ticket file", "ticket files") + " and the app are saved on this phone. They open without signal." : "The app is saved on this phone and opens without signal.")
+          : r.missing.length ? plural(r.missing.length, "ticket file isn't", "ticket files aren't") + " saved yet: " + missingNames(r.missing).slice(0, 4).join(", ") + "."
+          : "Part of the app isn't saved yet."),
+      ok ? null : h("button", { class: "btn sm", type: "button", disabled: OFF.busy || !navigator.onLine || null, onclick: function () { offlineRun(true); } },
+        OFF.busy ? "Downloading…" : navigator.onLine ? "Download now" : "Needs signal to download"));
+  }
+  /* swap only the offline lines in place, so a result never rebuilds the page under your finger */
+  function offlineRefresh() {
+    var r = OFF.res, ok = r && !r.missing.length && r.app;
+    Array.prototype.forEach.call(document.querySelectorAll("#view .off-b"), function (el) { el.replaceWith(offlineBody()); });
+    Array.prototype.forEach.call(document.querySelectorAll("#view .off"), function (el) { el.classList.toggle("good", !!ok); });
+  }
+  function offlineCard() {
+    var nx = departures().filter(function (d) { return d.at - Date.now() > -3600e3; })[0];
+    if (!nx || nx.at - Date.now() > 3 * 864e5) return null;
+    if (!OFF.at && !OFF.busy) setTimeout(function () { offlineRun(false); }, 400);
+    else if (OFF.res && Date.now() - OFF.at > 10 * 60000 && !OFF.busy) setTimeout(function () { offlineRun(false); }, 400);
+    if (OFF.at && !OFF.res && !OFF.busy) return null;
+    var r = OFF.res, ok = r && !r.missing.length && r.app;
+    return group("Ready offline?", null, list(h("div", { class: "cell has-lead off" + (ok ? " good" : "") }, tile("wifi", nx.it.ch), h("span", null,
+      h("span", { class: "tt" }, "Before " + (nx.kind === "flight" ? nx.no || nx.it.title : nx.it.title) + ", " + untilWords(nx.at)), offlineBody()), h("span"))), "offline");
+  }
+  function untilWords(at) {
+    var m = Math.round((at - Date.now()) / 60000);
+    if (m < 0) return "leaving now";
+    if (m < 90) return "in " + m + " min";
+    if (m < 36 * 60) return "in " + Math.round(m / 60) + " hours";
+    return "in " + Math.round(m / 1440) + " days";
+  }
+
+  /* ---------- taxi card: the hotel's name and address in the local script, big, to show a driver ---------- */
+  var TAXI = lsGet("wt-taxi", {});
+  var TXLANG = { korea: ["ko", "Korean", "이 주소로 가 주세요.", "Please take me to this address."], japan: ["ja", "Japanese", "この住所までお願いします。", "Please take me to this address."],
+    vietnam: ["vi", "Vietnamese", "Làm ơn chở tôi đến địa chỉ này.", "Please take me to this address."] };
+  function taxiStays() { return items().filter(function (it) { return it.kind === "stay" && TXLANG[it.ch] && !it.skip && (it.map || it.title); }); }
+  function taxiFor(it) {
+    var tk = (T.tickets && T.tickets[it.id]) || {}, saved = TAXI[it.id];
+    if (saved) return saved;
+    if (tk.addressLocal || it.addressLocal) return { name: str(tk.nameLocal || it.nameLocal), addr: str(tk.addressLocal || it.addressLocal), en: str(tk.address || it.address), src: "booking" };
+    return null;
+  }
+  function taxiAsk(it, btn) {
+    var L = TXLANG[it.ch]; if (!L) return;
+    if (btn) { btn.disabled = true; btn.textContent = "Asking Claude…"; }
+    tool("askjson").then(function (ask) {
+      if (!ask) throw { code: "no_key" };
+      return ask({ max: 1200, text: "A traveller needs to show a taxi driver where to go. Hotel: \"" + it.title + "\" in " + (it.place || "") + ", " + chapter(it.ch).name + ". " +
+        "Give the hotel's name as written locally in " + L[1] + " and its full street address in " + L[1] + " script the way a local driver or map app would read it, plus the address in English. " +
+        "Only give an address you are confident is this exact hotel; if you are not sure, set sure to false and give your best guess.",
+        schema: { type: "object", additionalProperties: false, required: ["name_local", "address_local", "address_en", "sure"],
+          properties: { name_local: { type: "string" }, address_local: { type: "string" }, address_en: { type: "string" }, sure: { type: "boolean" } } } });
+    }).then(function (j) {
+      TAXI[it.id] = { name: str(j.name_local).slice(0, 120), addr: str(j.address_local).slice(0, 300), en: str(j.address_en).slice(0, 300), src: "ai", sure: !!j.sure, at: Date.now() };
+      lsSet("wt-taxi", TAXI); openTaxi(it);
+    }).catch(function (e) { if (btn) { btn.disabled = false; btn.textContent = "Write it with Claude"; } toast(aiFail(e && e.code)); });
+  }
+  function openTaxi(it) {
+    var old = $("#taxi"); if (old) { old.close(); old.remove(); }
+    var L = TXLANG[it.ch] || TXLANG.korea, t = taxiFor(it), dlg = h("dialog", { class: "taxi", id: "taxi", "aria-label": "Taxi card" });
+    function close() { dlg.close(); dlg.remove(); }
+    dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    function editForm() {
+      var n = h("input", { type: "text", value: t ? t.name : "", placeholder: "Hotel name in " + L[1], "aria-label": "Hotel name in " + L[1], lang: L[0] });
+      var a = h("textarea", { rows: "3", placeholder: "Address in " + L[1] + ", copied from the booking or the hotel's site", "aria-label": "Address in " + L[1], lang: L[0] }, t ? t.addr : "");
+      return h("form", { class: "taxi-ed", onsubmit: function (ev) {
+        ev.preventDefault();
+        if (!a.value.trim()) { toast("Add the address first."); return; }
+        TAXI[it.id] = { name: n.value.trim().slice(0, 120), addr: a.value.trim().slice(0, 300), en: t ? t.en : "", src: "you", at: Date.now() }; lsSet("wt-taxi", TAXI); openTaxi(it);
+      } }, n, a, h("button", { class: "btn", type: "submit" }, "Save"));
+    }
+    var maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map || it.title + " " + (it.place || ""));
+    var body = t ? [
+      h("p", { class: "taxi-say", lang: L[0] }, L[2]),
+      t.name ? h("p", { class: "taxi-name", lang: L[0] }, t.name) : null,
+      h("p", { class: "taxi-addr", lang: L[0] }, t.addr),
+      h("p", { class: "taxi-en" }, it.title + (t.en ? ", " + t.en : "")),
+      t.src === "ai" ? h("p", { class: "taxi-warn" }, ic("alert"), t.sure ? "Written by Claude. Check it against the hotel's confirmation once." : "Claude wasn't sure of this address. Check it with the hotel before you use it.") : null,
+      h("div", { class: "taxi-acts" },
+        h("a", { class: "btn sm soft", href: maps, target: "_blank", rel: "noopener" }, ic("pin"), "Map"),
+        h("button", { class: "btn sm soft", type: "button", onclick: function () { body.replaceChildren(editForm()); } }, ic("pencil"), "Edit"))
+    ] : [
+      h("p", { class: "taxi-say", lang: L[0] }, L[2]),
+      h("p", { class: "taxi-name" }, it.title),
+      h("p", { class: "taxi-en" }, it.place || ""),
+      h("p", { class: "taxi-hint" }, "Add the address in " + L[1] + " once and it stays on this phone for offline use."),
+      h("div", { class: "taxi-acts" },
+        h("button", { class: "btn sm", type: "button", onclick: function (e) { taxiAsk(it, e.currentTarget); } }, ic("spark"), "Write it with Claude"),
+        h("button", { class: "btn sm soft", type: "button", onclick: function () { body.replaceChildren(editForm()); } }, ic("pencil"), "Type it"),
+        h("a", { class: "btn sm soft", href: maps, target: "_blank", rel: "noopener" }, ic("pin"), "Map"))
+    ];
+    body = h("div", { class: "taxi-b" }, body);
+    put(dlg, [h("div", { class: "taxi-h" }, h("button", { type: "button", class: "dv-done", onclick: close }, "Done"), h("span", null, "Taxi card"), h("span", { class: "dv-sp" })), body]);
+    document.body.appendChild(dlg); dlg.showModal();
+  }
+  function stayTonight() {
+    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null;
+    var it = seg && seg.ch !== "air" ? item(seg.item) : null;
+    if (!it) { var nx = stops().filter(function (s) { return s.from >= P.iso; })[0]; it = nx && item(nx.item); }
+    return it && TXLANG[it.ch] ? eff(it) : null;
+  }
+
+  /* ---------- phrases: tap to hear, offline with the phone's own voices ---------- */
+  var PHRASES = {
+    ko: { name: "Korean", lang: "ko-KR", list: [
+      ["Basics", "Hello", "안녕하세요", "annyeong-haseyo"], ["Basics", "Thank you", "감사합니다", "gamsa-hamnida"], ["Basics", "Excuse me (to call someone)", "저기요", "jeogiyo"],
+      ["Basics", "Sorry", "죄송합니다", "joesong-hamnida"], ["Basics", "Yes / No", "네 / 아니요", "ne / aniyo"], ["Basics", "Do you speak English?", "영어 하세요?", "yeong-eo haseyo?"],
+      ["Basics", "I don't understand", "잘 모르겠어요", "jal moreugesseoyo"], ["Basics", "Goodbye (when you leave)", "안녕히 계세요", "annyeonghi gyeseyo"],
+      ["Food", "Table for two, please", "두 명이요", "du myeong-iyo"], ["Food", "This one, please", "이거 주세요", "igeo juseyo"], ["Food", "Water, please", "물 주세요", "mul juseyo"],
+      ["Food", "Not spicy, please", "안 맵게 해 주세요", "an maepge hae juseyo"], ["Food", "It's delicious", "맛있어요", "masisseoyo"], ["Food", "The bill, please", "계산해 주세요", "gyesan-hae juseyo"],
+      ["Food", "To take away, please", "포장해 주세요", "pojang-hae juseyo"],
+      ["Getting around", "Please take me here", "여기로 가 주세요", "yeogiro ga juseyo"], ["Getting around", "Where is the station?", "역이 어디예요?", "yeogi eodiyeyo?"],
+      ["Getting around", "Where is the toilet?", "화장실이 어디예요?", "hwajangsiri eodiyeyo?"], ["Getting around", "Please stop here", "여기서 세워 주세요", "yeogiseo sewo juseyo"],
+      ["Shopping", "How much is this?", "이거 얼마예요?", "igeo eolmayeyo?"], ["Shopping", "Can I pay by card?", "카드 돼요?", "kadeu dwaeyo?"], ["Shopping", "A bag, please", "봉투 주세요", "bongtu juseyo"],
+      ["Shopping", "Could you take a photo of us?", "사진 좀 찍어 주시겠어요?", "sajin jom jjigeo jusigesseoyo?"],
+      ["Help", "Help!", "도와주세요!", "dowajuseyo!"], ["Help", "Please call the police", "경찰을 불러 주세요", "gyeongchareul bulleo juseyo"],
+      ["Help", "Please call an ambulance", "구급차를 불러 주세요", "gugeupchareul bulleo juseyo"]] },
+    ja: { name: "Japanese", lang: "ja-JP", list: [
+      ["Basics", "Hello", "こんにちは", "konnichiwa"], ["Basics", "Thank you", "ありがとうございます", "arigatō gozaimasu"], ["Basics", "Excuse me / sorry", "すみません", "sumimasen"],
+      ["Basics", "Yes / No", "はい / いいえ", "hai / iie"], ["Basics", "Do you speak English?", "英語を話せますか？", "eigo o hanasemasu ka?"], ["Basics", "I don't understand", "わかりません", "wakarimasen"],
+      ["Basics", "Goodbye", "さようなら", "sayōnara"],
+      ["Food", "Table for two, please", "二人です", "futari desu"], ["Food", "This one, please", "これをください", "kore o kudasai"], ["Food", "Water, please", "お水をください", "o-mizu o kudasai"],
+      ["Food", "It's delicious", "おいしいです", "oishii desu"], ["Food", "The bill, please", "お会計お願いします", "o-kaikei onegai shimasu"], ["Food", "To take away, please", "持ち帰りでお願いします", "mochikaeri de onegai shimasu"],
+      ["Food", "Thank you for the meal (as you leave)", "ごちそうさまでした", "gochisō-sama deshita"],
+      ["Getting around", "Please take me here", "ここまでお願いします", "koko made onegai shimasu"], ["Getting around", "Where is the station?", "駅はどこですか？", "eki wa doko desu ka?"],
+      ["Getting around", "Where is the toilet?", "トイレはどこですか？", "toire wa doko desu ka?"], ["Getting around", "Which platform for this train?", "この電車は何番線ですか？", "kono densha wa nan-ban-sen desu ka?"],
+      ["Shopping", "How much is this?", "これはいくらですか？", "kore wa ikura desu ka?"], ["Shopping", "Can I pay by card?", "カードで払えますか？", "kādo de haraemasu ka?"],
+      ["Shopping", "Tax free, please", "免税でお願いします", "menzei de onegai shimasu"], ["Shopping", "No bag, thanks", "袋は大丈夫です", "fukuro wa daijōbu desu"],
+      ["Shopping", "Could you take a photo of us?", "写真を撮っていただけますか？", "shashin o totte itadakemasu ka?"],
+      ["Help", "Help!", "助けて！", "tasukete!"], ["Help", "Please call the police", "警察を呼んでください", "keisatsu o yonde kudasai"],
+      ["Help", "Please call an ambulance", "救急車を呼んでください", "kyūkyūsha o yonde kudasai"]] }
+  };
+  function sayIt(text, lang, btn) {
+    if (!window.speechSynthesis) { toast("This phone can't read aloud here."); return; }
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices().filter(function (v) { return v.lang.replace("_", "-").indexOf(lang.slice(0, 2)) === 0; });
+    u.lang = lang; u.rate = 0.82;
+    if (vs.length) u.voice = vs.filter(function (v) { return v.localService; })[0] || vs[0];
+    if (btn) { btn.classList.add("on"); u.onend = u.onerror = function () { btn.classList.remove("on"); }; }
+    speechSynthesis.speak(u);
+  }
+  function phrasesBody() {
+    var ac = activeChapter(), lang = S.phraseLang || (ac && ac.id === "japan" ? "ja" : "ko"), P = PHRASES[lang], lastG = null, rows = [];
+    P.list.forEach(function (r) {
+      if (r[0] !== lastG) { rows.push(h("p", { class: "ph-g" }, r[0])); lastG = r[0]; }
+      rows.push(h("button", { type: "button", class: "ph", onclick: function (e) { sayIt(r[2].replace(" / ", ", "), P.lang, e.currentTarget); } },
+        h("span", { class: "ph-t" }, h("span", { class: "ph-en" }, r[1]), h("span", { class: "ph-l", lang: lang }, r[2]), h("span", { class: "ph-r" }, r[3])), h("span", { class: "ph-s" }, ic("speaker"))));
+    });
+    return h("div", { class: "ph-box" },
+      h("div", { class: "seg ph-seg", role: "group", "aria-label": "Language" }, Object.keys(PHRASES).map(function (k) {
+        return h("button", { type: "button", "aria-pressed": String(k === lang), onclick: function () { S.phraseLang = k; var b = $(".ph-box"); if (b) b.replaceWith(phrasesBody()); } }, PHRASES[k].name);
+      })),
+      h("p", { class: "gf", style: "margin:4px 2px 2px" }, "Tap a line to hear it. Works offline with the iPhone's own voices. Show the screen if it's loud."), rows);
+  }
+
+  /* ---------- live flight status: AeroDataBox through API.market, with a key kept on this phone ---------- */
+  var FS = { key: null, keyRead: false, by: lsGet("wt-fs", {}) };
+  function fsKey() { if (FS.keyRead) return Promise.resolve(FS.key); return tool("keystore").then(function (ks) { return ks ? ks.get("flightkey") : null; }).then(function (k) { FS.key = k || null; FS.keyRead = true; return FS.key; }); }
+  function fsNo(no) { var m = /([A-Z0-9]{2})\s*0*(\d{1,4})/i.exec(str(no).replace(/\s+/g, "")); return m ? (m[1] + m[2]).toUpperCase() : null; }
+  function fsTime(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime); var s = t && (t.local || t.utc); var m = /T?(\d{2}:\d{2})/.exec(str(s).split(" ")[1] || str(s)); return m ? m[1] : ""; }
+  function fsLoad(no, iso, box) {
+    var key = fsKey(), cacheId = no + "|" + iso, hit = FS.by[cacheId];
+    if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit)); return; }
+    if (hit) box.replaceChildren(fsView(hit, true));
+    key.then(function (k) {
+      if (!k) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Add a flight status key in Info, About this app, to see gates and delays here.")); return; }
+      if (!navigator.onLine) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "No internet right now.")); return; }
+      if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Checking the live status…"));
+      return fetch("https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/" + encodeURIComponent(no) + "/" + iso + "?dateLocalRole=Departure", { headers: { "x-api-market-key": k, Accept: "application/json" } })
+        .then(function (r) { if (r.status === 401 || r.status === 403) throw { code: "key" }; if (r.status === 429) throw { code: "limit" }; if (r.status === 204) return []; if (!r.ok) throw { code: "err" }; return r.json(); })
+        .then(function (j) {
+          var f = (Array.isArray(j) ? j : []).filter(function (x) { return x && x.departure; })[0];
+          var o = f ? { at: Date.now(), status: str(f.status), dep: fsTime(f.departure), sched: fsTime({ scheduledTime: f.departure.scheduledTime }), term: str(f.departure.terminal), gate: str(f.departure.gate),
+            desk: str(f.departure.checkInDesk), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
+          FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o));
+        }).catch(function (e) {
+          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Info, About this app." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
+          box.replaceChildren(hit ? fsView(hit, true) : h("p", { class: "fs-none" }, m));
+        });
+    });
+  }
+  function fsView(o, old) {
+    if (o.none) return h("p", { class: "fs-none" }, "No live data for this flight yet. It usually shows a day or two before.");
+    var late = o.sched && o.dep && o.dep !== o.sched, bad = /cancel|divert/i.test(o.status);
+    var mins = late ? (function () { var a = o.dep.split(":"), b = o.sched.split(":"), d = (a[0] * 60 + +a[1]) - (b[0] * 60 + +b[1]); if (d < -720) d += 1440; return d; })() : 0;
+    if (late && !bad && mins >= 5 && /expected|scheduled|unknown|^$/i.test(o.status || "")) o = Object.assign({}, o, { status: "Delayed " + (mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m" : mins + " min") });
+    function f(l, v) { return v ? h("div", { class: "tk-f" }, h("span", null, l), h("b", null, v)) : null; }
+    return h("div", null,
+      h("p", { class: "fs-st" + (bad ? " bad" : late ? " late" : " ok") }, h("i"), (o.status && o.status !== "Unknown" ? o.status.replace(/([a-z])([A-Z])/g, "$1 $2") : "Scheduled") + (late ? ", now " + o.dep + " (was " + o.sched + ")" : "")),
+      h("div", { class: "tk-facts" }, f("Terminal", o.term), f("Gate", o.gate), f("Check in desk", o.desk), f("Lands", o.arr && o.arr !== o.arrSched ? o.arr + " (was " + o.arrSched + ")" : o.arr), f("Bags at belt", o.belt)),
+      h("p", { class: "fs-src" }, "Flight data by AeroDataBox, " + agoText(o.at) + (old ? ", checking again…" : "")));
+  }
+  function flightStatus(it) {
+    if (it.kind !== "flight") return null;
+    var legs = (it.legs || []).filter(function (l) { var d = l.date || it.date, dd = gap(today(), pd(d)); return fsNo(l.no) && dd >= -1 && dd <= 2; });
+    if (!legs.length) return null;
+    return h("section", { class: "tk-fs" }, legs.map(function (l) {
+      var box = h("div", { class: "fs-box" }), no = fsNo(l.no);
+      setTimeout(function () { fsLoad(no, l.date || it.date, box); }, 0);
+      return h("div", null, h("h3", { class: "tk-h" }, "Live status " + no, h("button", { type: "button", class: "link", onclick: function () { delete FS.by[no + "|" + (l.date || it.date)]; fsLoad(no, l.date || it.date, box); } }, "Refresh")), box);
+    }));
+  }
+  function fsKeyForm() {
+    var status = h("span", { class: "sec-t" }, "");
+    fsKey().then(function (k) { status.textContent = k ? "Key saved on this phone (ends " + k.slice(-4) + ")." : "No key yet."; });
+    var input = h("input", { type: "password", placeholder: "API.market key", autocomplete: "off", "aria-label": "Flight status key", class: "keyin" });
+    return h("div", { class: "keybox" },
+      h("p", null, h("b", null, "Live flight status. "), "Gates, delays and baggage belts for the next flight, from AeroDataBox. Get a free key at api.market (AeroDataBox, Basic plan) and paste it here. It stays on this phone."),
+      input,
+      h("div", { class: "app-btns" },
+        h("button", { type: "button", class: "pri", onclick: function () {
+          var v = input.value.trim(); if (v.length < 16) { status.textContent = "That key looks too short."; return; }
+          tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; input.value = ""; status.textContent = "Saved. Open a flight leaving in the next two days to see it."; });
+        } }, "Save key"),
+        h("button", { type: "button", onclick: function () { tool("keystore").then(function (ks) { return ks.set("flightkey", null); }).then(function () { FS.key = null; status.textContent = "Key removed."; }); } }, "Remove key")),
+      status);
+  }
+
+  /* ---------- extras on a ticket: live status for a flight, the taxi card for a hotel ---------- */
+  function nowTools(ch) {
+    var st = stayTonight(), ph = ch && (ch.id === "korea" || ch.id === "japan");
+    if (!st && !ph) return null;
+    return h("div", { class: "now-tools" },
+      st ? h("button", { type: "button", onclick: function () { openTaxi(st); } }, ic("taxi"), "Taxi card") : null,
+      ph ? h("button", { type: "button", onclick: function () { S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); } }, ic("bubble"), "Phrases") : null);
+  }
+  function tkExtra(it) {
+    var out = [flightStatus(it)];
+    if (it.kind === "stay" && TXLANG[it.ch]) out.push(h("button", { type: "button", class: "tk-btn pri taxi-open", onclick: function () { openTaxi(it); } }, ic("taxi"), h("span", null, "Taxi card in " + TXLANG[it.ch][1])));
+    return out.filter(Boolean);
+  }
+
+  /* ---------- receipt photo -> expense, read by Claude with the key on this phone ---------- */
+  function readReceipt(dataUrl) {
+    var cats = Object.keys(CAT_IC);
+    return tool("askjson").then(function (ask) {
+      if (!ask) throw { code: "no_key" };
+      return ask({ image: dataUrl, max: 1500, text: "This is a photo of a receipt from a trip (Korea, Japan, South Africa, Europe, Bali, Vietnam). Read the total actually paid, its currency as an ISO code " +
+        "(KRW, JPY, ZAR, EUR, CHF, GBP, IDR, VND, AUD, USD...), a short name for what it was (the shop or restaurant and what was bought, under 40 characters, in English), the type and the date. " +
+        "If something isn't on the receipt, leave it empty.",
+        schema: { type: "object", additionalProperties: false, required: ["total", "currency", "what", "type", "date"],
+          properties: { total: { type: "number" }, currency: { type: "string" }, what: { type: "string" }, type: { type: "string", enum: cats }, date: { type: "string", description: "YYYY-MM-DD or empty" } } } });
+    });
+  }
+
+  /* ---------- the iPhone app: reminders and the widget (only in the TestFlight app with the native part) ---------- */
+  function nativeH(name) { try { return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[name] || null; } catch (e) { return null; } }
+  var RM = lsGet("wt-remind", { on: false, checkin: true, leave: true, morning: true });
+  var CHECKIN_H = { "Qatar Airways": 48, SWISS: 23, Etihad: 30, Airlink: 24, Jetstar: 24, VietJet: 24, Peach: 24 };
+  function remindPlan() {
+    var now = Date.now(), out = [];
+    if (RM.checkin || RM.leave) departures().forEach(function (d) {
+      var tk = (T.tickets && T.tickets[d.it.id]) || {};
+      if (d.kind === "flight" && d.i === 0 && RM.checkin) {
+        var hrs = tk.checkinHours || CHECKIN_H[d.it.carrier] || 24, at = d.at.getTime() - hrs * 3600e3;
+        out.push({ id: "ci-" + d.it.id, at: at, title: "Check in opens: " + (d.no || d.it.title), body: d.it.carrier + ", " + d.from + " to " + d.to + ", leaves " + fd(toIso(d.at)) + " at " + d.dep + "." });
+      }
+      if (RM.leave) {
+        var lead = d.kind === "train" ? 60 : d.intl ? 180 : 120;
+        out.push({ id: "go-" + d.it.id + "-" + (d.i || 0), at: d.at.getTime() - lead * 60000, title: (d.kind === "train" ? "Leave for the station" : "Leave for the airport") + " soon",
+          body: (d.no ? d.no + " " : "") + "leaves " + d.from + " at " + d.dep + ". " + (d.kind === "train" ? "About an hour to go." : d.intl ? "About three hours to go." : "About two hours to go.") });
+      }
+    });
+    if (RM.morning) {
+      var P = phaseNow(), first = P.phase === "before" ? pd(T.start) : P.now;
+      for (var i = 0; i < 14; i++) {
+        var iso = toIso(addDays(first, i)); if (iso > T.end) break;
+        var seg = whereOn(iso), tz = (seg && seg.tz) || (activeChapter() || {}).tz || "Australia/Sydney", at = zoned(iso, "08:00", tz); if (!at) continue;
+        var bits = [], stay = seg && seg.ch !== "air" ? item(seg.item) : null;
+        movesOn(iso).forEach(function (m) { bits.push((m.kind === "flight" ? "Flight " + flightNos(m).join(" + ") : m.title) + (/\d/.test(depTime(m)) && depTime(m) !== "99:99" ? " at " + depTime(m) : "")); });
+        items().forEach(function (it) { if (it.kind === "stay" && it.end === iso && !it.skip) bits.push("Check out of " + it.title); });
+        var w = seg && WX.by[WXALIAS[seg.code] || seg.code], wd = w && w.days && w.days[iso];
+        if (wd) bits.push(wmo(wd[0])[1] + ", " + Math.round(wd[2]) + "° to " + Math.round(wd[1]) + "°");
+        out.push({ id: "am-" + iso, at: at.getTime(), title: "Good morning" + (seg && seg.ch !== "air" ? " from " + seg.label : ""),
+          body: (stay ? stay.title + ", night " + (gap(pd(seg.from), pd(iso)) + 1) + " of " + seg.n + ". " : "") + (bits.length ? bits.join(". ") + "." : "A free day. Enjoy it.") });
+      }
+    }
+    return out.filter(function (x) { return x.at > now + 60000; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 60);
+  }
+  var RMSENT = "";
+  function remindSync(force) {
+    var hnd = nativeH("remind"); if (!hnd) return;
+    var plan = RM.on ? remindPlan() : [], sig = JSON.stringify(plan);
+    if (!force && sig === RMSENT) return;
+    RMSENT = sig;
+    try { hnd.postMessage({ on: !!RM.on, items: plan }); } catch (e) { /* native side missing */ }
+  }
+  window.__remindState = function (st) { RM.perm = st; lsSet("wt-remind", RM); if (S.view === "info") quietPaint("info"); };
+  function remindSettings() {
+    var has = !!nativeH("remind");
+    if (!has) return h("p", { class: "gf", style: "margin:4px 2px" }, "Phone reminders need the newest iPhone app build from TestFlight. They work once it's installed.");
+    function sw(key, label, sub) {
+      return h("label", { class: "cell rm-row" }, h("span", null, h("span", { class: "tt" }, label), sub ? h("span", { class: "st" }, sub) : null),
+        h("input", { type: "checkbox", class: "tgl", checked: !!RM[key], disabled: key !== "on" && !RM.on || null, onchange: function () { RM[key] = this.checked; lsSet("wt-remind", RM); remindSync(true); quietPaint("info"); } }));
+    }
+    var n = RM.on ? remindPlan().length : 0;
+    return h("div", null, list([
+      sw("on", "Phone reminders", RM.perm === "denied" ? "Turned off in iPhone Settings. Allow notifications for the trip app there." : RM.on ? plural(n, "reminder", "reminders") + " set on this phone" : "Off"),
+      sw("checkin", "Check in opens", "For each flight, when online check in opens"),
+      sw("leave", "Leave for the airport", "Three hours before international flights, two before short ones"),
+      sw("morning", "Morning summary at 8", "Where you are, what moves today, the weather")]));
+  }
+  var WGSENT = "";
+  function widgetSync() {
+    var hnd = nativeH("widget"); if (!hnd) return;
+    var now = Date.now(), P = phaseNow(), entries = [];
+    departures().filter(function (d) { return d.at.getTime() > now - 3600e3; }).slice(0, 8).forEach(function (d) {
+      entries.push({ until: d.at.getTime() + 30 * 60000, at: d.at.getTime(), kind: d.kind, title: d.kind === "flight" ? (d.no || d.it.title) + " to " + str(d.leg && (d.leg.toName || d.leg.to)) : d.it.title,
+        sub: fd(toIso(d.at)) + ", " + d.dep + " from " + d.from, ch: d.it.ch });
+    });
+    var segs = segments().filter(function (s) { return s.to > P.iso; }).slice(0, 10).map(function (s) {
+      return { from: (zoned(s.from, "00:00", s.tz || "Australia/Sydney") || new Date()).getTime(), place: s.ch === "air" ? "In the air" : s.label, nights: s.n, ch: s.ch };
+    });
+    var data = { v: 1, made: now, start: T.start, end: T.end, trip: T.name || "Trip", next: entries, stays: segs };
+    var sig = JSON.stringify([entries, segs]);
+    if (sig === WGSENT) return; WGSENT = sig;
+    try { hnd.postMessage(data); } catch (e) { /* native side missing */ }
+  }
+  function nativeSync() { try { remindSync(); widgetSync(); } catch (e) { console.warn("native sync", e); } }
+  setTimeout(nativeSync, 2500);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { setTimeout(nativeSync, 1500); setTimeout(function () { wxFetch(); }, 2000); } });
+
+  /* ---------- Info: phrases, taxi cards, reminders, offline, flight key ---------- */
+  var viewInfo0 = VIEWFN.info;
+  VIEWFN.info = function () {
+    var k = viewInfo0(), stays = taxiStays();
+    var tools = group("On the road", null, list([
+      dis("bubble", "trip", "Phrases", "Korean and Japanese, tap to hear", phrasesBody(), "phrases"),
+      stays.length ? dis("taxi", "trip", "Taxi cards", "Hotel addresses to show a driver", h("div", { class: "rows" }, stays.map(function (it) {
+        var t = taxiFor(it);
+        return h("button", { type: "button", class: "cell", onclick: function () { openTaxi(it); } }, h("span", null, h("span", { class: "tt" }, it.title), h("span", { class: "st" }, t ? (t.src === "ai" ? "Written by Claude" : "Saved") + ", works offline" : "Not added yet")), chev());
+      })), "taxi") : null,
+      dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),
+      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i"),
+      dis("plane", "trip", "Live flight status", "Gates and delays", fsKeyForm(), "flightkey")].filter(Boolean)), "tools");
+    var at = 1; k.splice(at, 0, tools);
+    return k;
+  };
+
+  VIEWFN.today = function () {
+    var k = viewToday(), ib = inboxCard(), extra = [offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
+    if (k[1] && k[1].classList && k[1].classList.contains("now")) at = 2;
+    if (ib) extra.unshift(ib);
+    k.splice.apply(k, [at, 0].concat(extra));
+    setTimeout(widgetSync, 800);
+    return k;
+  };
 
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return { filter: S.filter }; });

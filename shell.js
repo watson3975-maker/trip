@@ -691,6 +691,66 @@
       throw e;
     });
   }
+  /* One question with a picture or text, answered as JSON in a fixed shape (receipt reading, taxi addresses).
+     Uses the same key from Info > About this app as the guide; nothing leaves the phone without it. */
+  function askJson(o) {
+    return apiKeyGet().then(function (key) {
+      if (!key) throw fail("no_key");
+      if (!navigator.onLine) throw fail("offline");
+      var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
+      if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
+      content.push({ type: "text", text: String(o.text) });
+      return fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
+          "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: MODEL, max_tokens: o.max || 3000, fallbacks: "default",
+          output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
+          messages: [{ role: "user", content: content }] })
+      }).then(function (r) {
+        return r.text().then(function (t) {
+          var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
+          if (!r.ok) {
+            var msg = (j && j.error && j.error.message) || "";
+            if (r.status === 401 || r.status === 403) throw fail("bad_key");
+            if (r.status === 429 || r.status === 529) throw fail("rate_limited");
+            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit");
+            console.error("askJson", r.status, msg); throw fail("error");
+          }
+          if (!j || j.stop_reason === "refusal") throw fail("refused");
+          var txt = (j.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("");
+          try { return JSON.parse(txt); } catch (e) { throw fail("error"); }
+        });
+      }, function () { throw fail(navigator.onLine ? "error" : "offline"); });
+    });
+  }
+  /* Is everything for travelling without signal saved on this phone? Ticket files, their page images, the app itself. */
+  var BUNDLE = null, APPV = "";
+  function offlineCheck() {
+    if (!window.caches) return Promise.resolve({ total: 0, missing: [], app: false });
+    var files = (BUNDLE && BUNDLE.files) || {}, ids = Object.keys(files);
+    var core = ["index.html", "app.js?v=" + APPV, "shell.js?v=" + APPV, "d3.min.js", "countries-50m.json"].map(function (u) { return new URL(u, location.href).href; });
+    return caches.open(FILES).then(function (c) {
+      return Promise.all(ids.map(function (id) {
+        var f = files[id], need = [blobUrl(id)].concat(f.pages && f.pages.length ? [blobUrl(id + "/meta")] : []);
+        return Promise.all(need.map(function (u) { return c.match(u); })).then(function (ms) { return ms.every(Boolean) ? null : id; });
+      }));
+    }).then(function (miss) {
+      return Promise.all(core.map(function (u) { return caches.match(u, { ignoreVary: true }); })).then(function (ms) {
+        return { total: ids.length, missing: miss.filter(Boolean), app: ms.every(Boolean) };
+      });
+    }).catch(function () { return { total: ids.length, missing: [], app: false, err: true }; });
+  }
+  function offlineFix() {
+    var sw = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
+    return Promise.all([BUNDLE ? loadFiles(BUNDLE) : null, sw]).then(offlineCheck);
+  }
+  /* other keys kept on this phone only, by name */
+  var OTHER_KEYS = { flightkey: 1 };
+  var keyStore = {
+    get: function (n) { return OTHER_KEYS[n] ? tx("keys", "readonly", function (s) { return s.get("x:" + n); }).catch(function () { return null; }) : Promise.resolve(null); },
+    set: function (n, v) { return OTHER_KEYS[n] ? tx("keys", "readwrite", function (s) { if (v) s.put(String(v), "x:" + n); else s.delete("x:" + n); }) : Promise.reject(new Error("name")); }
+  };
   function keyForm(h) {
     var status = h("span", { class: "sec-t" }, "");
     apiKeyGet().then(function (k) { status.textContent = k ? "Key saved on this phone (ends " + k.slice(-4) + ")." : "No key yet."; });
@@ -838,6 +898,7 @@
     VKEY = key; delete key.raw;
     tx("keys", "readwrite", function (s) { s.put(PROFILE, "last"); }).catch(function () {});
     BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
+    BUNDLE = { files: bundle.files || {} }; APPV = cfg.v || "";
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {
       window.claude = { use: function (what) {
@@ -845,6 +906,9 @@
         if (what === "assets") return Promise.resolve(window.caches ? localAssets : null);
         if (what === "sample") return Promise.resolve(sample);
         if (what === "haskey") return apiKeyGet().then(function (k) { return !!k; });
+        if (what === "askjson") return Promise.resolve(askJson);
+        if (what === "offline") return Promise.resolve({ check: offlineCheck, fix: offlineFix });
+        if (what === "keystore") return Promise.resolve(keyStore);
         return Promise.resolve(null);
       } };
       if (quick) revealApp(); else bootOut();
