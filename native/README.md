@@ -10,6 +10,11 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   in the app: the vault key is stored in the iPhone keychain behind Face ID. The password always still works.
 - **Opening:** `CapacitorView.swift` keeps the launch picture over the web view until the page has drawn its own copy
   of it (the page posts `launch`), so the logo never blinks out between the launch screen and the page.
+- **Reminders:** the page sends its list (check in, leave for the airport, 8am summary) to `CapacitorView.swift`,
+  which sets local notifications on the phone. Nothing leaves the phone.
+- **Widget:** `TripWidget/` is a WidgetKit extension (home screen small and medium, lock screen). The page writes a
+  short summary to the App Group `group.com.contracapital.eoytrip`, and the widget reads it from there.
+  If Xcode can't set up the App Group, `testflight.sh` builds `App-NoWidget.xcodeproj` instead (same app, no widget).
 - **Links** to other sites (check-in, claude.ai, maps) open in Safari.
 - **No Node needed on the Mac:** Capacitor's iOS sources and the biometric plugin are copied into `ios/vendor/`,
   and `ios/App/App/public`, `capacitor.config.json` and `config.xml` are committed. Just open `ios/App/App.xcodeproj`
