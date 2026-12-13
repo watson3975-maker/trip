@@ -4341,14 +4341,25 @@
     var old = $("#taxi"); if (old) { old.close(); old.remove(); }
     var L = TXLANG[it.ch] || TXLANG.korea, t = taxiFor(it), dlg = h("dialog", { class: "taxi", id: "taxi", "aria-label": "Taxi card" });
     function close() { dlg.close(); dlg.remove(); }
-    dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    /* while you type an address, Done (and the swipe or Escape that closes the card) saves what you typed and goes
+       back to the card; with nothing typed it just goes back. Only on the card itself does Done close it. */
+    var editing = null;
+    function done() {
+      if (!editing) { close(); return; }
+      if (editing.a.value.trim()) editing.save(); else openTaxi(it);
+    }
+    dlg.addEventListener("cancel", function (e) { e.preventDefault(); done(); });
     function editForm() {
       var n = h("input", { type: "text", value: t ? t.name : "", placeholder: "Hotel name in " + L[1], "aria-label": "Hotel name in " + L[1], lang: L[0] });
       var a = h("textarea", { rows: "3", placeholder: "Address in " + L[1] + ", copied from the booking or the hotel's site", "aria-label": "Address in " + L[1], lang: L[0] }, t ? t.addr : "");
+      function save() {
+        TAXI[it.id] = { name: n.value.trim().slice(0, 120), addr: a.value.trim().slice(0, 300), en: t ? t.en : "", src: "you", at: Date.now() }; lsSet("wt-taxi", TAXI); openTaxi(it);
+      }
+      editing = { a: a, save: save };
       return h("form", { class: "taxi-ed", onsubmit: function (ev) {
         ev.preventDefault();
         if (!a.value.trim()) { toast("Add the address first."); return; }
-        TAXI[it.id] = { name: n.value.trim().slice(0, 120), addr: a.value.trim().slice(0, 300), en: t ? t.en : "", src: "you", at: Date.now() }; lsSet("wt-taxi", TAXI); openTaxi(it);
+        save();
       } }, n, a, h("button", { class: "btn", type: "submit" }, "Save"));
     }
     var maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map || it.title + " " + (it.place || ""));
@@ -4372,7 +4383,7 @@
         h("a", { class: "btn sm soft", href: maps, target: "_blank", rel: "noopener" }, ic("pin"), "Map"))
     ];
     body = h("div", { class: "taxi-b" }, body);
-    put(dlg, [h("div", { class: "taxi-h" }, h("button", { type: "button", class: "dv-done", onclick: close }, "Done"), h("span", null, "Taxi card"), h("span", { class: "dv-sp" })), body]);
+    put(dlg, [h("div", { class: "taxi-h" }, h("button", { type: "button", class: "dv-done", onclick: done }, "Done"), h("span", null, "Taxi card"), h("span", { class: "dv-sp" })), body]);
     document.body.appendChild(dlg); dlg.showModal();
   }
   function stayTonight() {
