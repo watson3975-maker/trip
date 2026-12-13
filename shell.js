@@ -483,6 +483,24 @@
   }
   /* Opening straight into the app: the app draws underneath the launch picture, then the logo swells and fades
      while the picture lifts away. The app itself stays still, so the phone only animates one flat layer. */
+  /* after a background update: no opening screen; once the page is drawn, back to where you were */
+  function quietIn() {
+    var root = document.documentElement, y = QUIET ? QUIET.y : 0, t0 = Date.now();
+    bootEl.hidden = true; root.classList.remove("booting");
+    (function wait() {
+      var v = document.getElementById("view"), ready = root.hasAttribute("data-ready");
+      if (!ready && !(v && v.children.length) && Date.now() - t0 < 4000) { requestAnimationFrame(wait); return; }
+      requestAnimationFrame(function () { if (y) window.scrollTo(0, y); root.classList.remove("quiet"); });
+    })();
+  }
+  /* which version is running, small in the top left: the web version, and the iPhone build where the app tells it */
+  function versionTag(cfg) {
+    var el = document.getElementById("vtag");
+    if (!el) { el = document.createElement("span"); el.id = "vtag"; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); }
+    var nb = "";
+    try { nb = window.__nativeBuild || ""; } catch (e) { /* ignore */ }
+    el.textContent = "v" + String(cfg.v || "").slice(0, 6) + (nb ? " · " + nb : "");
+  }
   function revealApp() {
     var t0 = Date.now(), root = document.documentElement;
     (function wait() {
@@ -500,7 +518,7 @@
      climbs off the top right of the screen, growing as it comes closer, with a dotted trail behind it like the one
      on the logo. The launch picture lifts away while it flies, so the app is there when the plane has gone.
      About 0.9 s, all on the phone's graphics layer, after Face ID and after the app has drawn. */
-  var PLANE_ON = false; /* switched on once the flight is tuned */
+  var PLANE_ON = true; /* switched on once the flight is tuned */
   var PLANE = "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z";
   function flyOut() {
     var root = document.documentElement;
@@ -511,7 +529,7 @@
     function el(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); return n; }
     // the plane on the logo sits right of the globe, a little below the middle, flying up and to the right
     var x0 = r.left + r.width * .83, y0 = r.top + r.height * .47;
-    var P = [[x0, y0], [x0 + W * .3, y0 + H * .13], [W * .98, H * .2], [W * 1.25, -H * .14]];
+    var P = [[x0, y0], [x0 + W * .24, y0 + H * .06], [W * .92, H * .2], [W * 1.22, -H * .12]];
     function at(u) {
       var v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u;
       return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]];
@@ -530,28 +548,32 @@
     plane.appendChild(shape); sky.appendChild(plane);
     document.body.appendChild(sky);
     // the plane: faster and faster along the curve, turning with it, from logo size to about four times that
-    var ease = function (t) { return t * t * (1.6 - .6 * t); }, frames = [], trailFrames = [];
+    var ease = function (t) { return .22 * t + .78 * t * t; }, frames = [], trailFrames = [];
     for (var k = 0; k <= 24; k++) {
       var t = k / 24, u = ease(t), j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
       var x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, y = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
       var ang = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]) * 180 / Math.PI + 90;
-      var sc = size / 24 * (1 + 3 * u * u);
+      var sc = size / 24 * (1 + 4 * Math.pow(u, 1.2));
       frames.push({ offset: t, transform: "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + ang.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")" });
       trailFrames.push({ offset: t, strokeDashoffset: (L - (lens[j] + (lens[j + 1] - lens[j]) * f)).toFixed(1) });
     }
     plane.style.transformOrigin = "0 0";
-    plane.animate(frames, { duration: T, fill: "forwards" });
+    var flight = plane.animate(frames, { duration: T, fill: "forwards" });
     reveal.animate(trailFrames, { duration: T, fill: "forwards" });
     trail.animate([{ opacity: 1 }, { opacity: 1, offset: .62 }, { opacity: 0 }], { duration: T + 150, fill: "forwards" });
     // the logo lets go of its plane: a small lift, then it fades; the picture behind lifts away a moment later
     bootEl.style.pointerEvents = "none";
     bootIc.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.06)", opacity: 1, offset: .25 }, { transform: "scale(.9)", opacity: 0 }],
       { duration: 480, easing: "cubic-bezier(.3,0,.3,1)", fill: "forwards" });
-    bootEl.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 1, transform: "scale(1)", offset: .3 }, { opacity: 0, transform: "scale(1.05)" }],
-      { duration: 760, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
-    setTimeout(function () { bootEl.hidden = true; bootEl.style.pointerEvents = ""; root.classList.remove("booting");
-      bootEl.getAnimations && bootEl.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }, 790);
-    setTimeout(function () { sky.remove(); }, T + 200);
+    var lift = bootEl.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 1, transform: "scale(1)", offset: .4 }, { opacity: 0, transform: "scale(1.05)" }],
+      { duration: 820, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+    // tidy up when each part has played, with a timer as a backstop in case the phone drops a finish
+    var gone = false, over = false;
+    function lifted() { if (gone) return; gone = true; bootEl.hidden = true; bootEl.style.pointerEvents = ""; root.classList.remove("booting");
+      bootEl.getAnimations && bootEl.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }
+    function landed() { if (!over) { over = true; sky.remove(); } }
+    lift.onfinish = lifted; flight.onfinish = function () { setTimeout(landed, 150); };
+    setTimeout(lifted, 2500); setTimeout(landed, 3000);
     return true;
   }
   /* Which profile opens without the profile screen: the one used last on this phone, if it is remembered here
@@ -567,6 +589,17 @@
     var choose = false; // "Switch profile" asks for the profile screen once
     try { choose = sessionStorage.getItem("wt-choose") === "1"; sessionStorage.removeItem("wt-choose"); } catch (e) { /* ignore */ }
     fetchBoth().then(function (files) {
+      if (QUIET && QUIET.quiet) {
+        return takeHand().then(function (hd) {
+          var p = hd && profileOf(files, hd.p);
+          if (!p) { QUIET = null; document.documentElement.classList.remove("quiet"); document.documentElement.classList.add("booting"); return boot2(files); }
+          return openVault(hd.key, p.buf).then(function (bundle) { PROFILE = hd.p; start(bundle, p.cfg, hd.key, "quiet"); },
+            function () { QUIET = null; document.documentElement.classList.remove("quiet"); document.documentElement.classList.add("booting"); return boot2(files); });
+        });
+      }
+      return boot2(files);
+    }).catch(function () { bootMsg("Could not load. Check your internet and open the app again."); });
+    function boot2(files) {
       return Promise.all([keyGet(), fidGet("main"), fidGet("sam"), kget("last").catch(function () { return null; })]).then(function (r) {
         var saved = r[0], fids = {}; if (r[1]) fids.main = r[1]; if (r[2]) fids.sam = r[2];
         var id = choose ? null : straightIn(files, saved, fids, r[3]), p = id && profileOf(files, id), key = null;
@@ -582,7 +615,7 @@
           lockScreen(files, msg, msg ? id : null, saved, fids); // Face ID cancelled: the profile screen, tap to try again
         });
       });
-    }).catch(function () { bootMsg("Could not load. Check your internet and open the app again."); });
+    }
   }
 
   /* ---------- local stand-in for the artifact database ---------- */
@@ -684,7 +717,10 @@
   var MODEL = "claude-opus-5-5";
   function apiKeyGet() { return tx("keys", "readonly", function (s) { return s.get("apikey"); }).catch(function () { return null; }); }
   function apiKeySet(k) { return tx("keys", "readwrite", function (s) { if (k) s.put(k, "apikey"); else s.delete("apikey"); }); }
-  function fail(code, text) { var e = new Error(code); e.code = code; if (text) e.text = text; return e; }
+  function fail(code, text, detail) { var e = new Error(code); e.code = code; if (text) e.text = text; if (detail) e.detail = String(detail).slice(0, 240); return e; }
+  /* the reason a call failed, in words the app can show (Dec 13 2026: failures only said "try again", so nobody could tell why) */
+  function said(status, msg) { return "Claude said: " + (msg || "error " + status) + (msg ? " (" + status + ")" : ""); }
+  function unreached(e) { return "The question didn't reach Claude" + (e && e.message ? " (" + e.message + ")" : "") + ". Check the internet connection, then try again."; }
   function nowLine() {
     var f = function (tz) { try { return new Date().toLocaleTimeString("en-AU", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return ""; } };
     var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -715,11 +751,12 @@
         if (!r.ok) {
           return r.text().then(function (t) {
             var msg = ""; try { msg = JSON.parse(t).error.message || ""; } catch (e) { /* not json */ }
-            if (r.status === 401 || r.status === 403) throw fail("bad_key");
-            if (r.status === 429) throw fail("rate_limited");
-            if (r.status === 400 && /credit|balance|billing/i.test(msg)) throw fail("no_credit");
-            if (r.status === 413 || /too long|prompt is too long/i.test(msg)) throw fail("prompt_too_large");
-            console.error("guide", r.status, msg); throw fail("error");
+            var d = said(r.status, msg);
+            if (r.status === 401 || r.status === 403) throw fail("bad_key", "", d);
+            if (r.status === 429 || r.status === 529) throw fail("rate_limited", "", d);
+            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit", "", d);
+            if (r.status === 413 || /too long|prompt is too long/i.test(msg)) throw fail("prompt_too_large", "", d);
+            console.error("guide", r.status, msg); throw fail("error", "", d);
           });
         }
         var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", text = "", stop = null;
@@ -743,7 +780,7 @@
         });
       }, function (e) {
         if (e && e.name === "AbortError") throw fail("cancelled");
-        throw fail(navigator.onLine ? "error" : "offline");
+        throw fail(navigator.onLine ? "error" : "offline", "", unreached(e));
       });
     }).catch(function (e) {
       if (e && e.name === "AbortError") throw fail("cancelled");
@@ -770,25 +807,52 @@
         return r.text().then(function (t) {
           var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
           if (!r.ok) {
-            var msg = (j && j.error && j.error.message) || "";
-            if (r.status === 401 || r.status === 403) throw fail("bad_key");
-            if (r.status === 429 || r.status === 529) throw fail("rate_limited");
-            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit");
-            console.error("askJson", r.status, msg); throw fail("error");
+            var msg = (j && j.error && j.error.message) || "", d = said(r.status, msg);
+            if (r.status === 401 || r.status === 403) throw fail("bad_key", "", d);
+            if (r.status === 429 || r.status === 529) throw fail("rate_limited", "", d);
+            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit", "", d);
+            console.error("askJson", r.status, msg); throw fail("error", "", d);
           }
           if (!j || j.stop_reason === "refusal") throw fail("refused");
           var txt = (j.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("");
           try { return JSON.parse(txt); } catch (e) { throw fail("error"); }
         });
-      }, function () { throw fail(navigator.onLine ? "error" : "offline"); });
+      }, function (e) { throw fail(navigator.onLine ? "error" : "offline", "", unreached(e)); });
+    });
+  }
+  /* a tiny question to check the saved key works from this phone, with the exact reason when it doesn't */
+  function testKey() {
+    return apiKeyGet().then(function (key) {
+      if (!key) return { ok: false, text: "No key saved on this phone yet." };
+      if (!navigator.onLine) return { ok: false, text: "No internet right now." };
+      return fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: MODEL, max_tokens: 200, output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the single word OK." }] })
+      }).then(function (r) {
+        return r.text().then(function (t) {
+          var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
+          if (r.ok) return { ok: true, text: "The key works. The sparkle button, taxi cards and receipt scan can use Claude now." };
+          var msg = (j && j.error && j.error.message) || "";
+          if (r.status === 401 || r.status === 403) return { ok: false, text: "Claude refused this key. Copy it again from platform.claude.com and save it. " + said(r.status, msg) };
+          if (/credit|balance|billing/i.test(msg)) return { ok: false, text: "The key is fine, but the Claude API account has no credit. Add some at platform.claude.com. " + said(r.status, msg) };
+          return { ok: false, text: said(r.status, msg) };
+        });
+      }, function (e) { return { ok: false, text: unreached(e) }; });
     });
   }
   /* Is everything for travelling without signal saved on this phone? Ticket files, their page images, the app itself. */
   var BUNDLE = null, APPV = "";
+  /* every file the app needs to open and work with no signal; the last two are this profile's trip data */
+  function coreList() {
+    return [["./", "the app"], ["index.html", "the app"], ["shell.js?v=" + APPV, "the app"], ["app.js?v=" + APPV, "the app"],
+      ["d3.min.js", "the map"], ["topojson-client.min.js", "the map"], ["countries-50m.json", "the map"],
+      ["boot.jpg", "the app"], ["icon-512.png", "the app"], ["config.json", "trip data"], [PROFILE === "main" ? "vault.bin" : "vault-sam.bin", "trip data"]]
+      .map(function (x) { return [new URL(x[0], location.href).href, x[1]]; });
+  }
   function offlineCheck() {
-    if (!window.caches) return Promise.resolve({ total: 0, missing: [], app: false });
-    var files = (BUNDLE && BUNDLE.files) || {}, ids = Object.keys(files);
-    var core = ["index.html", "app.js?v=" + APPV, "shell.js?v=" + APPV, "d3.min.js", "countries-50m.json"].map(function (u) { return new URL(u, location.href).href; });
+    if (!window.caches) return Promise.resolve({ total: 0, missing: [], app: false, parts: ["the app"] });
+    var files = (BUNDLE && BUNDLE.files) || {}, ids = Object.keys(files), list = coreList(), core = list.map(function (x) { return x[0]; });
     return caches.open(FILES).then(function (c) {
       return Promise.all(ids.map(function (id) {
         var f = files[id], need = [blobUrl(id)].concat(f.pages && f.pages.length ? [blobUrl(id + "/meta")] : []);
@@ -796,20 +860,38 @@
       }));
     }).then(function (miss) {
       return Promise.all(core.map(function (u) { return caches.match(u, { ignoreVary: true }); })).then(function (ms) {
-        return { total: ids.length, missing: miss.filter(Boolean), app: ms.every(Boolean) };
+        var parts = list.filter(function (x, i) { return !ms[i]; }).map(function (x) { return x[1]; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+        return { total: ids.length, missing: miss.filter(Boolean), app: ms.every(Boolean), parts: parts };
       });
     }).catch(function () { return { total: ids.length, missing: [], app: false, err: true }; });
   }
   function offlineFix() {
-    var sw = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
-    return Promise.all([BUNDLE ? loadFiles(BUNDLE) : null, sw]).then(saveCore).then(offlineCheck);
+    return Promise.all([BUNDLE ? Promise.resolve(loadFiles(BUNDLE)).catch(function () {}) : null, swAsk("save", 25000)]).then(saveCore).then(offlineCheck);
   }
+  /* a question to the service worker, answered on its own channel; null if there is none or it takes too long */
+  function swAsk(t, ms) {
+    var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!sw || !window.MessageChannel) return Promise.resolve(null);
+    return new Promise(function (res) {
+      var ch = new MessageChannel(), done = setTimeout(function () { res(null); }, ms || 8000);
+      ch.port1.onmessage = function (e) { clearTimeout(done); res(e.data || null); };
+      try { sw.postMessage({ t: t }, [ch.port2]); } catch (e) { clearTimeout(done); res(null); }
+    });
+  }
+  /* saved by itself: a minute after opening, whenever signal comes back, and after each update */
+  var autoSaving = false;
+  function autoSave() {
+    if (autoSaving || !navigator.onLine || !BUNDLE) return;
+    autoSaving = true;
+    offlineFix().catch(function () {}).then(function (r) { autoSaving = false; if (r && window.__offlineSaved) try { window.__offlineSaved(r); } catch (e) { /* ignore */ } });
+  }
+  window.addEventListener("online", function () { setTimeout(autoSave, 3000); });
   /* Download now also saves any part of the app itself that this phone's copy lacks (Dec 13 2026: the check could say
      "part of the app isn't saved" while Download now only fetched ticket files, so it never went away). It fetches each
      missing piece and puts it in the app's own saved copy, the one for this version, or the newest there is. */
   function saveCore() {
     if (!window.caches) return null;
-    var core = ["index.html", "app.js?v=" + APPV, "shell.js?v=" + APPV, "d3.min.js", "countries-50m.json"].map(function (u) { return new URL(u, location.href).href; });
+    var core = coreList().map(function (x) { return x[0]; });
     return caches.keys().then(function (ks) {
       var mine = ks.filter(function (k) { return k.indexOf("eoytrip-") === 0 && k !== FILES; });
       var name = mine.filter(function (k) { return APPV && k.indexOf("eoytrip-" + APPV) === 0; })[0] || mine[mine.length - 1] || "eoytrip-" + (APPV || "app");
@@ -836,10 +918,14 @@
     var save = h("button", { type: "button", class: "pri", onclick: function () {
       var v = input.value.trim();
       if (!/^sk-ant-/.test(v)) { status.textContent = "That doesn't look like a Claude API key (it starts with sk-ant-)."; return; }
-      apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Tap the sparkle button at the top to ask."; });
+      apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Checking it…"; return testKey(); }).then(function (r) { if (r) status.textContent = r.ok ? "Saved, and it works. Tap the sparkle button at the top to ask." : "Saved, but: " + r.text; });
     } }, "Save key");
     var del = h("button", { type: "button", onclick: function () { apiKeySet(null).then(function () { status.textContent = "Key removed."; }); } }, "Remove key");
-    return h("div", { class: "keybox" }, h("p", null, h("b", null, "AI guide. "), "Ask questions about the trip with the sparkle button. Without a key, each question opens in the Claude app with your trip details added. Optional: add your own Claude API key from platform.claude.com to get answers right here in the app. The key stays only on this phone."), input, h("div", { class: "app-btns" }, save, del), status);
+    var test = h("button", { type: "button", onclick: function (e) {
+      var b = e.currentTarget; b.disabled = true; status.textContent = "Asking Claude…";
+      testKey().then(function (r) { b.disabled = false; status.textContent = r.text; });
+    } }, "Test key");
+    return h("div", { class: "keybox" }, h("p", null, h("b", null, "Claude key. "), "Needed for taxi cards written by Claude, reading receipt photos, and answers right here from the sparkle button. Without it, a question opens in the Claude app instead. Get a key at platform.claude.com. It stays only on this phone."), input, h("div", { class: "app-btns" }, save, test, del), status);
   }
 
   /* ---------- "Send to Claude", update and lock buttons (shown in Info, About this app) ---------- */
@@ -864,13 +950,49 @@
     }
   }
   /* Get the newest version: drop the cached app (not the tickets), update the service worker, reload. */
+  /* Before Dec 13 2026 this deleted the saved copy of the app to force the newest one, and only the trip data came
+     back, so after any update the app no longer opened without signal. Now the saved copy stays: fresh trip data and
+     the new version are saved into it first, and only then the app reloads. */
+  function prepareUpdate() {
+    var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().catch(function () { return null; }) : Promise.resolve(null);
+    return swAsk("save", 15000).then(function () { return reg; }).then(function (r) {
+      if (!r) return;
+      return Promise.resolve(r.update()).catch(function () {}).then(function () {
+        var w = r.installing || r.waiting;
+        if (!w) return;
+        return new Promise(function (res) {
+          var t = setTimeout(res, 15000);
+          function look() { if (w.state === "activated" || w.state === "redundant") { clearTimeout(t); res(); } }
+          w.addEventListener("statechange", look); look();
+        });
+      });
+    }).catch(function () {});
+  }
   function hardUpdate(btn) {
     if (btn) { btn.disabled = true; btn.textContent = "Updating…"; }
     if (!navigator.onLine) { if (btn) { btn.disabled = false; btn.textContent = "No internet right now"; } return; }
-    var keep = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== FILES; }).map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
-    keep.then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : null; })
-      .then(function (r) { return r && r.update(); }).catch(function () {})
-      .then(function () { location.reload(); });
+    prepareUpdate().then(function () { quietReload(true); });
+  }
+  /* Reload into the same tab, page and scroll position. quiet: no opening screen, and no Face ID or password,
+     because the vault key is handed to the next load through this phone's own storage for a few seconds. */
+  function quietReload(quiet) {
+    var st = { at: Date.now(), y: window.scrollY || 0, quiet: !!quiet };
+    var hand = quiet && VKEY ? tx("keys", "readwrite", function (s) { s.put({ key: VKEY, at: Date.now(), p: PROFILE }, "q:hand"); }).catch(function () {}) : Promise.resolve();
+    hand.then(function () {
+      try { sessionStorage.setItem("wt-quiet", JSON.stringify(st)); } catch (e) { /* ignore */ }
+      location.reload();
+    });
+  }
+  function quietState() {
+    try { var q = JSON.parse(sessionStorage.getItem("wt-quiet") || "null"); sessionStorage.removeItem("wt-quiet"); return q && Date.now() - q.at < 20000 ? q : null; } catch (e) { return null; }
+  }
+  var QUIET = quietState();
+  /* the key handed over by quietReload, used once and deleted at once; older than 20 seconds it is ignored */
+  function takeHand() {
+    return kget("q:hand").catch(function () { return null; }).then(function (h) {
+      tx("keys", "readwrite", function (s) { s.delete("q:hand"); }).catch(function () {});
+      return h && Date.now() - h.at < 20000 ? h : null;
+    });
   }
   function checkUpdate(btn) {
     btn.textContent = "Checking…";
@@ -889,9 +1011,11 @@
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { hardUpdate(e.currentTarget); } }, "Update app");
       var b3 = h("button", { type: "button", onclick: logOut }, "Log out of " + (NAMES[PROFILE] || PROFILE));
-      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. Trip data from " + (BUILD ? BUILD.slice(0, 10) : "?") + ". Changes you make are kept on this phone."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
+      return h("div", null, keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. App version " + String(APPV).slice(0, 6) + (window.__nativeBuild ? ", iPhone build " + window.__nativeBuild : "") + ". Bookings from " + (BUILD ? BUILD.slice(0, 10) : "?") + "; changes since then are kept on this phone and synced."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes,
+    version: function () { return APPV; },
+    testKey: testKey,
     update: hardUpdate,
     logout: logOut,
     lock: function () { try { sessionStorage.setItem("wt-choose", "1"); } catch (e) { /* ignore */ } location.reload(); } // back to the profile chooser; a remembered profile opens without its password, a Face ID one with Face ID
@@ -956,6 +1080,32 @@
         })
         .catch(function () { ind.classList.remove("spin"); t.textContent = "No internet right now"; setTimeout(function () { busy = false; reset(); }, 1400); });
     }
+    /* Every 5 seconds while the app is open and has signal, a look at config.json (under 1 KB) for a new version or
+       new trip data. When there is one, it is saved on this phone first, then put in place the next moment you
+       aren't doing anything: no card or sheet open, no typing, no touch for 3 seconds. You stay on the same page
+       at the same spot, with no opening screen and no Face ID. */
+    var lastTouch = Date.now(), pending = false, polling = false;
+    ["touchstart", "keydown", "pointerdown", "scroll"].forEach(function (n) { document.addEventListener(n, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
+    function idle() {
+      if (Date.now() - lastTouch < 3000 || busy || y0 !== null) return false;
+      if (document.querySelector("dialog[open], .lock, .pg-wrap, .sheet.open, .menu.open, [data-busy]")) return false;
+      var a = document.activeElement;
+      return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !(a && a.isContentEditable);
+    }
+    function applyWhenIdle() {
+      if (document.visibilityState === "visible" && idle()) { quietReload(true); return; }
+      setTimeout(applyWhenIdle, 1000);
+    }
+    setInterval(function () {
+      if (pending || polling || document.visibilityState !== "visible" || !navigator.onLine) return;
+      polling = true;
+      fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
+        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
+        if (c.v === cfg.v && pc.build === BUILD_ID) return;
+        pending = true;
+        return prepareUpdate().then(applyWhenIdle);
+      }).catch(function () {}).then(function () { polling = false; });
+    }, 5000);
     // coming back to the app: quietly check for a new version and offer it on the same pill
     var lastCheck = Date.now();
     document.addEventListener("visibilitychange", function () {
@@ -989,9 +1139,11 @@
         if (what === "keystore") return Promise.resolve(keyStore);
         return Promise.resolve(null);
       } };
-      if (quick) revealApp(); else bootOut();
+      if (quick === "quiet") quietIn(); else if (quick) revealApp(); else bootOut();
       document.getElementById("shell").hidden = false;
       pullToUpdate(cfg);
+      versionTag(cfg);
+      setTimeout(autoSave, quick === "quiet" ? 2000 : 60000);
       return loadScript("app.js?v=" + (cfg.v || ""));
     }).catch(function () { bootMsg("Something went wrong. Close the app and open it again."); });
   }

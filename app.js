@@ -1554,7 +1554,7 @@
         toast(j.total > 0 ? "Filled in from the receipt. Check it, then add it" + (c && !curOk ? ". Pick the currency, " + c + " isn't in the list" : "") : "Couldn't find a total on that receipt. The photo is attached.");
       }).catch(function (err) {
         sh.scanning = false; if (S.sheet === sh) rerender();
-        toast(err && err.code === "no_key" ? "Photo attached. With a Claude API key in Info, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err && err.code) + " The photo is attached.");
+        toast(err && err.code === "no_key" ? "Photo attached. With a Claude API key in Info, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err) + " The photo is attached.");
       });
     } });
     var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { photoPick(scanPick); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
@@ -1864,7 +1864,7 @@
         })), "passports"),
         dis("clock", "trip", "Time zones", "Live clocks", h("div", { class: "rows" }, zones.map(function (z) { return h("div", null, h("span", null, z[0]), h("span", { class: "rv", "data-tz": z[1] }, clock(z[1]))); })), "zones"),
         dis("globe", "trip", "Money and local tips", "Currency and good to know", rows(I.tips), "tips"),
-        dis("info", "trip", "About this app", "Updated " + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
+        dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version().slice(0, 6) + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h) : null], "about")]), "travel")].filter(Boolean);
   }
 
   /* ---------- sheets ---------- */
@@ -2589,8 +2589,8 @@
     if (code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled" || code === "capability_removed") return "The guide is not available in this view.";
     if (code === "rate_limited") return "Too many questions at once, or your Claude usage limit is reached. Try again in a little while.";
     if (code === "session_expired") return "Please sign in to Claude again.";
-    if (code === "no_key") return "The guide needs your Claude API key. Add it in Info, About this app, AI guide.";
-    if (code === "bad_key") return "That API key did not work. Check it in Info, About this app, AI guide.";
+    if (code === "no_key") return "The guide needs your Claude API key. Add it in Info, About this app, Claude key.";
+    if (code === "bad_key") return "That API key did not work. Check it in Info, About this app, Claude key.";
     if (code === "offline") return "No internet right now. The guide needs a connection.";
     if (code === "no_credit") return "Your Claude API account is out of credit. Top it up at platform.claude.com.";
     if (code === "refused") return "I can't help with that one. Try asking it another way.";
@@ -2754,7 +2754,8 @@
     drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
   }
   function guideKey() {
-    if (window.claude && typeof window.claude.use === "function") window.claude.use("haskey").then(function (k) { G.hasKey = !!k; }).catch(function () { G.hasKey = false; });
+    if (!window.claude || typeof window.claude.use !== "function") return Promise.resolve(false);
+    return window.claude.use("haskey").then(function (k) { G.hasKey = !!k; return G.hasKey; }).catch(function () { G.hasKey = false; return false; });
   }
   function guideClose() { micStop(false); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
   function guideInit() {
@@ -2841,10 +2842,11 @@
     var hd = handoff(t.q);
     return h("div", { class: "msg ai hand" },
       h("div", { class: "ai-body" },
-        h("p", null, "Ask Claude this in the Claude app. I've added your trip details to the question."),
+        h("p", null, "There's no Claude key on this phone yet, so I can't answer here. Ask Claude this in the Claude app instead. I've added your trip details to the question."),
         h("div", { class: "hand-btns" },
           h("a", { class: "hand-go", href: hd.url, target: "_blank", rel: "noopener", onclick: function () { handCopy(hd.full); } }, ic("spark"), "Ask in Claude"),
           h("button", { type: "button", class: "hand-copy", onclick: function (e) { var x = e.currentTarget; handCopy(hd.full).then(function (ok) { toast(ok ? "Copied the question with all trip details. Paste it into Claude." : "Copy is blocked here."); if (ok) { x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1500); } }); } }, ic("copy"), "Copy")),
+        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/about"); } }, ic("spark"), "Add a key for answers here"),
         h("p", { class: "hand-note" }, hd.cut ? "The link carries the most relevant trip details. Tapping it also copies all of them, so you can paste the full version if Claude needs more." : "Tapping it also copies the question, in case Claude opens without it.")));
   }
   function ask(q) {
@@ -2853,6 +2855,10 @@
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
     var byVoice = !!G.voiceAsk; G.voiceAsk = false;
     G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined });
+    G.busy = true; // a key saved a moment ago counts: look again before deciding (Dec 13 2026)
+    guideKey().then(function () { G.busy = false; askOn(q, byVoice); });
+  }
+  function askOn(q, byVoice) {
     if (!G.sample || !G.hasKey) {
       G.turns.push({ role: "assistant", hand: true, q: q.slice(0, 1000), content: "" });
       keepTurns(); drawLog(); return;
@@ -2874,7 +2880,7 @@
       if (code === "cancelled") { if (e.text) G.turns.push({ role: "assistant", content: e.text + " (stopped)" }); }
       else {
         if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].indexOf(code) >= 0) { G.off = guideErr(code); G.sample = null; }
-        G.turns.push({ role: "assistant", content: (e && e.text && code !== "refused" ? e.text + "\n\n" : "") + guideErr(code), error: true });
+        G.turns.push({ role: "assistant", content: (e && e.text && code !== "refused" ? e.text + "\n\n" : "") + guideErr(code) + (e && e.detail ? "\n\n" + e.detail : ""), error: true });
       }
     }).then(function () { setBusy(false); keepTurns(); drawLog(); var last = G.turns[G.turns.length - 1]; if (byVoice && G.autoRead && last && last.role === "assistant" && !last.error) speak(last.content, G.turns.length - 1); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
   }
@@ -4148,9 +4154,10 @@
   function lsGet(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } }
   function quietPaint(view) { if ((!view || S.view === view) && !S.sheet && !typing(document.activeElement) && !SW) paint(); }
-  function aiFail(code) {
-    return ({ no_key: "Add your Claude API key in Info, About this app, first.", offline: "No internet right now.", bad_key: "The Claude API key was refused. Check it in Info, About this app.",
-      no_credit: "The Claude API account has no credit left.", rate_limited: "Claude is busy. Try again in a minute.", refused: "Claude couldn't read that one." })[code] || "That didn't work. Try again.";
+  function aiFail(e) {
+    var code = e && typeof e === "object" ? e.code : e, extra = e && typeof e === "object" && e.detail && code !== "no_key" && code !== "offline" ? " " + e.detail : "";
+    return (({ no_key: "This needs your Claude key. Add it in Info, About this app, Claude key.", offline: "No internet right now.", bad_key: "The Claude key was refused. Check it in Info, About this app.",
+      no_credit: "The Claude API account has no credit left.", rate_limited: "Claude is busy. Try again in a minute.", refused: "Claude couldn't read that one." })[code] || "That didn't work. Try again.") + extra;
   }
 
   /* time zones of the airports and stations in the plan, so times read from bookings become real moments */
@@ -4266,24 +4273,37 @@
       return fix ? o.fix() : o.check();
     }).then(function (r) {
       OFF.busy = false; OFF.res = r; OFF.at = Date.now();
-      if (fix && r) toast(r.missing.length ? plural(r.missing.length, "file", "files") + " still missing. Try again with better signal." : !r.app ? "Part of the app still isn't saved. Try again with better signal." : "Everything is saved on this phone");
+      if (fix && r) toast(r.missing.length ? plural(r.missing.length, "file", "files") + " still missing. Try again with better signal." : !r.app ? "Still not saved: " + (r.parts || []).join(", ") + ". Try again with better signal." : "Everything is saved on this phone");
       offlineRefresh();
     }, function () { OFF.busy = false; OFF.at = Date.now(); offlineRefresh(); });
   }
+  /* the app saves everything by itself in the background; when it has, the card shows the new state */
+  window.__offlineSaved = function (r) { OFF.res = r; OFF.at = Date.now(); offlineRefresh(); };
   function missingNames(ids) {
     var by = {};
     items().forEach(function (it) { (it.files || []).forEach(function (f) { by[f.id] = it.title; }); });
     return ids.map(function (id) { return by[id] || "a ticket file"; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
   }
+  /* what else works without signal, from what this phone keeps: weather, exchange rates, taxi cards */
+  function offlineExtras() {
+    var out = [], days = wxDays(), wxOk = days.length && days.filter(wxOf).length;
+    if (days.length) out.push([!!wxOk, wxOk ? "Weather saved " + agoText(Math.min.apply(null, Object.keys(WX.by).map(function (c) { return WX.by[c].at; }))) : "No weather saved yet"]);
+    out.push([!!FX.rates, FX.rates ? "Exchange rates saved " + agoText(FX.at) : "No exchange rates saved yet"]);
+    var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
+    if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Info > Taxi cards"]);
+    return out;
+  }
   function offlineBody() {
     var r = OFF.res;
     if (!r) return h("div", { class: "off-b" }, h("p", { class: "off-l" }, OFF.busy ? "Checking…" : "Not checked yet."));
-    var ok = !r.missing.length && r.app;
+    var ok = !r.missing.length && r.app, parts = r.parts || [];
     return h("div", { class: "off-b" },
       h("p", { class: "off-l " + (ok ? "ok" : "bad") }, ic(ok ? "check" : "alert"),
-        ok ? (r.total ? "All " + plural(r.total, "ticket file", "ticket files") + " and the app are saved on this phone. They open without signal." : "The app is saved on this phone and opens without signal.")
+        ok ? (r.total ? "The app, your trip data and all " + plural(r.total, "ticket file", "ticket files") + " are saved on this phone. They open without signal." : "The app and your trip data are saved on this phone and open without signal.")
           : r.missing.length ? plural(r.missing.length, "ticket file isn't", "ticket files aren't") + " saved yet: " + missingNames(r.missing).slice(0, 4).join(", ") + "."
-          : "Part of the app isn't saved yet."),
+          : "Not saved yet: " + (parts.length ? parts.join(", ") : "part of the app") + "."),
+      !ok && r.missing.length && parts.length ? h("p", { class: "off-l bad" }, ic("alert"), "Also not saved yet: " + parts.join(", ") + ".") : null,
+      offlineExtras().map(function (x) { return h("p", { class: "off-l off-x " + (x[0] ? "ok" : "bad") }, ic(x[0] ? "check" : "alert"), x[1] + "."); }),
       ok ? null : h("button", { class: "btn sm", type: "button", disabled: OFF.busy || !navigator.onLine || null, onclick: function () { offlineRun(true); } },
         OFF.busy ? "Downloading…" : navigator.onLine ? "Download now" : "Needs signal to download"));
   }
@@ -4335,7 +4355,7 @@
     }).then(function (j) {
       TAXI[it.id] = { name: str(j.name_local).slice(0, 120), addr: str(j.address_local).slice(0, 300), en: str(j.address_en).slice(0, 300), src: "ai", sure: !!j.sure, at: Date.now() };
       lsSet("wt-taxi", TAXI); openTaxi(it);
-    }).catch(function (e) { if (btn) { btn.disabled = false; btn.textContent = "Write it with Claude"; } toast(aiFail(e && e.code)); });
+    }).catch(function (e) { if (btn) { btn.disabled = false; btn.textContent = "Write it with Claude"; } toast(aiFail(e)); });
   }
   function openTaxi(it) {
     var old = $("#taxi"); if (old) { old.close(); old.remove(); }
@@ -4456,7 +4476,8 @@
     if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit)); return; }
     if (hit) box.replaceChildren(fsView(hit, true));
     key.then(function (k) {
-      if (!k) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Add a flight status key in Info, About this app, to see gates and delays here.")); return; }
+      if (!k) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live gates and delays need a flight status key. ",
+        h("button", { type: "button", class: "link", onclick: function () { Array.prototype.forEach.call(document.querySelectorAll("dialog[open]"), function (d) { if (d._close) d._close(); else { d.close(); } }); go("info/flightkey"); } }, "Add the key"))); return; }
       if (!navigator.onLine) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "No internet right now.")); return; }
       if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Checking the live status…"));
       return fetch("https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/" + encodeURIComponent(no) + "/" + iso + "?dateLocalRole=Departure", { headers: { "x-api-market-key": k, Accept: "application/json" } })
@@ -4467,7 +4488,7 @@
             desk: str(f.departure.checkInDesk), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
           FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o));
         }).catch(function (e) {
-          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Info, About this app." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
+          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Info, On the road, Live flight status." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
           box.replaceChildren(hit ? fsView(hit, true) : h("p", { class: "fs-none" }, m));
         });
     });

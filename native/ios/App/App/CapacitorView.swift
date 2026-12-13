@@ -27,6 +27,9 @@ class TripBridgeViewController: CAPBridgeViewController {
         content?.add(TripMessages(owner: self), name: "widget")
         // tells the page this build may open the camera (Info.plist has NSCameraUsageDescription); builds before Dec 13 crash on it
         content?.add(TripMessages(owner: self), name: "camera")
+        // the build number, for the small version label in the top left corner
+        let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").filter { $0.isNumber || $0 == "." }
+        content?.addUserScript(WKUserScript(source: "window.__nativeBuild = \"\(build)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         UNUserNotificationCenter.current().delegate = Reminders.shared
     }
 

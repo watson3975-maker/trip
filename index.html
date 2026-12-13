@@ -2,7 +2,9 @@
 <html lang="en" class="booting">
 <head>
 <meta charset="utf-8">
+<script>try { var q = JSON.parse(sessionStorage.getItem("wt-quiet") || "null"); if (q && q.quiet && Date.now() - q.at < 20000) document.documentElement.className = "quiet"; } catch (e) {}</script>
 <style>html.booting, html.booting body { background: #06170F; }</style>
+<style>html.quiet #boot { display: none; }</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>World Tour</title>
 <meta name="robots" content="noindex, nofollow">
@@ -1784,6 +1786,8 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 .lock.from-boot .lock-card > img:first-child { animation: none; opacity: 0; }
 .lock.from-boot.landed .lock-card > img:first-child { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .boot.boot-go, .boot.boot-go .boot-ic { transform: none; transition: opacity .2s; } }
+#vtag { position: fixed; z-index: 70; left: 10px; top: calc(env(safe-area-inset-top, 0px) + 1px); font: 600 9px/1 var(--font); letter-spacing: .02em; color: var(--ter); opacity: .8; pointer-events: none; font-variant-numeric: tabular-nums; }
+html.booting #vtag { display: none; }
 .pg-wrap { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,.4); }
 .pg-card { width: 100%; max-width: 340px; background: var(--card); color: var(--ink); border-radius: 18px; padding: 20px 18px 12px; box-shadow: var(--shadow); font-family: var(--font); text-align: center; }
 .pg-card b { display: block; font-size: 17px; margin-bottom: 6px; }
@@ -1815,6 +1819,7 @@ body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .55
 .off-l .ic svg { width: 17px; height: 17px; margin-top: 1px; }
 .off-l.ok .ic { color: var(--green); }
 .off-l.bad .ic { color: var(--orange); }
+.off-l.off-x { font-size: 13.5px; margin: 2px 0 5px; color: var(--sec); }
 .now-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .now-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .2); color: #fff; font-weight: 600; font-size: 15px; }
 .now-tools .ic svg { width: 17px; height: 17px; }
@@ -1868,7 +1873,7 @@ dialog.taxi:not([open]) { display: none; }
 .sp-scan .ic svg { width: 18px; height: 18px; }
 .sp-scan:disabled { opacity: .6; }
 </style>
-<link rel="preload" href="app.js?v=3157cabe0d" as="script">
+<link rel="preload" href="app.js?v=74f05bbc7e" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><img class="boot-bg" src="boot.jpg" alt=""><img class="boot-ic" src="icon-512.png" alt=""><div class="boot-wait"><b>World Tour</b><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -1882,6 +1887,6 @@ dialog.taxi:not([open]) { display: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=3157cabe0d"></script>
+<script src="shell.js?v=74f05bbc7e"></script>
 </body>
 </html>
