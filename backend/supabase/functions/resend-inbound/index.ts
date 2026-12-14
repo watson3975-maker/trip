@@ -128,11 +128,9 @@ const SYSTEM = [
 
 async function extract(subject: string, sender: string, text: string) {
   const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
-  const response = await client.beta.messages.create({
-    model: "claude-opus-5-5",
+  const response = await client.messages.create({
+    model: "claude-haiku-5-5",
     max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM,
     messages: [{ role: "user", content: `Subject: ${subject}\nFrom: ${sender}\n\n<email>\n${text}\n</email>` }],
