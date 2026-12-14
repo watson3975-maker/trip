@@ -2,7 +2,7 @@
 -- Only the functions (service role) touch these; the phones never read them directly.
 
 create table if not exists public.proxy_use (
-  kind   text not null,           -- 'ai' or 'flight'
+  kind   text not null,           -- 'ai', 'flight' or 'maps'
   bucket text not null,           -- 'm:2026-12-14T01:05', 'd:2026-12-14' or 'mo:2026-12'
   n      integer not null default 0,
   at     timestamptz not null default now(),

@@ -72,6 +72,24 @@ Setup: run `supabase/proxy.sql`, deploy both functions with JWT verification off
 (`supabase functions deploy ai-proxy --no-verify-jwt`, same for `flight-status`), and add the
 secret `AERODATABOX_KEY`. A key saved on a phone in Tools, Settings is still used instead, if any.
 
+## 4. Google day maps for Japan (no keys on the phones)
+
+Japan days in Day by day show a Google map of the whole day: every stop pinned with a photo,
+arrows in the order of the day, the hotel, and a tap on a pin for its details. The phones get the
+browser key from the `maps-key` function, signed with the trip key like the functions above.
+
+1. In Google Cloud, make a project with billing on, and enable **Maps JavaScript API** and
+   **Places API (New)**.
+2. Create an API key. Under its restrictions, set Websites to `https://watson3975-maker.github.io/*`
+   and limit it to those two APIs. The key is seen by the browser, so these limits are what keep it safe.
+3. Add the Supabase secret `GOOGLE_MAPS_KEY` (Edge Functions, Secrets).
+4. Deploy `supabase functions deploy maps-key --no-verify-jwt`. It hands out the key at most 30
+   times a minute and 300 a day (optional secrets `MAPS_PER_MINUTE`, `MAPS_PER_DAY`, `MAPS_PER_MONTH`).
+
+Check it in Tools, Settings, Google Maps, Check the map. Without the key, stop and stay details
+still work, with photos from Wikipedia. Place answers are kept on each phone for 3 weeks, so a
+day is looked up once.
+
 ## For whoever builds the app
 
 These features were added straight to `app.js` and `index.html` in this repo in December 2026.
