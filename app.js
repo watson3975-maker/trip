@@ -1831,7 +1831,7 @@
 
   /* ---------- Info ---------- */
   function aboutDis() {
-    return dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version().slice(0, 6) + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h, true) : null], "about");
+    return dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version() + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h, true) : null], "about");
   }
   function dis(icon, ch, title, sub, body, anchor, open) {
     return h("details", { class: "dis", "data-anchor": anchor, open: open || null },

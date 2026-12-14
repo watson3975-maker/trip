@@ -479,7 +479,20 @@
     if (!el) { el = document.createElement("span"); el.id = "vtag"; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); }
     var nb = "";
     try { nb = window.__nativeBuild || ""; } catch (e) { /* ignore */ }
-    el.textContent = "v" + String(cfg.v || "").slice(0, 6) + (nb ? " · " + nb : "");
+    el.textContent = verName(cfg);
+  }
+  /* Version names (Dec 14 2026, Bob: better naming than the code labels like v691daa): EOY Trip 2.0 counts up
+     2.1, 2.2, 2.3 … with every release (config.json "n", raised by the release script), so a higher number is newer.
+     The code (cfg.v) is still what updates check, and it shows in About for fixing problems. */
+  function verName(c) { return c && +c.n > 0 ? "2." + (+c.n) : "v" + String((c && c.v) || "").slice(0, 6); }
+  function verWhen(c) {
+    var r = relOf(c); if (!r) return "";
+    var d = new Date(r * 1000), MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return d.getDate() + " " + MO[d.getMonth()] + " " + d.getFullYear() + ", " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  function verLine() {
+    var w = verWhen(CFG), nb = ""; try { nb = window.__nativeBuild || ""; } catch (e) { /* ignore */ }
+    return "Version " + verName(CFG) + (w ? ", live since " + w : "") + " (code " + String(APPV).slice(0, 6) + (nb ? ", iPhone build " + nb : "") + ")";
   }
   function revealApp() {
     var t0 = Date.now(), root = document.documentElement;
@@ -1075,10 +1088,11 @@
       var b1 = h("button", { type: "button", class: "pri", onclick: function (e) { sendToClaude(e.currentTarget); } }, "Send my changes to Claude");
       var b2 = h("button", { type: "button", onclick: function (e) { hardUpdate(e.currentTarget); } }, "Update app");
       var b3 = h("button", { type: "button", onclick: logOut }, "Log out of " + (NAMES[PROFILE] || PROFILE));
-      return h("div", null, noKey ? null : keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. App version " + String(APPV).slice(0, 6) + (window.__nativeBuild ? ", iPhone build " + window.__nativeBuild : "") + ". Bookings from " + (BUILD ? BUILD.slice(0, 10) : "?") + "; changes since then are kept on this phone and synced."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
+      return h("div", null, noKey ? null : keyForm(h), h("p", { class: "sec-t" }, (PROFILE === "main" ? "Phil" : "Sam") + "'s profile. " + verLine() + ". Bookings from " + (BUILD ? BUILD.slice(0, 10) : "?") + "; changes since then are kept on this phone and synced."), h("div", { class: "app-btns" }, PROFILE === "main" ? b1 : null, b2, b3));
     },
     changes: changes,
-    version: function () { return APPV; },
+    version: function () { return verName(CFG); },
+    versionLine: verLine,
     testKey: testKey,
     update: hardUpdate,
     logout: logOut,
