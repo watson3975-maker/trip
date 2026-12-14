@@ -755,29 +755,56 @@
   function setTrip(t) { TRIP = t && t.url && t.anon && t.key ? { url: String(t.url).replace(/\/+$/, ""), anon: t.anon, key: t.key } : null; }
   function hexOf(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
   /* POST to one of the trip's server functions, signed "eoytrip-proxy|<seconds>|<kind>" with the trip key */
-  function tripPost(kind, fn, body, signal) {
+  /* A long question to Claude (the guide sends the whole trip, about 50 KB) goes packed with gzip, about a quarter of
+     the size (Dec 14 2026: long questions failed on the phone's mobile connection while short ones got through). */
+  function packed(json) {
+    if (json.length < 8000 || typeof CompressionStream !== "function") return Promise.resolve(null);
+    try { return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer().catch(function () { return null; }); }
+    catch (e) { return Promise.resolve(null); }
+  }
+  function tripPost(kind, fn, body, signal, info) {
     if (!TRIP) return Promise.reject(fail("no_trip"));
-    var ts = String(Math.floor(Date.now() / 1000)), te = new TextEncoder();
+    info = info || {};
+    var ts = String(Math.floor(Date.now() / 1000)), te = new TextEncoder(), json = JSON.stringify(body), sig;
+    info.bytes = json.length; info.sent = json.length;
     return crypto.subtle.importKey("raw", te.encode(TRIP.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]).then(function (k) {
       return crypto.subtle.sign("HMAC", k, te.encode("eoytrip-proxy|" + ts + "|" + kind));
-    }).then(function (sig) {
-      return fetch(TRIP.url + "/functions/v1/" + fn, { method: "POST", cache: "no-store", signal: signal, body: JSON.stringify(body),
-        headers: { "content-type": "application/json", apikey: TRIP.anon, "x-trip-ts": ts, "x-trip-sig": hexOf(sig) } });
+    }).then(function (s) { sig = s; return fn === "ai-proxy" ? packed(json) : null; }).then(function (gz) {
+      var hd = { "content-type": gz ? "application/octet-stream" : "application/json", apikey: TRIP.anon, "x-trip-ts": ts, "x-trip-sig": hexOf(sig) };
+      if (gz) { hd["x-trip-enc"] = "gzip"; info.sent = gz.byteLength; }
+      if (info.hold) hd["x-trip-hold"] = "1";
+      info.t0 = Date.now();
+      return fetch(TRIP.url + "/functions/v1/" + fn, { method: "POST", cache: "no-store", signal: signal, body: gz || json, headers: hd });
     });
   }
   /* one call to Claude, with this phone's own key when there is one, otherwise through the trip's server */
-  function claudeCall(body, signal) {
+  function claudeCall(body, signal, info) {
+    info = info || {};
     return apiKeyGet().then(function (key) {
       if (!key && !TRIP) throw fail("no_key");
       if (!navigator.onLine) throw fail("offline");
+      info.t0 = Date.now(); info.own = !!key;
       var go = key ? fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal: signal, body: JSON.stringify(body),
         headers: Object.assign({ "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-          body.fallbacks ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}) }) : tripPost("ai", "ai-proxy", body, signal);
+          body.fallbacks ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}) }) : tripPost("ai", "ai-proxy", body, signal, info);
       return go.then(function (r) { r.trip = !key; return r; }, function (e) {
         if (e && e.name === "AbortError") throw fail("cancelled");
-        throw fail(navigator.onLine ? "error" : "offline", "", unreached(e));
+        var f = fail(navigator.onLine ? "error" : "offline", "", unreached(e));
+        f.net = true; f.diag = netDiag(e, info, body.stream ? "stream" : info.hold ? "hold" : "plain");
+        throw f;
       });
     });
+  }
+  /* what the phone saw when a question failed on the way (no question text, no keys) */
+  function netDiag(e, info, mode) {
+    var c = navigator.connection || {};
+    return { ms: Date.now() - (info.t0 || Date.now()), bytes: info.bytes || 0, sent: info.sent || 0, err: String((e && e.message) || e || "").slice(0, 60),
+      name: String((e && e.name) || ""), mode: (info.own ? "own key " : "") + mode, net: String(c.effectiveType || c.type || ""), app: window.Capacitor ? "iphone app" : "browser" };
+  }
+  /* tell the trip server a question failed on the way, so the cause shows in its log (best effort, small) */
+  function reportFail(d) {
+    if (!TRIP || !d) return;
+    try { tripPost("ai", "ai-proxy", { diag: d }).catch(function () { /* nothing more to do */ }); } catch (e) { /* ignore */ }
   }
   /* the error for a call that came back not ok, from its status and Claude's (or the trip server's) own words */
   function callFailed(r, t) {
@@ -832,14 +859,45 @@
       var k = url.replace(/[#?].*$/, "").replace(/\/$/, ""); if (seen[k + "|" + (list === cited)]) return; seen[k + "|" + (list === cited)] = 1;
       list.push({ url: url, title: String(title || "").slice(0, 120) });
     }
+    /* Streamed first, so the answer and "Searching the web for …" show as they come. If a streamed question fails on
+       the way (Dec 14 2026: on Bob's phone the guide's questions failed with "Load failed" while short, plain requests
+       worked), it is asked again at once as a plain question that the trip server keeps alive while Claude works,
+       and this phone asks plainly for the next day. */
+    var base = body.messages, tried = false;
+    function plainNow() { try { return Number(localStorage.getItem("eoy-ai-plain") || 0) > Date.now(); } catch (e) { return false; } }
+    function goPlain() { try { localStorage.setItem("eoy-ai-plain", String(Date.now() + 864e5)); } catch (e) { /* ignore */ } }
+    function cutOff(e, mode) {
+      if (e && e.code) return e;
+      if (e && e.name === "AbortError") return fail("cancelled", text);
+      var f = fail("error", text, "The answer was cut off on the way (" + String((e && e.message) || e).slice(0, 60) + "). Try again.");
+      f.net = true; f.diag = netDiag(e, {}, mode || "stream read"); return f;
+    }
     function once(n) {
-      return claudeCall(body, opt.signal).then(function (r) {
+      var info = { hold: !body.stream };
+      return claudeCall(body, opt.signal, info).then(function (r) {
         // if web search is switched off for the Claude account, still answer, just without searching
         if (!r.ok && r.status === 400 && body.tools && !n) return r.text().then(function (t) {
           if (!/web.?search|tool/i.test(t)) throw callFailed(r, t);
           console.warn("web search refused, answering without it", t.slice(0, 200)); WEB_OFF = true; delete body.tools; return once(0);
         });
         if (!r.ok) return r.text().then(function (t) { throw callFailed(r, t); });
+        if (!body.stream) return r.text().then(function (t) {
+          var j = null; try { j = JSON.parse(t); } catch (e) { throw fail("error", text, "The answer came back unreadable. Try again."); }
+          if (j && j.type === "error") {
+            var st = Number(j.status) || 500, rr = { status: st, trip: r.trip };
+            if (st === 400 && body.tools && !n && /web.?search|tool/i.test(JSON.stringify(j))) { WEB_OFF = true; delete body.tools; return once(0); }
+            throw callFailed(rr, JSON.stringify(j));
+          }
+          var stop = j.stop_reason, content = Array.isArray(j.content) ? j.content : [];
+          content.forEach(function (cb) {
+            if (!cb) return;
+            if (cb.type === "server_tool_use") { searches++; if (opt.onSearch) opt.onSearch({ query: cb.input && cb.input.query ? String(cb.input.query).slice(0, 120) : "", n: searches }); }
+            else if (cb.type === "web_search_tool_result" && Array.isArray(cb.content)) cb.content.forEach(function (x) { if (x && x.type === "web_search_result") addSrc(found, x.url, x.title); });
+            else if (cb.type === "text") { text += cb.text || ""; (cb.citations || []).forEach(function (c) { if (c) addSrc(cited, c.url, c.title); }); }
+          });
+          if (text && opt.onText) opt.onText({ text: text });
+          return finish(n, stop, content);
+        }, function (e) { throw cutOff(e, "hold read"); });
         var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", stop = null, blocks = [], json = {};
         function handle(ev) {
           if (ev.type === "content_block_start" && ev.content_block) {
@@ -871,20 +929,34 @@
             return pump();
           });
         }
-        return pump().then(function () {
-          if (stop === "refusal") throw fail("refused", text);
-          // a long search can pause the turn: send what came so far back unchanged and let it carry on
-          if (stop === "pause_turn" && n < 2) {
-            body.messages = body.messages.concat([{ role: "assistant", content: blocks.filter(Boolean) }]);
-            return once(n + 1);
-          }
-          var src = (cited.length ? cited : found).slice(0, 4);
-          return { text: text, truncated: stop === "max_tokens", sources: src, searched: searches };
-        });
+        return pump().then(function () { return finish(n, stop, blocks.filter(Boolean)); }, function (e) { throw cutOff(e); });
       });
     }
+    function finish(n, stop, content) {
+      if (stop === "refusal") throw fail("refused", text);
+      // a long search can pause the turn: send what came so far back unchanged and let it carry on
+      if (stop === "pause_turn" && n < 2) {
+        body.messages = body.messages.concat([{ role: "assistant", content: content }]);
+        return once(n + 1);
+      }
+      var src = (cited.length ? cited : found).slice(0, 4);
+      return { text: text, truncated: stop === "max_tokens", sources: src, searched: searches };
+    }
+    if (plainNow()) body.stream = false;
     return once(0).catch(function (e) {
       if (e && e.name === "AbortError") throw fail("cancelled", text);
+      if (e && e.net) {
+        e.diag.attempt = tried ? 2 : 1; reportFail(e.diag);
+        if (!tried && !text && body.stream) {
+          tried = true; goPlain(); body.stream = false; body.messages = base; searches = 0; cited.length = 0; found.length = 0; seen = {};
+          if (opt.onRetry) opt.onRetry();
+          return once(0).catch(function (e2) {
+            if (e2 && e2.name === "AbortError") throw fail("cancelled", text);
+            if (e2 && e2.net) { e2.diag.attempt = 2; reportFail(e2.diag); e2.detail = "The question didn't reach Claude, twice (" + e2.diag.err + "). Check the internet connection, then try again."; }
+            throw e2;
+          });
+        }
+      }
       throw e;
     });
   }

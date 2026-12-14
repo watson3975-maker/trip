@@ -3650,12 +3650,22 @@
       if (!said) { inner.replaceChildren(look, h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i"))); }
       log.scrollTop = log.scrollHeight;
     }
+    // a quiet wait gets a word, so a long web search never looks stuck (Dec 14 2026)
+    function waitNote(t) {
+      if (said || look) return;
+      inner.replaceChildren(h("p", { class: "g-look" }, ic("search"), h("span", null, t)), h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i")));
+      log.scrollTop = log.scrollHeight;
+    }
+    var slow = setTimeout(function () { waitNote("Still working on it, checking the web if needed"); }, 7000);
     G.sample(convo, { modelTier: "quick", cache: false, signal: G.ctl.signal, web: true,
       onSearch: function (s) { lookNote(s.query); },
+      onRetry: function () { look = null; waitNote("The connection dropped, asking again"); },
       onText: function (u) { said = u.text; renderAnswer(inner, u.text, true); log.scrollTop = log.scrollHeight; }
     }).then(function (r) {
+      clearTimeout(slow);
       G.turns.push({ role: "assistant", content: r.text + (r.truncated ? "\n\n(Cut short. Ask for less at a time.)" : ""), src: r.searched && r.sources && r.sources.length ? r.sources : undefined });
     }, function (e) {
+      clearTimeout(slow);
       var code = e && e.code;
       if (code === "cancelled") { if (e.text) G.turns.push({ role: "assistant", content: e.text + " (stopped)" }); }
       else {

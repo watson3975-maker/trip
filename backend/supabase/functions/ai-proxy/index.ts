@@ -21,7 +21,7 @@ const WEB_TOOLS = new Set(["web_search_20250305"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-trip-ts, x-trip-sig",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-trip-ts, x-trip-sig, x-trip-enc, x-trip-hold",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -51,6 +51,23 @@ async function onTrip(req: Request) {
   return same(sig, await hmacHex(key, `eoytrip-proxy|${ts}|ai`));
 }
 
+// gzip in, at most 12 MB out
+async function unpack(req: Request) {
+  if (!req.body) return "";
+  const r = req.body.pipeThrough(new DecompressionStream("gzip")).getReader(), parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await r.read();
+    if (done) break;
+    n += value.length;
+    if (n > 12_000_000) { await r.cancel(); throw new Error("too big"); }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  return new TextDecoder().decode(all);
+}
+
 const num = (k: string, d: number) => { const n = parseInt(env(k), 10); return Number.isFinite(n) && n >= 0 ? n : d; };
 
 Deno.serve(async (req) => {
@@ -59,10 +76,23 @@ Deno.serve(async (req) => {
   if (!(await onTrip(req))) return fail(401, "trip_auth", "This phone couldn't show it is on the trip.");
   if (!env("ANTHROPIC_API_KEY")) return fail(503, "no_server_key", "The trip's Claude key isn't set up on the server yet.");
 
-  const raw = await req.text();
+  // The guide's questions carry the whole trip, so the phone packs them with gzip (x-trip-enc: gzip, Dec 14 2026:
+  // long questions were failing on the phone's mobile connection while short ones got through).
+  const packed = (req.headers.get("x-trip-enc") ?? "") === "gzip";
+  let raw: string;
+  try { raw = packed ? await unpack(req) : await req.text(); } catch (e) { return fail(400, "bad_request", "The request couldn't be unpacked (" + String(e).slice(0, 80) + ")."); }
   if (raw.length > 12_000_000) return fail(413, "too_big", "That is too much to send at once.");
   let b: Record<string, unknown>;
   try { b = JSON.parse(raw); } catch { return fail(400, "bad_request", "The request wasn't JSON."); }
+  // A phone reports a failed question here, so its cause shows in the logs: numbers and short codes only, no text.
+  if (b.diag && typeof b.diag === "object") {
+    const d = b.diag as Record<string, unknown>, out: Record<string, unknown> = {};
+    for (const k of ["ms", "bytes", "sent", "attempt", "v"]) if (typeof d[k] === "number") out[k] = Math.round(d[k] as number);
+    for (const k of ["err", "name", "mode", "net", "app"]) if (typeof d[k] === "string") out[k] = (d[k] as string).replace(/[^\w .:()/-]/g, "").slice(0, 60);
+    console.warn("phone_ai_failed", JSON.stringify(out));
+    return new Response(null, { status: 204, headers: CORS });
+  }
+  console.log("ai_in", JSON.stringify({ bytes: raw.length, packed, stream: b.stream === true, web: Array.isArray(b.tools) }));
   if (!MODELS.has(String(b.model)) || !Array.isArray(b.messages)) return fail(400, "bad_request", "Unexpected request.");
 
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
@@ -92,6 +122,36 @@ Deno.serve(async (req) => {
   const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01" };
   if (body.fallbacks !== undefined) headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
 
+  // "Hold" answers (x-trip-hold: 1, for a question that isn't streamed): the reply starts at once and a space goes
+  // out every 8 seconds while Claude works, so a phone never gives up on a quiet connection during a long web search.
+  // JSON allows spaces in front, so the app reads it as usual. Claude's status rides inside as "status" on an error.
+  if (body.stream !== true && (req.headers.get("x-trip-hold") ?? "") === "1") {
+    const t0 = Date.now();
+    return new Response(new ReadableStream({
+      async start(c) {
+        const tick = setInterval(() => { try { c.enqueue(enc.encode(" ")); } catch { /* closed */ } }, 8000);
+        c.enqueue(enc.encode(" "));
+        let out: string;
+        try {
+          const up = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
+          const t = await up.text();
+          if (up.ok) out = t;
+          else {
+            let er: unknown = null; try { er = JSON.parse(t).error; } catch { /* not json */ }
+            if (up.status === 401 || up.status === 403) er = { type: "server_key", message: "Claude refused the trip's key on the server." };
+            out = JSON.stringify({ type: "error", status: up.status, error: er ?? { type: "upstream", message: "Claude answered " + up.status + "." } });
+          }
+          console.log("ai_up", JSON.stringify({ status: up.status, hold: true, ms: Date.now() - t0 }));
+        } catch (e) {
+          out = JSON.stringify({ type: "error", status: 502, error: { type: "upstream", message: "The trip server couldn't reach Claude (" + String(e).slice(0, 120) + ")." } });
+          console.error("ai_up_failed", String(e).slice(0, 160));
+        }
+        clearInterval(tick);
+        try { c.enqueue(enc.encode(out)); c.close(); } catch { /* the phone left */ }
+      },
+    }), { status: 200, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+
   let up: Response;
   try {
     up = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
@@ -103,6 +163,7 @@ Deno.serve(async (req) => {
     let m = ""; try { m = JSON.parse(t).error.message; } catch { /* not json */ }
     return fail(502, "server_key", "Claude refused the trip's key on the server" + (m ? ": " + m : "."));
   }
+  console.log("ai_up", JSON.stringify({ status: up.status, stream: body.stream === true }));
   return new Response(up.body, {
     status: up.status,
     headers: { ...CORS, "Content-Type": up.headers.get("content-type") ?? "application/json", "Cache-Control": "no-store" },
