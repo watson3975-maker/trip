@@ -978,7 +978,22 @@
      pictures as well" and, for Japan, "a built-in Google Maps ... showing the entire day on a map ... we don't want to leave the app").
      Words come from Claude (built in, through the trip's server), pictures from Google Maps on Japan days and from Wikipedia
      otherwise. Everything found is kept on the phone, so a place opened once opens again offline (pictures need internet). ---------- */
-  var GU = { wait: {}, err: {}, media: {}, gm: null, gmErr: null, gmKey: null, gmAuth: false, Pin: null };
+  var GU = { wait: {}, err: {}, media: {}, gm: null, gmErr: null, gmKey: null, gmAuth: false, Pin: null, gErr: "", told: {} };
+  /* what Google said when it refused something (Dec 14 2026: the map failed on the phone with no reason shown), never the key */
+  function gClean(t) { return str(t).replace(/AIza[0-9A-Za-z_\-]{10,}/g, "AIza…").replace(/key=[^&\s"]+/g, "key=…").replace(/\s+/g, " ").trim().slice(0, 300); }
+  (function () {
+    var o = console.error;
+    console.error = function () {
+      try { var t = [].map.call(arguments, function (a) { return a && a.message ? a.message : String(a); }).join(" "); if (/Google Maps JavaScript API|MapError|places\.googleapis/i.test(t)) GU.gErr = gClean(t); } catch (e) { /* keep logging */ }
+      return o.apply(console, arguments);
+    };
+  })();
+  /* tells the trip's server (its logs only) why the map failed on this phone, once per reason per session */
+  function gReport(stage, e) {
+    var msg = gClean((e && (e.detail || e.message || e.code)) || e || GU.gErr), k = stage + "|" + msg;
+    if (GU.told[k]) return; GU.told[k] = true;
+    tool("trip").then(function (t) { if (t && t.on && t.on()) return t.post("maps", "maps-key", { report: { stage: stage, msg: msg, gErr: GU.gErr, ua: navigator.userAgent.slice(0, 120) } }); }).catch(function () { /* best effort */ });
+  }
   var CITY_AT = { Seoul: [37.5665, 126.978], Osaka: [34.6937, 135.5023], Kyoto: [35.0116, 135.7681], Tokyo: [35.6762, 139.6503] };
   var GU_DAY = 864e5;
   function guGet(store, id) { var all = lsGet(store, {}), x = all[id]; return x && Date.now() - x.at < (x.ttl || 60 * GU_DAY) ? x.v : undefined; }
@@ -1009,6 +1024,14 @@
     if (c === "offline") return "This needs internet the first time. After that it stays on this phone.";
     if (c === "nokey") return "The Google map switches on once the Google Maps key is on the trip's server.";
     if (c === "auth") return "Google turned the map key down. In Google Cloud, the key needs to allow https://watson3975-maker.github.io/* and the Maps JavaScript and Places APIs.";
+    if (c === "google") {
+      var g = str(e.detail);
+      if (/referer|referrer/i.test(g)) return "Google refused the key from this app. In Google Cloud, the key's websites need to include https://watson3975-maker.github.io/*.";
+      if (/billing/i.test(g)) return "Google needs billing switched on for the Google Cloud project that owns the key.";
+      if (/not been used|is disabled|SERVICE_DISABLED|ApiNotActivated|not authorized to use this API|API_KEY_SERVICE_BLOCKED|ApiTargetBlocked/i.test(g)) return "Google says an API isn't switched on for this key. In Google Cloud, enable Places API (New) and Maps JavaScript API, and allow both on the key.";
+      if (/not valid|InvalidKey|API_KEY_INVALID/i.test(g)) return "Google says the key isn't valid. Check that GOOGLE_MAPS_KEY in Supabase holds the whole key.";
+      return "Google said: " + (g || "no reason given") + ".";
+    }
     if (c === "trip") return "This phone couldn't show it is on the trip. Close the app and open it again.";
     if (c === "limit" || c === "rate_limited") return "Lots of asks right now. Try again in a minute.";
     if (c === "no_key") return "Claude isn't ready on this phone yet. Close the app and open it again.";
@@ -1133,12 +1156,12 @@
       return new Promise(function (res, rej) {
         var done = false, old = document.getElementById("gm-js"); if (old) old.remove();
         window.__wtMaps = function () { done = true; res(google.maps); };
-        window.gm_authFailure = function () { GU.gmAuth = true; try { sessionStorage.removeItem("wt-gmk"); } catch (e) { /* private mode */ } guAuthNote(); };
+        window.gm_authFailure = function () { GU.gmAuth = true; gReport("auth", GU.gErr || "gm_authFailure"); try { sessionStorage.removeItem("wt-gmk"); } catch (e) { /* private mode */ } guAuthNote(); };
         var sc = document.createElement("script"); sc.id = "gm-js"; sc.async = true;
         sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key) + "&v=weekly&loading=async&language=en&callback=__wtMaps";
-        sc.onerror = function () { rej({ code: navigator.onLine ? "err" : "offline" }); };
+        sc.onerror = function () { rej({ code: navigator.onLine ? "err" : "offline", detail: "the Google map script didn't load" }); };
         document.head.appendChild(sc);
-        setTimeout(function () { if (!done) rej({ code: "err" }); }, 20000);
+        setTimeout(function () { if (!done) rej({ code: GU.gErr ? "google" : "err", detail: GU.gErr || "the Google map script didn't start within 20 seconds" }); }, 20000);
       });
     });
     GU.gm.catch(function (e) { GU.gm = null; GU.gmErr = { code: (e && e.code) || "err", at: Date.now() }; });
@@ -1167,7 +1190,7 @@
             photos: (p.photos || []).slice(0, 6).map(function (ph) { return { u: noKey(ph.getURI({ maxWidth: 1000 })), by: str(((ph.authorAttributions || [])[0] || {}).displayName) }; }) };
         }
         guPut("wt-plc", id, v, 21 * GU_DAY); return v || null;
-      });
+      }, function (e) { if (!(e && e.code && !e.message)) { GU.gErr = gClean((e && e.message) || e) || GU.gErr || "the place search failed"; GU.gFail = (GU.gFail || 0) + 1; } throw e; });
     }).catch(function () { return null; });
   }
   function placeQ(d, i, inf) { return inf ? inf.place : d.stops[i][1] + ", " + d.city + (d.ch === "japan" ? ", Japan" : ""); }
@@ -1453,6 +1476,7 @@
         return hp.then(function (hg) {
           var pts = [];
           gs.forEach(function (g, i) { if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } }); });
+          if (!pts.length && !hg && GU.gFail) { var ge = { code: "google", detail: GU.gErr }; gReport("places", ge); throw ge; }
           return { G: G, pts: pts, hotel: hg ? { g: hg, pos: { lat: hg.lat, lng: hg.lng }, name: st.title } : null };
         });
       });
@@ -1582,6 +1606,7 @@
       }).catch(function (e) {
         if (dlg._stamp !== stamp) return;
         msg.textContent = guErrText(e) + " Tap a card below for each stop.";
+        if (!e || (e.code !== "offline" && e.code !== "nokey")) gReport("daymap", e && e.code ? { detail: e.code + ": " + str(e.detail || GU.gErr) } : e);
         if (focusI !== undefined) focusOn(focusI, true);
       });
     }
@@ -1606,9 +1631,12 @@
     function check(force) {
       if (force) { GU.gmErr = null; GU.gmKey = null; GU.gmAuth = false; try { sessionStorage.removeItem("wt-gmk"); } catch (e) { /* private mode */ } }
       st.textContent = "Checking…";
-      loadMaps().then(function () { return google.maps.importLibrary("places"); }).then(function () {
-        st.textContent = GU.gmAuth ? guErrText({ code: "auth" }) : "On. Japan days in Day by day show a Google day map.";
-      }, function (e) { st.textContent = guErrText(e); });
+      loadMaps().then(function () { return google.maps.importLibrary("places"); }).then(function (P) {
+        return P.Place.searchByText({ textQuery: "Kyoto Station", fields: ["id", "location"], maxResultCount: 1 }).then(function () {
+          st.textContent = GU.gmAuth ? guErrText({ code: "auth" }) : "On. Japan days in Day by day show a Google day map.";
+          if (!GU.gmAuth) gReport("check_ok", "map and place search work");
+        }, function (e) { var ge = { code: "google", detail: gClean((e && e.message) || e) }; GU.gErr = ge.detail; gReport("check", ge); throw ge; });
+      }).then(null, function (e) { st.textContent = guErrText(e); if (e && e.code !== "offline" && e.code !== "google") gReport("check", e && e.code ? { detail: e.code + ": " + str(e.detail || GU.gErr) } : e); });
     }
     var box = h("div", { class: "keybox" },
       h("p", null, h("b", null, "Day maps for Japan. "), "Each Japan day in Day by day shows a Google map with every stop in order, with pictures and arrows. The key sits on the trip's server, so nobody pastes anything. Tap any stop or any stay for what it is, what's there and pictures."),

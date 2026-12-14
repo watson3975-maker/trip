@@ -64,6 +64,14 @@ Deno.serve(async (req) => {
     return fail(401, "trip_auth", "This phone couldn't show it is on the trip.");
   }
 
+  // A phone telling the server why its Google map failed: logged here so the reason can be read without a screenshot.
+  let body: { report?: unknown } = {};
+  try { body = await req.json(); } catch { /* empty body */ }
+  if (body && body.report) {
+    console.warn("maps_report", JSON.stringify(body.report).replace(/AIza[0-9A-Za-z_\-]{10,}/g, "AIza…").slice(0, 1200));
+    return new Response(null, { status: 204, headers: CORS });
+  }
+
   const key = env("GOOGLE_MAPS_KEY");
   if (!key) console.warn("no_maps_key", JSON.stringify({ otherMapsNames: Object.keys(Deno.env.toObject()).filter((k) => /map|google/i.test(k)) }));
   if (!key) return fail(503, "no_maps_key", "The day maps aren't switched on yet: the GOOGLE_MAPS_KEY secret is missing.");
