@@ -800,6 +800,14 @@
     if (document.getElementById("plan-css")) return;
     var st = document.createElement("style"); st.id = "plan-css";
     st.textContent = [
+      "#pl-pill{position:fixed;left:50%;top:62px;z-index:40;display:flex;gap:8px;align-items:center;padding:7px 14px;border:0;border-radius:999px;" +
+        "background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);" +
+        "box-shadow:0 4px 16px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.08);color:var(--text,inherit);font:600 13px/1.2 -apple-system,system-ui,sans-serif;white-space:nowrap;" +
+        "opacity:0;pointer-events:none;transform:translate(-50%,-8px) scale(.96);transition:opacity .2s ease,transform .25s cubic-bezier(.32,.72,0,1)}",
+      "#pl-pill.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}",
+      "body:not([data-view=plan]) #pl-pill,body.swiping #pl-pill{opacity:0;pointer-events:none}",
+      "#pl-pill b{color:#2F7FD8}#pl-pill span{color:var(--sec)}#pl-pill span+span::before{content:'·';margin-right:8px}",
+      "#pl-pill span:first-of-type{color:inherit}",
       ".pl-chips{display:flex;gap:8px;margin:2px 0 12px;flex-wrap:wrap}",
       ".pl-chips button{border:0;border-radius:999px;padding:7px 14px;font:600 14px/1 inherit;font-family:inherit;background:var(--fill);color:var(--ink);cursor:pointer}",
       ".pl-chips button[aria-pressed=true]{background:var(--forest,var(--accent));color:#fff}",
@@ -860,6 +868,42 @@
         PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null),
       h("span", { class: "rt" }, th, ic("right", "gochev")));
   }
+  /* Day by day: a small label under the top bar says which day you're on once its heading has scrolled away
+     (Dec 14 2026, Bob), and a sideways swipe moves to the day before or after */
+  function dayPill(d, idx, n) {
+    var el = $("#pl-pill");
+    if (!el) {
+      el = h("button", { type: "button", id: "pl-pill", "aria-live": "polite", onclick: function () { var hd = document.querySelector(".pl-head"); if (hd) window.scrollTo({ top: Math.max(0, hd.getBoundingClientRect().top + window.scrollY - topH() - 8), behavior: "smooth" }); } });
+      document.body.appendChild(el);
+      window.addEventListener("scroll", pillSync, { passive: true });
+      window.addEventListener("resize", pillSync, { passive: true });
+    }
+    var dt = pd(d.date);
+    el.replaceChildren(h("b", null, "Day " + (idx + 1)), h("span", null, WD[dt.getDay()] + " " + dt.getDate() + " " + MONTH[dt.getMonth()].slice(0, 3)), h("span", null, d.city));
+    el.setAttribute("aria-label", "Day " + (idx + 1) + " of " + n + ", " + fd(d.date) + ", " + d.city + ". Tap to go to the top of the day.");
+    setTimeout(pillSync, 0);
+  }
+  function topH() { var t = $("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
+  function pillSync() {
+    var el = $("#pl-pill"); if (!el) return;
+    var hd = S.view === "plan" && !topLayer() && document.querySelector("#view .pl-head");
+    var on = !!hd && hd.getBoundingClientRect().bottom < topH() + 4;
+    el.style.top = (topH() + 8) + "px";
+    if (on !== el.classList.contains("on")) el.classList.toggle("on", on);
+  }
+  function planGo(step) {
+    var P = S.planIdx; if (!P) return false;
+    var j = P.i + step; if (j < 0 || j >= P.days.length) return false;
+    var hd = document.querySelector("#view .pl-head"), keep = hd && hd.getBoundingClientRect().top < topH();
+    S.planDay = P.days[j].date; S.navDir = step > 0 ? "next" : "prev";
+    paint(true); enterClass($("#view"));
+    // if you had scrolled into the day, land on the new day's heading, not the top of the page
+    var nh = document.querySelector("#view .pl-head");
+    if (keep && nh) window.scrollTo(0, Math.max(0, nh.getBoundingClientRect().top + window.scrollY - topH() - 8));
+    var b = document.querySelector('.pl-d[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "center" });
+    pillSync();
+    return true;
+  }
   function viewPlan() {
     planCss();
     var days = planDays();
@@ -883,6 +927,8 @@
         h("button", { type: "button", disabled: idx === 0, onclick: function () { pick(days[idx - 1].date); } }, "‹ " + (idx > 0 ? fds(days[idx - 1].date) : "")),
         h("button", { type: "button", disabled: idx === days.length - 1, onclick: function () { pick(days[idx + 1].date); } }, (idx < days.length - 1 ? fds(days[idx + 1].date) : "") + " ›")));
     var left = [head];
+    S.planIdx = { days: days, i: idx };
+    dayPill(d, idx, days.length);
     guCss();
     if (d.ch === "japan") left.push(dayMapCard(d));
     if (d.warn) left.push(h("div", { class: "pl-warn" }, d.warn));
@@ -3850,7 +3896,7 @@
   }
   function swipeOk(el, stop) {
     for (var n = el; n && n !== stop && n.nodeType === 1; n = n.parentNode) {
-      if (n.matches("input, textarea, select, .mapbox, .mapwrap input, .gseg, .seg, .chips, .dests, .pl-strip, .scrub, .dmc, .gu-gal, [data-noswipe]")) return false;
+      if (n.matches("input, textarea, select, .mapbox, .mapwrap input, .gseg, .seg, .chips, .dests, .pl-strip, .scrub, .gu-gal, [data-noswipe]")) return false;
       if (scrollsX(n)) return false;
     }
     return true;
@@ -3883,6 +3929,8 @@
     } else if (!view.contains(e.target) && !(edge && e.target.closest && e.target.closest("#shell") && !e.target.closest(".tabs, .side"))) return;
     else if (edge && canGoBack()) SW = { mode: "edge", el: view };
     else if (NAVIDS.indexOf(S.view) >= 0 && swipeOk(e.target, view)) SW = { mode: "tabs", el: view, i: NAVIDS.indexOf(S.view) };
+    // Day by day: swipe left or right for the next or previous day; the left edge still goes back to Trip
+    else if (S.view === "plan" && S.planIdx && swipeOk(e.target, view)) SW = { mode: "days", el: view, i: S.planIdx.i, n: S.planIdx.days.length };
     if (!SW) return;
     SW.x0 = t.clientX; SW.y0 = t.clientY; SW.dx = 0; SW.dy = 0; SW.vy = 0; SW.ly = t.clientY; SW.lock = null; SW.vx = 0; SW.lx = t.clientX; SW.lt = e.timeStamp || Date.now(); SW.raf = 0;
   }
@@ -3894,6 +3942,13 @@
       x = Math.max(0, dx);
       SW.el.style.transform = "translate3d(" + x.toFixed(1) + "px,0,0)";
       if (SW.el.id === "view") SW.el.style.opacity = String(1 - Math.min(.5, x / W * .6));
+      return;
+    }
+    if (SW.mode === "days") {
+      var dt2 = SW.i + (dx < 0 ? 1 : -1), dok = dt2 >= 0 && dt2 < SW.n;
+      x = dok ? dx : rubber(dx, 70);
+      SW.el.style.transform = "translate3d(" + x.toFixed(1) + "px,0,0)";
+      SW.el.style.opacity = String(1 - Math.min(.35, Math.abs(x) / W * .5));
       return;
     }
     var tgt = SW.i + (dx < 0 ? 1 : -1), ok = tgt >= 0 && tgt < NAVIDS.length;
@@ -3973,6 +4028,14 @@
           else if (!goBack()) { s.el.style.transition = ""; s.el.style.transform = ""; s.el.style.opacity = ""; }
         });
       } else swSettle(s.el, 0, 320);
+      return;
+    }
+    if (s.mode === "days") {
+      var dj = s.i + (dx < 0 ? 1 : -1);
+      if (dj >= 0 && dj < s.n && (Math.abs(dx) > W * .22 || (fling && Math.abs(dx) > 30))) {
+        if (navigator.vibrate) navigator.vibrate(6);
+        swSettle(s.el, dx < 0 ? -W * .5 : W * .5, 140, function () { planGo(dx < 0 ? 1 : -1); });
+      } else swSettle(s.el, 0, 340);
       return;
     }
     var tgt = s.i + (dx < 0 ? 1 : -1);
