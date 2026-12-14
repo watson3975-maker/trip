@@ -2625,8 +2625,7 @@
         var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }), body = h("div", { class: "ai-body" });
         renderAnswer(body, t.content, false); b.appendChild(body);
         if (!t.error) b.appendChild(h("div", { class: "ai-acts" },
-          h("button", { type: "button", class: "ai-act", "aria-label": "Copy", onclick: function (e) { copy(splitAnswer(t.content).body.replace(/\*\*/g, "")); var x = e.currentTarget; x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1200); } }, ic("copy")),
-          window.speechSynthesis ? h("button", { type: "button", class: "ai-act" + (G.speaking === i ? " on" : ""), "aria-label": "Read aloud", onclick: function () { G.speaking === i ? speakStop() : speak(t.content, i); } }, ic(G.speaking === i ? "stop" : "speaker")) : null));
+          h("button", { type: "button", class: "ai-act", "aria-label": "Copy", onclick: function (e) { copy(splitAnswer(t.content).body.replace(/\*\*/g, "")); var x = e.currentTarget; x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1200); } }, ic("copy"))));
         log.appendChild(b);
       }
     });
@@ -2638,21 +2637,10 @@
     var dock = $("#g-dock"); if (dock) dock.classList.toggle("busy", on);
   }
 
-  /* ---------- voice: speak a question (dictation) and hear answers (speech) ---------- */
+  /* ---------- voice: speak a question (dictation). Answers are text only (Dec 14 2026, Bob: the built-in AI
+     never reads anything aloud), so there is no read-aloud button and no automatic speech. ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  function plainForSpeech(text) {
-    return splitAnswer(text).body.replace(/\*\*/g, "").replace(/^[-*•] /gm, "").replace(/A\$/g, "A$ ").replace(/\bJPY\b/g, "yen").replace(/(\d{1,2}):(\d{2})/g, "$1 $2").replace(/\n+/g, ". ");
-  }
-  function speak(text, idx) {
-    if (!window.speechSynthesis) return;
-    speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(plainForSpeech(text)), vs = speechSynthesis.getVoices();
-    var v = vs.filter(function (x) { return /en-AU/i.test(x.lang); })[0] || vs.filter(function (x) { return /^en/i.test(x.lang) && /premium|enhanced|siri/i.test(x.name); })[0] || vs.filter(function (x) { return /^en/i.test(x.lang); })[0];
-    if (v) u.voice = v; u.lang = (v && v.lang) || "en-AU"; u.rate = 1.04;
-    u.onend = u.onerror = function () { if (G.speaking === idx) { G.speaking = null; drawLog(); } };
-    G.speaking = idx; speechSynthesis.speak(u); drawLog();
-  }
-  function speakStop() { if (window.speechSynthesis) speechSynthesis.cancel(); G.speaking = null; drawLog(); }
+  function speakStop() { /* nothing is ever read aloud by the guide */ }
   function micSet(on, finishing, sending) {
     G.listening = on;
     var dock = $("#g-dock"), mic = $("#g-mic"), wave = $("#g-wave"), lab = $("#g-lab"), input = $("#g-in");
@@ -2766,18 +2754,15 @@
   }
   function guideClose() { micStop(false); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
   function guideInit() {
-    G.autoRead = localStorage.getItem("eoy-read") !== "0";
+    try { localStorage.removeItem("eoy-read"); } catch (x) { /* ignore */ }
     var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip…", "aria-label": "Ask the trip guide", maxlength: "1000",
       oninput: function (e) { grow(e.target); },
       onkeydown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(e.target.value); } } });
-    var readBtn = h("button", { class: "g-hb" + (G.autoRead ? " on" : ""), type: "button", "aria-label": "Read voice answers aloud", title: "Read answers aloud after a voice question",
-      onclick: function (e) { G.autoRead = !G.autoRead; try { localStorage.setItem("eoy-read", G.autoRead ? "1" : "0"); } catch (x) { /* ignore */ } e.currentTarget.classList.toggle("on", G.autoRead); e.currentTarget.replaceChildren(ic(G.autoRead ? "speaker" : "mute")); if (!G.autoRead) speakStop(); toast(G.autoRead ? "Answers to voice questions are read aloud." : "Answers stay silent."); } }, ic(G.autoRead ? "speaker" : "mute"));
     var chips = h("div", { class: "g-chips" }, suggestions().map(function (q) { return h("button", { type: "button", onclick: function () { ask(q); } }, q); }));
     var panel = h("section", { id: "guide", class: "guide", role: "dialog", "aria-label": "Trip guide", hidden: true },
       h("header", { class: "g-h" },
         h("span", { class: "g-av", "aria-hidden": "true" }, ic("spark")),
         h("span", { class: "g-tt" }, h("b", null, "Trip guide"), h("span", { class: "g-ctx" }, h("i"), h("span", { id: "g-ctx" }, "Knows the whole trip"))),
-        readBtn,
         h("button", { class: "g-hb", type: "button", "aria-label": "New chat", title: "New chat", onclick: function () { if (G.busy && G.ctl) G.ctl.abort(); speakStop(); G.turns = []; keepTurns(); drawLog(); } }, ic("refresh")),
         h("button", { class: "g-hb x-btn", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
@@ -2889,7 +2874,7 @@
         if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].indexOf(code) >= 0) { G.off = guideErr(code); G.sample = null; }
         G.turns.push({ role: "assistant", content: (e && e.text && code !== "refused" ? e.text + "\n\n" : "") + guideErr(code) + (e && e.detail ? "\n\n" + e.detail : ""), error: true });
       }
-    }).then(function () { setBusy(false); keepTurns(); drawLog(); var last = G.turns[G.turns.length - 1]; if (byVoice && G.autoRead && last && last.role === "assistant" && !last.error) speak(last.content, G.turns.length - 1); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
+    }).then(function () { setBusy(false); keepTurns(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
   }
   function grow(t) { var max = G.listening ? Math.round(window.innerHeight * .34) : 120; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, max) + "px"; }
   /* ---------- paint and routing ---------- */
