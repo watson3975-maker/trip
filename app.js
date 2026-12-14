@@ -3411,26 +3411,21 @@
      never reads anything aloud), so there is no read-aloud button and no automatic speech. ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function speakStop() { /* nothing is ever read aloud by the guide */ }
-  function micSet(on, finishing, sending) {
+  function micSet(on) {
     G.listening = on;
     var dock = $("#g-dock"), mic = $("#g-mic"), wave = $("#g-wave"), lab = $("#g-lab"), input = $("#g-in");
-    if (dock) { dock.classList.toggle("listening", on); dock.classList.toggle("finishing", !!finishing); }
+    if (dock) { dock.classList.toggle("listening", on); dock.classList.remove("finishing"); }
     if (mic) { mic.classList.toggle("on", on); mic.replaceChildren(ic(on ? "stop" : "mic")); mic.setAttribute("aria-label", on ? "Stop listening" : "Ask by voice"); }
     if (wave) wave.hidden = !on;
-    if (lab) { lab.hidden = !on; lab.textContent = finishing ? (sending ? "Finishing, then sending…" : "Finishing…") : "Listening…"; }
-    if (input) { input.readOnly = on; input.placeholder = on ? "Start talking…" : "Ask about the trip…"; grow(input); if (input.value) input.scrollTop = input.scrollHeight; }
+    if (lab) { lab.hidden = !on; lab.textContent = "Listening…"; }
+    if (input) { input.readOnly = false; input.placeholder = on ? "Start talking…" : "Ask about the trip…"; grow(input); if (input.value) input.scrollTop = input.scrollHeight; }
   }
-  /* Dictation. iPhone's speech recognition is unreliable: stop() often never fires onend (above all in the
-     home-screen app), results repeat, and nothing stops it on silence. So the app keeps its own state:
-     stopping ends listening at once and sends what is in the box, without waiting for the recogniser,
-     and a silence timer stops it by itself. Text updates are batched to one per frame so taps stay free. */
-  var MIC_SILENCE = 2600, MIC_NOTHING = 9000, MIC_MAX = 90000, MIC_TAIL = 900, MIC_TAIL_MAX = 3000;
-  function micTimers(clear) {
-    clearTimeout(G.recQuiet); clearTimeout(G.recCap); G.recQuiet = G.recCap = null;
-    if (clear || G.recFinishing) return;
-    G.recQuiet = setTimeout(function () { if (G.recHeard && G.recText.trim()) micStop(true); else micFinish(false); }, G.recHeard ? MIC_SILENCE : MIC_NOTHING);
-    G.recCap = setTimeout(function () { micStop(true); }, Math.max(1000, MIC_MAX - (Date.now() - G.recT0)));
-  }
+  /* Dictation, like the Claude app (Dec 14 2026, Bob): tap the mic and the words appear in the box as you talk,
+     tap it again to stop. Nothing is ever sent by itself: the words stay in the box to edit, and only Send sends.
+     Send while listening stops the recogniser at once and sends exactly what is in the box, so no late words
+     can type in after it. iPhone's recogniser ends by itself after a pause: while the mic is still on it
+     quietly starts again and keeps the words so far. Tapping into the box stops listening, so you can edit. */
+  var MIC_NOTHING = 12000, MIC_MAX = 180000, MIC_SETTLE = 600;
   function micJoin(results) {
     // iPhone often repeats earlier words in later results: take a result that starts with what we have as a replacement.
     var acc = "";
@@ -3446,71 +3441,86 @@
   }
   function micShow(input) {
     var v = G.recBase + G.recText;
-    if (input.value !== v) { input.value = v; grow(input); input.scrollTop = input.scrollHeight; }
+    if (input && input.value !== v) { input.value = v; grow(input); input.scrollTop = input.scrollHeight; }
   }
   function micStart() {
     var input = $("#g-in");
     if (!SR) { toast("Voice isn't available here. Use the mic on your keyboard instead."); if (input) input.focus(); return; }
     if (G.busy || G.listening) return;
-    speakStop();
+    if (G.rec) micEnd();
     if (input) input.blur();
-    var rec;
-    try { rec = new SR(); } catch (err) { toast("Voice could not start. Try again."); return; }
-    G.rec = rec; G.recBase = input.value ? input.value.trim() + " " : ""; G.recText = ""; G.recHeard = false; G.recT0 = Date.now(); G.recRaf = 0; G.recFinishing = false;
+    var v = input ? input.value.replace(/\s+$/, "") : "";
+    G.recBase = v ? v + " " : ""; G.recText = ""; G.recHeard = false; G.recT0 = Date.now(); G.recRestarts = 0; G.recRaf = 0;
+    micSet(true);
+    if (!micRun()) return;
+    micQuiet();
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+  // one run of the recogniser; returns false when it could not start
+  function micRun() {
+    var input = $("#g-in"), rec;
+    try { rec = new SR(); } catch (err) { micEnd(); toast("Voice could not start. Try again."); return false; }
+    G.rec = rec; G.recRunT = Date.now();
     rec.lang = "en-AU"; rec.interimResults = true; rec.continuous = true;
     rec.onresult = function (e) {
       if (G.rec !== rec) return;
       var t = micJoin(e.results);
-      if (t && t !== G.recText) {
-        G.recText = t; G.recHeard = true;
-        if (G.recFinishing) micTail(); else micTimers();
-      }
+      if (t === G.recText) return;
+      G.recText = t;
+      if (t) { G.recHeard = true; clearTimeout(G.recQuiet); }
       if (!G.recRaf) G.recRaf = requestAnimationFrame(function () { G.recRaf = 0; if (G.rec === rec) micShow(input); });
     };
     rec.onerror = function (e) {
       if (G.rec !== rec) return;
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Allow the microphone for this app in Settings to ask by voice."); micFinish(false); }
-      else if (e.error === "no-speech" || e.error === "aborted") micFinish(G.recFinishing ? G.recSendAfter : !!G.recText.trim());
-      else { toast("Voice stopped. Try again."); micFinish(false); }
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { micEnd(); toast("Allow the microphone for this app in Settings to ask by voice."); }
+      else if (e.error !== "no-speech" && e.error !== "aborted") { micEnd(); toast("Voice stopped. Your words are still in the box."); }
+      // no-speech and aborted: onend follows and decides
     };
-    rec.onend = function () { if (G.rec === rec) micFinish(G.recFinishing ? G.recSendAfter : true); };
-    try { rec.start(); } catch (err) { G.rec = null; toast("Voice could not start. Try again."); return; }
-    micSet(true); micTimers();
-    if (navigator.vibrate) navigator.vibrate(8);
+    rec.onend = function () {
+      if (G.rec !== rec) return;
+      if (!G.listening) { micEnd(); return; } // stopping: the last words are in
+      // ended by itself while the mic is still on: keep the words and listen again
+      micShow(input);
+      G.recBase = G.recBase + (G.recText ? G.recText + " " : ""); G.recText = "";
+      G.recRestarts = Date.now() - G.recRunT < 1500 ? G.recRestarts + 1 : 0;
+      if (G.recRestarts > 3 || Date.now() - G.recT0 > MIC_MAX) { micEnd(); return; }
+      micRun();
+    };
+    try { rec.start(); } catch (err) { G.rec = null; micEnd(); toast("Voice could not start. Try again."); return false; }
+    return true;
   }
-  // While finishing, wait until the words stop changing (or the recogniser ends), with a hard limit.
-  function micTail() {
-    clearTimeout(G.recTail);
-    var left = MIC_TAIL_MAX - (Date.now() - G.recStopT);
-    G.recTail = setTimeout(function () { micFinish(G.recSendAfter); }, Math.max(0, Math.min(MIC_TAIL, left)));
+  function micQuiet() {
+    clearTimeout(G.recQuiet);
+    G.recQuiet = setTimeout(function () { if (G.listening && !G.recHeard) micEnd(); }, MIC_NOTHING);
+    clearTimeout(G.recCap);
+    G.recCap = setTimeout(function () { if (G.listening) micStop(); }, MIC_MAX);
   }
-  // send: stop listening, but let the last words come through first. A second tap sends at once.
-  function micStop(send) {
-    send = send !== false;
-    if (!G.rec && !G.listening) return;
-    if (!G.rec) { micFinish(send); return; }
-    if (G.recFinishing) { if (send) { G.recSendAfter = true; micFinish(true); } return; }
-    G.recFinishing = true; G.recSendAfter = send; G.recStopT = Date.now(); micTimers(true);
-    micSet(true, true, send);
-    try { G.rec.stop(); } catch (e) { micFinish(send); return; }
-    micTail();
+  // the mic button while listening: the mic turns off at once; words already spoken get a moment to arrive, then it ends
+  function micStop() {
+    if (!G.rec) { if (G.listening) micEnd(); return; }
+    if (!G.listening) { micEnd(); return; }
+    micSet(false);
+    clearTimeout(G.recQuiet); clearTimeout(G.recCap);
+    var rec = G.rec;
+    try { rec.stop(); } catch (e) { micEnd(); return; }
+    G.recSettle = setTimeout(function () { if (G.rec === rec) micEnd(); }, MIC_SETTLE);
   }
-  function micFinish(send) {
+  // ends dictation now: no more words can come in after this
+  function micEnd() {
     var rec = G.rec, input = $("#g-in");
-    if (!rec && !G.listening) return;
-    G.rec = null; G.recFinishing = false; micTimers(true); clearTimeout(G.recTail);
-    if (G.recRaf) { cancelAnimationFrame(G.recRaf); G.recRaf = 0; }
+    G.rec = null;
+    clearTimeout(G.recQuiet); clearTimeout(G.recCap); clearTimeout(G.recSettle);
+    if (G.recRaf) { cancelAnimationFrame(G.recRaf); G.recRaf = 0; micShow(input); }
     if (rec) {
       rec.onresult = rec.onerror = rec.onend = null;
-      setTimeout(function () { try { rec.abort(); } catch (e) { /* ignore */ } }, 300);
+      try { rec.abort(); } catch (e) { /* ignore */ }
     }
-    if (input && G.recText) micShow(input);
-    micSet(false);
-    var q = input ? input.value.trim() : "";
-    if (send !== false && q) { G.voiceAsk = !!G.recText; ask(q); }
-    G.recText = "";
+    if (G.recText || G.recHeard) G.voiceAsk = true;
+    G.recText = ""; G.recBase = "";
+    if (G.listening) micSet(false);
+    else if (input) grow(input);
   }
-  document.addEventListener("visibilitychange", function () { if (document.hidden && G.listening) micFinish(false); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && (G.rec || G.listening)) micEnd(); });
 
   function guideOpen() {
     closeFab(); closePal();
@@ -3522,11 +3532,12 @@
     if (!window.claude || typeof window.claude.use !== "function") return Promise.resolve(false);
     return window.claude.use("haskey").then(function (k) { G.hasKey = !!k; return G.hasKey; }).catch(function () { G.hasKey = false; return false; });
   }
-  function guideClose() { micStop(false); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
+  function guideClose() { micEnd(); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
   function guideInit() {
     try { localStorage.removeItem("eoy-read"); } catch (x) { /* ignore */ }
     var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip…", "aria-label": "Ask the trip guide", maxlength: "1000",
-      oninput: function (e) { grow(e.target); },
+      oninput: function (e) { if (G.rec || G.listening) micEnd(); if (!e.target.value.trim()) G.voiceAsk = false; grow(e.target); },
+      onfocus: function () { if (G.rec || G.listening) micEnd(); },
       onkeydown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(e.target.value); } } });
     var picIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: function () { addPics(this.files); this.value = ""; } });
     var chips = h("div", { class: "g-chips" }, suggestions().map(function (q) { return h("button", { type: "button", onclick: function () { ask(q); } }, q); }));
@@ -3540,15 +3551,15 @@
         h("div", { id: "g-pics", class: "g-pics", hidden: true }),
         h("div", { class: "g-row" },
         h("button", { class: "g-new", type: "button", "aria-label": "New chat", title: "New chat", onclick: newChat }, ic("plus")),
-        h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else if (G.listening) micStop(true); else ask(input.value); } },
-          h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(false) : micStart(); } }, ic("mic")),
+        h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else ask(input.value); } },
+          h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop() : micStart(); } }, ic("mic")),
           h("span", { id: "g-wave", class: "g-wave", hidden: true, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i")),
           h("span", { id: "g-lab", class: "g-lab", hidden: true, "aria-live": "polite" }),
           input,
           h("button", { id: "g-cam", class: "g-cam", type: "button", "aria-label": "Add a photo", onclick: function () { photoPick(picIn); } }, ic("camera")),
           h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send")))),
         picIn,
-        h("p", { class: "g-foot" }, "Tap the mic to speak, or the camera to add a photo.")));
+        h("p", { class: "g-foot" }, "Tap the mic to talk, and again to stop.")));
     document.body.appendChild(panel);
     Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; });
     if (!window.claude || typeof window.claude.use !== "function") return;
@@ -3620,6 +3631,7 @@
   function ask(q) {
     q = String(q || "").trim();
     var pics = G.pend.slice(0, 3);
+    if (G.rec || G.listening) micEnd(); // stop listening at once: nothing types into the box after Send
     if ((!q && !pics.length) || G.busy) return;
     if (!q) q = pics.length > 1 ? "What's in these photos?" : "What's in this photo?";
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
@@ -3722,7 +3734,7 @@
   }
   function newChat() {
     if (G.busy && G.ctl) G.ctl.abort();
-    micStop(false); speakStop(); G.turns = []; G.pend = []; drawPend(); keepTurns(); drawLog();
+    micEnd(); speakStop(); G.turns = []; G.pend = []; drawPend(); keepTurns(); drawLog();
     var i = $("#g-in"); if (i) { i.value = ""; grow(i); }
   }
   function grow(t) { var max = G.listening ? Math.round(window.innerHeight * .34) : 120; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, max) + "px"; }
