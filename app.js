@@ -192,7 +192,8 @@
   function todos() {
     var base = T.todos.map(function (t) {
       var o = {}; for (var k in t) o[k] = t[k];
-      var e = S.edits[t.id]; o.done = e && typeof e.done === "boolean" ? e.done : !!t.done; return o;
+      var e = S.edits[t.id], ti = TINFO && TINFO.map[t.id]; // your own tick on this phone first, then a tick set on the server for both phones
+      o.done = e && typeof e.done === "boolean" ? e.done : ti && typeof ti.done === "boolean" ? ti.done : !!t.done; return o;
     });
     var mine = addedOf("todo").map(function (d) { return { id: d.id, text: str(d.text), due: str(d.due), who: ME, note: str(d.note), item: d.item || undefined, done: !!d.done, added: true }; });
     return base.concat(mine).sort(function (a, b) { return (a.due || "9999").localeCompare(b.due || "9999"); });
@@ -522,12 +523,13 @@
     var sub = [late ? h("span", { class: "late" }, (prefix === "td-" ? "" : "Late, ") + fd(t.due)) : t.due ? fd(t.due) : null, t.who && t.who !== ME ? (t.who === "Both" ? "both of us" : t.who) : null]
       .filter(Boolean).reduce(function (a, x, i) { if (i) a.push(", "); a.push(x); return a; }, []);
     var noteOn = prefix === "full" && t.note;
-    return h("div", { class: "cell has-check" + (t.done ? " done" : "") + (it ? " tap" : "") },
+    var open = function () { openTodo(t.id); }; // a tap on any to-do shows what exactly to do (Dec 14 2026, Bob)
+    return h("div", { class: "cell has-check tap" + (t.done ? " done" : "") },
       h("input", { type: "checkbox", class: "ck", id: cid, checked: t.done, "aria-label": t.text, onchange: function (e) { var v = e.target.checked, row = e.target.closest(".cell"); if (row) row.classList.toggle("ticking", v); setTimeout(function () { setTask(t, v); }, v ? 320 : 0); } }),
-      h("span", { onclick: it ? function () { openItem(it.id); } : null, style: it ? "cursor:pointer" : null },
+      h("span", { onclick: open, style: "cursor:pointer" },
         h("span", { class: "tt" }, t.text),
         sub.length || noteOn || t.added ? h("span", { class: "st" + (noteOn ? " clamp" : "") }, sub, noteOn ? (sub.length ? ". " : "") + t.note : null) : null),
-      h("span", { class: "tr" }, t.added ? twoTap("todo-" + t.id, "Delete", function () { dropEntry(t.id); }, "danger") : null, it ? h("button", { type: "button", class: "chev", "aria-label": "Open " + it.title, onclick: function () { openItem(it.id); } }, ic("right")) : null));
+      h("span", { class: "tr" }, t.added ? twoTap("todo-" + t.id, "Delete", function () { dropEntry(t.id); }, "danger") : null, h("button", { type: "button", class: "chev", "aria-label": "What to do: " + t.text, onclick: open }, ic("right"))));
   }
   function newRow(prefix) {
     var tid = prefix + "-text", did = prefix + "-due";
@@ -2160,7 +2162,7 @@
       if (ch === true) paint();
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
-      if (sb) { inboxPull(sb); notesPull(sb); rcUpload(sb); }
+      if (sb) { inboxPull(sb); notesPull(sb); tinfoPull(sb); rcUpload(sb); }
       SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
@@ -2859,7 +2861,7 @@
   function drawSheet() {
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
-    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : itemSheet(item(S.sheet.id));
+    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
@@ -3091,7 +3093,7 @@
       if (hit(it.title, it.carrier, it.ref, it.place, flightNos(it), (it.legs || []).map(function (l) { return l.from + " " + l.to + " " + l.fromName + " " + l.toName; }).join(" "), (chapter(it.ch) || {}).name, KIND[it.kind]))
         out.push({ grp: "Bookings", title: it.title, sub: [fd(it.date), it.carrier !== "Not chosen yet" ? it.carrier : "", flightNos(it), it.ref].filter(Boolean).join(", "), icon: KIND_IC[it.kind], ch: it.ch, hint: needsAction(it) ? STATUS[it.status] : "", run: function () { openItem(it.id); } });
     });
-    todos().forEach(function (t) { if (!t.done && hit(t.text, t.note)) out.push({ grp: "Tasks", title: t.text, sub: t.due ? "Due " + fd(t.due) : "No date", icon: "check2", run: function () { if (t.item) openItem(t.item); else location.hash = "tasks"; } }); });
+    todos().forEach(function (t) { if (!t.done && hit(t.text, t.note)) out.push({ grp: "Tasks", title: t.text, sub: t.due ? "Due " + fd(t.due) : "No date", icon: "check2", run: function () { openTodo(t.id); } }); });
     if (T.packing) packItems().forEach(function (x) { if (hit(x.text, x.note, "packing pack")) out.push({ grp: "Packing", title: x.text, sub: (x.done ? "Ticked. " : "") + (PK_TAG[x.tag] || ""), icon: "bag", run: function () { go("packing/" + x.grp); } }); });
     INFO_SECTIONS.forEach(function (s) { if (hit(s[1], "info")) out.push({ grp: "Info", title: s[1], icon: s[2], run: function () { go("info/" + s[0]); } }); });
     return actions.filter(function (a) { return hit(a[0]); }).map(function (a) { return { grp: "Actions", title: a[0], icon: a[1], run: a[2] }; }).concat(out).slice(0, 40);
@@ -5248,6 +5250,60 @@
       var title = ahead ? "Tomorrow: " + str(x.title).replace(/\s+today$/i, "") : str(x.title);
       return group(title.slice(0, 80), null, list(rows), "note", str(b.foot || b.sub).slice(0, 300) || null, (activeChapter() || {}).id || null);
     });
+  }
+
+  /* ---------- to-do details (Dec 2026): tap a to-do to see exactly what to do ----------
+     The steps live in Supabase (table todo_info), never in this public code, with an optional tick set on the
+     server so it reaches both phones. Saved on the phone, so they show offline. A to-do with no saved steps,
+     like one added later, gets them from its own note and its booking. */
+  var TINFO = { map: {}, at: 0 };
+  try { var ti0 = JSON.parse(localStorage.getItem("wt-tinfo") || "null"); if (ti0 && ti0.map && typeof ti0.map === "object") TINFO.map = ti0.map; } catch (e) { /* ignore */ }
+  function tinfoPull(c) {
+    if (Date.now() - TINFO.at < 300000) return;
+    TINFO.at = Date.now();
+    supaRpc(c, "todo_info_pull", { p_key: c.key }).then(function (rows) {
+      var next = {};
+      (rows || []).slice(0, 300).forEach(function (r) {
+        if (!r || typeof r.id !== "string") return;
+        next[r.id] = { steps: (Array.isArray(r.steps) ? r.steps : []).filter(function (s) { return typeof s === "string" && s; }).slice(0, 12).map(function (s) { return s.slice(0, 400); }), done: typeof r.done === "boolean" ? r.done : null, note: str(r.done_note).slice(0, 300) };
+      });
+      var was = JSON.stringify(TINFO.map);
+      TINFO.map = next;
+      try { localStorage.setItem("wt-tinfo", JSON.stringify({ map: next })); } catch (e) { /* ignore */ }
+      if (was !== JSON.stringify(next) && !typing(document.activeElement)) { paint(); if (S.sheet && S.sheet.t === "todo") drawSheet(); }
+    }, function () { TINFO.at = 0; /* details are optional */ });
+  }
+  function openTodo(id) { S.sheet = { t: "todo", id: id }; showSheet(); }
+  function siteName(u) { return str(u).replace(/^https?:\/\/(www\.)?/i, "").replace(/[\/?#].*$/, ""); }
+  function todoSteps(t) {
+    var ti = TINFO && TINFO.map[t.id];
+    if (ti && ti.steps.length) return ti.steps;
+    var it = t.item ? item(t.item) : null, s = [];
+    if (t.note) s.push(t.note);
+    if (it) {
+      s.push("It is for " + it.title + (it.date ? ", " + fd(it.date) : "") + ".");
+      if (it.ref) s.push("Booking ref " + it.ref + ".");
+      if (it.site) s.push((it.status === "tobook" ? "Book it on " : "Manage it on ") + siteName(it.site) + ".");
+    }
+    return s;
+  }
+  function todoSheet(id) {
+    var t = todos().filter(function (x) { return x.id === id; })[0];
+    if (!t) return [shead("check2", "trip", "This to-do is gone")];
+    var it = t.item ? item(t.item) : null, ti = TINFO && TINFO.map[t.id], ch = it ? it.ch : (activeChapter() || {}).id || "trip";
+    var who = t.who && t.who !== ME ? (t.who === "Both" ? "Both of us" : t.who) : "Just me";
+    var late = !t.done && t.due && t.due < toIso(today());
+    var kids = [shead("check2", ch, t.text, [t.due ? (late ? "Late, was due " : "Do by ") + fd(t.due) : null, who].filter(Boolean).join(", "))];
+    var steps = todoSteps(t);
+    kids.push(group("What to do", null, h("div", { class: "list td-box" }, steps.length
+      ? h("ol", { class: "td-steps" }, steps.map(function (s) { return h("li", null, s); }))
+      : h("p", { class: "td-none" }, "No more details in the trip data yet."))));
+    kids.push(list([h("label", { class: "cell has-check", for: "tds-" + t.id },
+      h("input", { type: "checkbox", class: "ck", id: "tds-" + t.id, checked: t.done, "aria-label": t.text, onchange: function (e) { setTask(t, e.target.checked); setTimeout(drawSheet, 60); } }),
+      h("span", null, h("span", { class: "tt" }, t.done ? "Ticked off" : "Tick it off"), t.done && ti && ti.note && ti.done === true ? h("span", { class: "st" }, ti.note) : null),
+      h("span"))]));
+    if (it) kids.push(group("Booking", null, list([cell({ lead: tile(KIND_IC[it.kind] || "doc", it.ch), title: it.title, sub: [it.date ? fd(it.date) : null, it.ref || null].filter(Boolean).join(", ") || null, onclick: function () { openItem(it.id); } })])));
+    return kids;
   }
 
   /* ---------- booking emails forwarded to your Resend address land here ---------- */
