@@ -1084,74 +1084,17 @@
 
   /* ---------- start the trip app ---------- */
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); }); }
-  /* Pull down from the top of any page to check for an update, like Mail. A new app version or new trip data
-     reloads the app (same as "Get the newest version"); otherwise it says you are up to date. */
-  function pullToUpdate(cfg) {
-    if (pullToUpdate.on) return; pullToUpdate.on = true;
-    var ind = document.createElement("div"); ind.className = "ptr"; ind.setAttribute("aria-hidden", "true");
-    ind.innerHTML = '<i class="ptr-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path class="pa" d="M12 5v13M6 12l6 6 6-6"/><path class="ps" d="M20 12a8 8 0 1 1-3-6.2"/><path class="pk" d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span class="ptr-t">Pull to update</span>';
-    document.body.appendChild(ind);
-    var live = document.createElement("span"); live.className = "pin-live"; live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
-    var t = ind.querySelector(".ptr-t"), y0 = null, x0 = 0, pull = 0, busy = false, armed = false, MAX = 120, GO = 72;
-    function blocked(el) {
-      if (document.querySelector("dialog[open], .lock") || document.getElementById("shell").hidden) return true;
-      return !!(el && el.closest && el.closest(".mapbox, .g-dock, .g-log, input, textarea, select, .tabs, .dests, .chips, [data-noptr]"));
-    }
-    // the page itself follows the finger, and the pill sits in the gap it opens above, like Mail
-    var page = [document.getElementById("view"), document.querySelector(".top")];
-    function movePage(p, anim) {
-      page.forEach(function (el) {
-        if (!el) return;
-        el.classList.toggle("ptr-back", !!anim);
-        el.style.transform = p > 0 ? "translate3d(0," + p.toFixed(1) + "px,0)" : "";
-      });
-    }
-    function show(p, still) {
-      if (!still) movePage(p, ind.classList.contains("back"));
-      ind.style.transform = "translate3d(-50%," + (still ? p - 56 : Math.max(p / 2 - 20, p - 56)).toFixed(1) + "px,0)";
-      ind.style.opacity = String(Math.min(1, p / 40));
-      ind.style.setProperty("--turn", Math.min(1, p / GO) * 180 + "deg");
-      var a = p >= GO; if (a !== armed) { armed = a; ind.classList.toggle("armed", a); t.textContent = a ? "Release to update" : "Pull to update"; if (a && navigator.vibrate) navigator.vibrate(8); }
-    }
-    function reset() { ind.classList.add("back"); ind.classList.remove("armed", "spin", "ok"); armed = false; show(0); setTimeout(function () { ind.classList.remove("back"); t.textContent = "Pull to update"; }, 300); }
-    document.addEventListener("touchstart", function (e) {
-      if (busy || e.touches.length !== 1 || window.scrollY > 0 || blocked(e.target)) { y0 = null; return; }
-      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pull = 0;
-    }, { passive: true });
-    document.addEventListener("touchmove", function (e) {
-      if (y0 === null) return;
-      var dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
-      if (pull === 0 && (dy <= 0 || dx > dy || window.scrollY > 0)) { if (dy < 0 || dx > 10) y0 = null; return; }
-      if (e.cancelable) e.preventDefault(); // stop the page bouncing while pulling
-      pull = Math.min(MAX, dy * 0.55); show(pull);
-    }, { passive: false });
-    function end() {
-      if (y0 === null) return; y0 = null;
-      if (!armed) { reset(); return; }
-      busy = true; ind.classList.add("spin", "back"); show(GO); t.textContent = "Checking…"; live.textContent = "Checking for updates";
-      var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
-      reg.then(function (r) { return r && r.update(); }).catch(function () {})
-        .then(function () { return fetch("config.json", { cache: "no-store" }); })
-        .then(function (r) { return r.json(); })
-        .then(function (c) {
-          if (newer(c, cfg)) {
-            t.textContent = "Updating…"; live.textContent = "Updating";
-            hardUpdate().then(function (ok) { if (!ok) { ind.classList.remove("spin"); t.textContent = "Almost there. Try again in a minute"; setTimeout(function () { busy = false; reset(); }, 1800); } });
-            return;
-          }
-          ind.classList.remove("spin"); ind.classList.add("ok"); t.textContent = "You're up to date"; live.textContent = "You're up to date";
-          setTimeout(function () { busy = false; reset(); }, 1100);
-        })
-        .catch(function () { ind.classList.remove("spin"); t.textContent = "No internet right now"; setTimeout(function () { busy = false; reset(); }, 1400); });
-    }
-    /* Every 5 seconds while the app is open and has signal, a look at config.json (under 1 KB) for a new version or
-       new trip data. When there is one, it is saved on this phone first, then put in place the next moment you
-       aren't doing anything: no card or sheet open, no typing, no touch for 3 seconds. You stay on the same page
-       at the same spot, with no opening screen and no Face ID. */
+  /* Updates arrive by themselves (Dec 14 2026, Bob: the pull down to check for updates isn't needed any more, so it
+     is gone). Every 5 seconds while the app is open and has signal, a look at config.json (under 1 KB) for a new
+     version or new trip data. When there is one, it is saved on this phone first, then put in place the next moment
+     you aren't doing anything: no card or sheet open, no typing, no touch for 3 seconds. You stay on the same page
+     at the same spot, with no opening screen and no Face ID. Coming back to the app checks at once. */
+  function autoUpdate(cfg) {
+    if (autoUpdate.on) return; autoUpdate.on = true;
     var lastTouch = Date.now(), pending = false, polling = false;
     ["touchstart", "keydown", "pointerdown", "scroll"].forEach(function (n) { document.addEventListener(n, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
     function idle() {
-      if (Date.now() - lastTouch < 3000 || busy || y0 !== null) return false;
+      if (Date.now() - lastTouch < 3000) return false;
       if (document.querySelector("dialog[open], .lock, .pg-wrap, .sheet.open, .menu.open, [data-busy]")) return false;
       var a = document.activeElement;
       return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !(a && a.isContentEditable);
@@ -1161,7 +1104,7 @@
       setTimeout(function () { applyWhenIdle(v); }, 1000);
     }
     var nextTry = 0, wait = 20000;
-    setInterval(function () {
+    function look() {
       if (pending || polling || Date.now() < nextTry || document.visibilityState !== "visible" || !navigator.onLine) return;
       polling = true;
       fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
@@ -1173,21 +1116,9 @@
           pending = false; nextTry = Date.now() + wait; wait = Math.min(wait * 2, 300000);
         });
       }).catch(function () {}).then(function () { polling = false; });
-    }, 5000);
-    // coming back to the app: quietly check for a new version and offer it on the same pill
-    var lastCheck = Date.now();
-    document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState !== "visible" || busy || Date.now() - lastCheck < 60000 || !navigator.onLine) return;
-      lastCheck = Date.now();
-      fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
-        if (!newer(c, cfg)) return;
-        busy = true; ind.classList.add("back", "avail", "armed"); show(GO, true); t.textContent = "Update ready · tap to load";
-        ind.onclick = function () { t.textContent = "Updating…"; ind.classList.add("spin"); hardUpdate().then(function (ok) { if (!ok) { ind.classList.remove("spin", "avail"); ind.onclick = null; t.textContent = "Almost there. Try again in a minute"; setTimeout(function () { busy = false; reset(); }, 1800); } }); };
-        setTimeout(function () { if (!ind.classList.contains("spin")) { ind.classList.remove("avail"); ind.onclick = null; busy = false; reset(); } }, 8000);
-      }).catch(function () {});
-    });
-    document.addEventListener("touchend", end, { passive: true });
-    document.addEventListener("touchcancel", function () { if (y0 !== null) { y0 = null; reset(); } }, { passive: true });
+    }
+    setInterval(look, 5000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") look(); });
   }
   function start(bundle, cfg, key, quick) {
     VKEY = key; delete key.raw;
@@ -1208,7 +1139,7 @@
       } };
       if (quick === "quiet") quietIn(); else if (quick) revealApp(); else bootOut();
       document.getElementById("shell").hidden = false;
-      pullToUpdate(cfg);
+      autoUpdate(cfg);
       versionTag(cfg);
       setTimeout(autoSave, quick === "quiet" ? 2000 : 60000);
       return loadScript("app.js?v=" + (cfg.v || ""));

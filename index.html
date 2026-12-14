@@ -1322,20 +1322,6 @@ body::before { transition: none; }
 .pf-strip { padding-bottom: 4px; }
 .pf-all { text-decoration: none; background: var(--fill); }
 @media (min-width: 960px) { .pfeat { margin-top: 22px; } }
-/* ---------- pull to update: a small glass pill drops from the top ---------- */
-.ptr { position: fixed; z-index: 40; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 6px); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 6px;
-  border-radius: 999px; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; will-change: transform, opacity;
-  transform: translate3d(-50%, -56px, 0); background: color-mix(in srgb, #0B2A1C 92%, transparent); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .18), 0 10px 26px -8px rgba(6, 30, 18, .45); }
-.ptr.back { transition: transform .32s var(--spring), opacity .25s; }
-.ptr-ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: #fff; transition: background-color .2s, color .2s; }
-.ptr-ic svg { width: 16px; height: 16px; transform: rotate(var(--turn, 0deg)); transition: transform .08s linear; }
-.ptr.armed .ptr-ic, .ptr.spin .ptr-ic, .ptr.ok .ptr-ic { background: var(--lime, #C9F27A); color: #0E3B27; }
-.ptr.spin .ptr-ic svg { animation: ptrspin .8s linear infinite; }
-.ptr .ps, .ptr .pk, .ptr.spin .pa, .ptr.ok .pa, .ptr.ok .ps { display: none; }
-.ptr.spin .ps, .ptr.ok .pk { display: inline; }
-.ptr.ok .ptr-ic svg { transform: none; }
-@keyframes ptrspin { to { transform: rotate(360deg); } }
-@media (min-width: 960px) { .ptr { left: calc(50% + 124px); } }
 /* ---------- opening, Dec 2026: logo splash, lock screen that settles in, and a lift-away into the app ---------- */
 .boot { z-index: 60; color: rgba(255, 255, 255, .7); font: 600 15px/1 var(--font); letter-spacing: .02em; align-content: center; justify-items: center; gap: 18px;
   background: radial-gradient(80% 55% at 15% 0%, rgba(92, 201, 139, .45), transparent 60%), radial-gradient(70% 50% at 100% 35%, rgba(201, 242, 122, .18), transparent 60%), radial-gradient(90% 60% at 30% 105%, rgba(15, 138, 85, .5), transparent 60%), #06170F; }
@@ -1357,10 +1343,7 @@ body.app-enter .tabs { translate: 0 24px; }
 body.app-in #view, body.app-in .top, body.app-in .tabs { opacity: 1; transition: opacity .5s ease .08s, transform .8s var(--spring) .04s, translate .8s var(--spring) .12s; }
 body.app-in #view { transform: none; }
 body.app-in .tabs { translate: 0 0; }
-.ptr.avail { pointer-events: auto; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .lock-card > *, .lock-profs .lock-prof { animation: none; } .lock, body.app-in #view, body.app-in .top, body.app-in .tabs { transition: opacity .2s; } body.app-enter #view, body.app-enter .tabs { transform: none; translate: none; } }
-/* pull to update: the page moves with the finger, springs back after */
-#view.ptr-back, .top.ptr-back { transition: transform .45s var(--spring); }
 /* ---------- profile picker, Dec 2026: quieter and more refined. Small mark, serif title, two large portrait
    avatars with a soft glass ring, no boxes; the globe lines drift slowly behind ---------- */
 .lock::before { animation: globedrift 120s linear infinite; }
@@ -2082,7 +2065,7 @@ html.booting, html.booting body { background: #0D1A2B; }
 .lock { background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .26), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .2), transparent 62%),
   linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
 </style>
-<link rel="preload" href="app.js?v=22e22e9ba8" as="script">
+<link rel="preload" href="app.js?v=04cf2d59c2" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2096,6 +2079,6 @@ html.booting, html.booting body { background: #0D1A2B; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=22e22e9ba8"></script>
+<script src="shell.js?v=04cf2d59c2"></script>
 </body>
 </html>
