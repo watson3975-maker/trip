@@ -9,7 +9,7 @@ struct CapacitorApp: App {
         WindowGroup {
             ZStack {
                 // the same evergreen as the launch screen and the web page's first frame, so opening never flashes white
-                Color(red: 0.0235, green: 0.0902, blue: 0.0588).ignoresSafeArea()
+                Color(red: 0.0510, green: 0.1020, blue: 0.1686).ignoresSafeArea()
                 CapacitorView()
                     .ignoresSafeArea()
             }

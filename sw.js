@@ -2,10 +2,10 @@
 // phone's copy straight away; a few seconds later all of them are fetched again together, so the next opening
 // is current. Update checks (no-store) always ask the network and never change the saved copy on their own.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-a0d6f6f2f3-25871da390af';
+const CACHE = 'eoytrip-b3d7555ed8-25871da390af';
 const FILES = 'eoytrip-files';
-const SHELL = ['./', 'index.html', 'shell.js?v=a0d6f6f2f3', 'app.js?v=a0d6f6f2f3', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
-  'manifest.webmanifest', 'boot.jpg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
+const SHELL = ['./', 'index.html', 'shell.js?v=b3d7555ed8', 'app.js?v=b3d7555ed8', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
+  'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const GROUP = ['./', 'index.html', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const V = CACHE.split('-')[1];
 let refreshing = null, lastRefresh = 0;

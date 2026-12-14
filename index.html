@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script>try { var q = JSON.parse(sessionStorage.getItem("wt-quiet") || "null"); if (q && q.quiet && Date.now() - q.at < 20000) document.documentElement.className = "quiet"; } catch (e) {}</script>
-<style>html.booting, html.booting body { background: #06170F; }</style>
+<style>html.booting, html.booting body { background: #0D1A2B; }</style>
 <style>html.quiet #boot { display: none; }</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>World Tour</title>
@@ -13,8 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="World Tour">
-<meta name="theme-color" content="#D6E7DC" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#06180F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0C0E" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -1367,7 +1367,7 @@ body.app-in .tabs { translate: 0 0; }
 @keyframes globedrift { to { rotate: 360deg; } }
 .lock-card.choose { max-width: 360px; gap: 0; }
 .lock-card.choose > img { width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 22px; box-shadow: 0 14px 34px rgba(0, 0, 0, .4), 0 0 0 .5px rgba(255, 255, 255, .14); }
-.lock-card .lock-eyebrow { font: 700 11px/1 var(--font); letter-spacing: .28em; text-transform: uppercase; color: var(--lime, #C9F27A); opacity: .85; margin-bottom: 10px; }
+.lock-card .lock-eyebrow { font: 700 11px/1 var(--font); letter-spacing: .28em; text-transform: uppercase; color: rgba(255, 255, 255, .62); margin-bottom: 10px; }
 .lock-card.choose h1 { font-size: 40px; letter-spacing: -.025em; line-height: 1.05; }
 .lock-card.choose > p { margin-top: 10px; font-size: 16px; color: rgba(255, 255, 255, .62); letter-spacing: .005em; }
 .lock-card.choose .lock-profs { grid-template-columns: repeat(2, 128px); justify-content: center; gap: 28px; margin-top: 44px; }
@@ -1921,74 +1921,76 @@ dialog.taxi:not([open]) { display: none; }
 .sp-scan .ic svg { width: 18px; height: 18px; }
 .sp-scan:disabled { opacity: .6; }
 
-/* ---------- RICH, Dec 14 2026 (Bob: the white look was bland). A deep, colourful ground under the whole app with a
-   glow in each tab's own colour, glassy cards that let it show through, titles in a colour gradient and bright
-   shortcut tiles. No blur on the cards, so it costs the phone nothing extra while scrolling. ---------- */
-:root { --bg: #DFEAE2; --tabc: #0F8A55;
-  --card-rich: rgba(255, 255, 255, .7); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(12, 60, 36, .08);
-  --card-shadow: 0 1px 2px rgba(12, 40, 24, .05), 0 14px 34px -14px rgba(12, 60, 36, .28); }
-body[data-view="today"] { --tabc: #0F8A55; } body[data-view="trip"], body[data-view="tasks"] { --tabc: #0A8C99; }
-body[data-view="wallet"] { --tabc: #4F5FE0; } body[data-view="money"] { --tabc: #C98410; } body[data-view="info"] { --tabc: #E2553D; }
+/* ---------- SLEEK, Dec 14 2026 (Bob: the coloured banners on each tab look ugly; he wants modern, sleek, subtle
+   colour that still looks nice). Replaces the "rich" look from earlier the same day. A calm, warm ground with one
+   faint wash of the tab's colour at the top, plain cards with a hairline edge and a soft shadow, big plain titles
+   with no banner, and each tab's colour, muted, only on small things: the date line, the active tab, icons. ---------- */
+:root { --bg: #F4F3EF; --tabc: #2F6F5E; --card-rich: #FFFFFF; --hair: rgba(24, 26, 32, .08);
+  --card-edge: 0 0 0 .5px var(--hair); --card-shadow: 0 1px 2px rgba(24, 26, 32, .04), 0 10px 28px -16px rgba(24, 26, 32, .18); }
+body[data-view="today"] { --tabc: #2F6F5E; } body[data-view="trip"], body[data-view="tasks"] { --tabc: #2E6A84; }
+body[data-view="wallet"] { --tabc: #5560A6; } body[data-view="money"] { --tabc: #95712F; } body[data-view="info"] { --tabc: #9E5948; }
 body::before, body[data-view="today"]::before { opacity: 1; height: auto; bottom: 0;
-  background:
-    radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 38%, transparent), transparent 72%),
-    radial-gradient(75% 42% at 100% 4%, rgba(201, 242, 122, .6), transparent 70%),
-    radial-gradient(80% 45% at 0% 78%, rgba(98, 190, 214, .26), transparent 70%),
-    radial-gradient(85% 50% at 100% 100%, rgba(255, 190, 140, .34), transparent 70%),
-    linear-gradient(180deg, #D6E7DC 0%, #E4ECE3 45%, #EDE8DC 100%); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #030C08;
-  --card-rich: rgba(22, 40, 30, .72); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 0 .5px rgba(255, 255, 255, .07);
-  --card-shadow: 0 18px 40px -18px rgba(0, 0, 0, .7); }
-  :root:not([data-theme="light"]) body[data-view="today"] { --tabc: #3DD68C; } :root:not([data-theme="light"]) body[data-view="trip"] { --tabc: #33C3CE; }
-  :root:not([data-theme="light"]) body[data-view="wallet"] { --tabc: #8C98FF; } :root:not([data-theme="light"]) body[data-view="money"] { --tabc: #F2B64A; }
-  :root:not([data-theme="light"]) body[data-view="info"] { --tabc: #FF8A6E; }
-  :root:not([data-theme="light"]) body::before { background:
-    radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 26%, transparent), transparent 72%),
-    radial-gradient(70% 40% at 100% 4%, rgba(201, 242, 122, .13), transparent 70%),
-    radial-gradient(80% 45% at 0% 80%, rgba(40, 150, 170, .16), transparent 70%),
-    radial-gradient(85% 50% at 100% 100%, rgba(90, 70, 200, .16), transparent 70%),
-    linear-gradient(180deg, #06180F 0%, #04100A 50%, #050A10 100%); } }
-:root[data-theme="dark"] { --bg: #030C08; --card-rich: rgba(22, 40, 30, .72); --card-edge: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 0 .5px rgba(255, 255, 255, .07); --card-shadow: 0 18px 40px -18px rgba(0, 0, 0, .7); }
-:root[data-theme="dark"] body::before { background: radial-gradient(95% 50% at 0% 0%, color-mix(in srgb, var(--tabc) 26%, transparent), transparent 72%), radial-gradient(70% 40% at 100% 4%, rgba(201, 242, 122, .13), transparent 70%), radial-gradient(85% 50% at 100% 100%, rgba(90, 70, 200, .16), transparent 70%), linear-gradient(180deg, #06180F, #050A10); }
+  background: radial-gradient(130% 34% at 50% -6%, color-mix(in srgb, var(--tabc) 9%, transparent), transparent 72%), linear-gradient(180deg, #F6F5F1 0%, #F2F1EC 100%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0B0C0E; --card-rich: #15171B; --hair: rgba(255, 255, 255, .07);
+  --card-shadow: 0 12px 30px -18px rgba(0, 0, 0, .8); }
+  :root:not([data-theme="light"]) body[data-view="today"] { --tabc: #7BB8A4; } :root:not([data-theme="light"]) body[data-view="trip"], :root:not([data-theme="light"]) body[data-view="tasks"] { --tabc: #7FB0C8; }
+  :root:not([data-theme="light"]) body[data-view="wallet"] { --tabc: #9AA2DE; } :root:not([data-theme="light"]) body[data-view="money"] { --tabc: #D2B072; }
+  :root:not([data-theme="light"]) body[data-view="info"] { --tabc: #D39A8A; }
+  :root:not([data-theme="light"]) body::before { background: radial-gradient(130% 34% at 50% -6%, color-mix(in srgb, var(--tabc) 10%, transparent), transparent 72%), linear-gradient(180deg, #0D0E11 0%, #0A0B0D 100%); } }
+:root[data-theme="dark"] { --bg: #0B0C0E; --card-rich: #15171B; --hair: rgba(255, 255, 255, .07); --card-shadow: 0 12px 30px -18px rgba(0, 0, 0, .8); }
+:root[data-theme="dark"] body::before { background: radial-gradient(130% 34% at 50% -6%, color-mix(in srgb, var(--tabc) 10%, transparent), transparent 72%), linear-gradient(180deg, #0D0E11, #0A0B0D); }
 body { background: var(--bg); }
 
-/* glassy cards over the colour */
+/* plain cards: a hairline and a soft shadow, no glass, no colour */
 .list, .tg-b, .month, .widget, .mapcard, .scrub, .legcard, .seg, .gseg { background: var(--card-rich); box-shadow: var(--card-edge), var(--card-shadow); }
 .tg-b { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .list .cell { background: transparent; }
 
-/* each tab opens on a coloured header card in its own colour, like the Today card: white serif title on top */
-.lt { position: relative; overflow: hidden; margin: 2px 0 8px; padding: 22px 20px 20px; border-radius: 28px; color: #fff; align-items: flex-end;
-  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tabc) 30%, #FFFFFF 25%), transparent 62%),
-    radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--tabc) 60%, #000 40%), transparent 70%),
-    linear-gradient(150deg, color-mix(in srgb, var(--tabc) 92%, #FFF) 0%, color-mix(in srgb, var(--tabc) 72%, #0B1A12) 100%);
-  box-shadow: 0 24px 46px -24px color-mix(in srgb, var(--tabc) 85%, #000), inset 0 1px 0 rgba(255, 255, 255, .25); }
-.lt::after { content: ""; position: absolute; right: -40px; top: -60px; width: 200px; height: 200px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 65%); }
-.lt h1 { color: #fff; text-shadow: 0 1px 12px rgba(0, 0, 0, .12); }
-.lt p { color: rgba(255, 255, 255, .84); }
-.lt .date { color: rgba(255, 255, 255, .9); }
-.lt .acts { position: relative; z-index: 1; }
-.lt .acts .btn, .lt .acts .btn.soft { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lt { background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--tabc) 40%, transparent), transparent 62%),
-    linear-gradient(150deg, color-mix(in srgb, var(--tabc) 55%, #0B1A12) 0%, color-mix(in srgb, var(--tabc) 25%, #050D09) 100%); } }
-:root[data-theme="dark"] .lt { background: linear-gradient(150deg, color-mix(in srgb, var(--tabc) 55%, #0B1A12) 0%, color-mix(in srgb, var(--tabc) 25%, #050D09) 100%); }
-/* plain list icons in forest green instead of grey */
-:root { --c-air: #1C7A52; --c2-air: #5CC98B; --c-trip: #1C7A52; }
-.gh h2 .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+/* tab titles: big and plain on the page, no banner; the small line above them takes the tab's muted colour */
+.lt h1 { color: var(--ink); letter-spacing: -.035em; }
+.lt .date { color: var(--tabc); }
+.tabs a[aria-current="page"] { color: var(--tabc); }
+.gh h2 .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
 
-/* shortcut tiles: each its own bright colour, white icon, soft glow */
-.tg-b { --tc: #0F8A55; --tc2: #5CC98B; }
-.tg-b[data-tc="taxi"] { --tc: #E08A00; --tc2: #FFC53D; } .tg-b[data-tc="bubble"] { --tc: #3D5BD9; --tc2: #7FA2FF; }
-.tg-b[data-tc="camera"] { --tc: #DB4F2F; --tc2: #FF9A6B; } .tg-b[data-tc="phone"] { --tc: #C81E3C; --tc2: #FF6B7D; }
-.tg-b[data-tc="plane"] { --tc: #6340D6; --tc2: #A88BFF; } .tg-b[data-tc="wifi"] { --tc: #0A8C99; --tc2: #4FD6D0; }
-.tg-i { width: 46px; height: 46px; border-radius: 15px; color: #fff; background: linear-gradient(150deg, var(--tc2), var(--tc));
-  box-shadow: 0 8px 18px -8px var(--tc), inset 0 1px 0 rgba(255, 255, 255, .4); }
+/* shortcut tiles: a soft tinted square with the icon in a muted colour */
+.tg-b { --tc: #2F6F5E; }
+.tg-b[data-tc="taxi"] { --tc: #A8772A; } .tg-b[data-tc="bubble"] { --tc: #4F5FA8; } .tg-b[data-tc="camera"] { --tc: #A65A44; }
+.tg-b[data-tc="phone"] { --tc: #A84556; } .tg-b[data-tc="plane"] { --tc: #6A58A6; } .tg-b[data-tc="wifi"] { --tc: #2E7480; }
+.tg-i { width: 44px; height: 44px; border-radius: 14px; color: var(--tc); background: color-mix(in srgb, var(--tc) 12%, var(--card-rich)); box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tg-i { color: color-mix(in srgb, var(--tc) 55%, #fff); background: color-mix(in srgb, var(--tc) 22%, var(--card-rich)); } }
+:root[data-theme="dark"] .tg-i { color: color-mix(in srgb, var(--tc) 55%, #fff); background: color-mix(in srgb, var(--tc) 22%, var(--card-rich)); }
 
-/* sheets sit on the same coloured ground */
-dialog.sh { background: linear-gradient(180deg, #DDEBE1 0%, #E9EDE4 55%, #EFEADF 100%); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) dialog.sh { background: linear-gradient(180deg, #0A2016 0%, #06120C 60%, #060B10 100%); } }
-:root[data-theme="dark"] dialog.sh { background: linear-gradient(180deg, #0A2016 0%, #06120C 60%, #060B10 100%); }
+/* Today's trip card keeps the place's colour, toned down and deepened so it reads calm rather than loud */
+.hero { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c2, var(--c)) 30%, transparent), transparent 60%),
+    linear-gradient(155deg, color-mix(in srgb, var(--c) 34%, #2B323D) 0%, color-mix(in srgb, var(--c) 20%, #161A22) 100%);
+  box-shadow: 0 18px 40px -22px rgba(16, 20, 28, .55), 0 0 0 .5px rgba(255, 255, 255, .06) inset; }
+.hero::before { background: radial-gradient(circle, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 65%); }
+.hero::after { opacity: .28; }
+
+/* the "now" card on Today, the shared costs card and the round buttons at the top: calm ink and slate, colour only as a hint */
+.now { background: radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--c2, var(--c)) 22%, transparent), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, var(--c, #2A8F96) 34%, #2A3240) 0%, color-mix(in srgb, var(--c, #2A8F96) 22%, #171C25) 100%);
+  box-shadow: 0 18px 40px -22px rgba(16, 20, 28, .55); }
+.splitc, .splitc.glass-hero { background: radial-gradient(110% 90% at 100% 0%, rgba(150, 196, 178, .14), transparent 62%), linear-gradient(155deg, #28322F 0%, #171D1C 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 18px 40px -22px rgba(16, 20, 28, .55); }
+.splitc.glass-hero::after { background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, 0) 38%); }
+.splitc .btn, .sp-btn.main { background: #F2F1EC; color: #171D1C; box-shadow: none; }
+.splitc .sp-bal.plus b, .splitc.t-plus .sp-v { color: #A9DCC4; }
+.sp-av, .sp-av.av-phil { background: #5E7C72; color: #fff; box-shadow: 0 0 0 2px #1F2725; }
+.sp-av + .sp-av, .sp-av.av-sam { background: #B08C6A; color: #fff; }
+/* one calm accent per tab for links, chips and the chosen part of a switch, instead of bright green everywhere */
+body[data-view] { --blue: var(--tabc); --accent: var(--tabc); --blue-bg: color-mix(in srgb, var(--tabc) 12%, transparent); }
+.top .nb.ask-btn, .top .nb.add { background: var(--ink); color: var(--bg); background-image: none; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .45); }
+.top .nb.ask-btn { background: var(--card-rich); color: var(--ink); box-shadow: var(--card-edge), 0 6px 16px -10px rgba(0, 0, 0, .3); }
+.lock-prof .av, .lock-card.choose .lock-prof .av { background: linear-gradient(150deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .06)); color: #fff;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 16px 34px -14px rgba(0, 0, 0, .6); }
+.lock-prof .av-sam, .lock-card.choose .lock-prof .av-sam { background: linear-gradient(150deg, rgba(255, 214, 180, .3), rgba(255, 214, 180, .08)); color: #fff; }
+
+/* the profile screen shows a small white plane, not the app icon */
+.lock-card img.lock-mark { width: 64px; height: 64px; padding: 18px; box-sizing: border-box; border-radius: 50%;
+  background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22), 0 14px 34px rgba(0, 0, 0, .3); }
+/* sheets sit on the same calm ground */
+dialog.sh { background: var(--bg); }
 .sbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* no close buttons on a phone: every sheet, ticket, viewer, card and the guide closes with a pull down
@@ -2007,11 +2009,42 @@ dialog.sh { background: linear-gradient(180deg, #DDEBE1 0%, #E9EDE4 55%, #EFEADF
   .sbar .row:has(> .x-btn:only-child), .pal-in .x-btn, .g-h .x-btn, .mc-h .x-btn, .pg-no.x-btn { display: none; }
   #mapcard .mc-h::after { content: ""; position: absolute; left: 50%; top: -8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--ter); }
 }
+
+/* ---------- OPENING, Dec 14 2026 (Bob: no logo and no green screen, not even for a moment) ----------
+   The first frame is a plain dusk sky, the same colour as the iPhone's own launch screen (#0D1A2B). A soft glow and
+   a few clouds fade into it. When the app is ready, a small plane crosses the screen with a bright trail, and the
+   sky parts along that trail, the top half lifting away and the bottom half falling away, to show the app. */
+html.booting, html.booting body { background: #0D1A2B; }
+.boot { display: block; overflow: hidden; background: #0D1A2B; color: rgba(255, 255, 255, .75); }
+.boot::before, .boot-cloud { position: absolute; pointer-events: none; opacity: 0; animation: skyin .9s ease .12s forwards; }
+.boot::before { content: ""; inset: 0;
+  background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .34), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .24), transparent 62%),
+    linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
+.boot-cloud { display: block; border-radius: 50%; filter: blur(14px);
+  background: radial-gradient(closest-side, rgba(226, 232, 255, .16), rgba(226, 232, 255, 0)); }
+.boot-cloud.c1 { width: 70vw; height: 12vh; left: -14vw; top: 22%; }
+.boot-cloud.c2 { width: 58vw; height: 10vh; right: -12vw; top: 48%; animation-delay: .3s; }
+.boot-cloud.c3 { width: 80vw; height: 14vh; left: 12vw; top: 74%; animation-delay: .45s; }
+@keyframes skyin { to { opacity: var(--sky-o, 1); } }
+.boot.split::before, .boot.split .boot-cloud { animation: none; opacity: var(--sky-o, 1); }
+.boot.split .boot-wait { display: none; }
+.boot .boot-wait { top: auto; bottom: calc(18% + env(safe-area-inset-bottom)); }
+.boot-bar { background: rgba(255, 255, 255, .12); }
+.boot-bar i { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent); }
+.boot.boot-msg { background: #0D1A2B; }
+.boot.boot-msg::before { display: none; }
+.boot-sky { position: fixed; left: 0; top: 0; z-index: 62; pointer-events: none; overflow: visible; }
+.boot-glow { stroke: rgba(255, 255, 255, .16); stroke-width: 12; stroke-linecap: round; filter: blur(3px); }
+.boot-trail { stroke: rgba(255, 255, 255, .92); stroke-width: 2.4; stroke-linecap: round; }
+.boot-plane path { fill: #fff; stroke: none; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .55)); }
+/* the profile screen sits in the same dusk sky, so the opening flows into it with no green */
+.lock { background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .26), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .2), transparent 62%),
+  linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
 </style>
-<link rel="preload" href="app.js?v=a0d6f6f2f3" as="script">
+<link rel="preload" href="app.js?v=b3d7555ed8" as="script">
 </head>
 <body>
-<div id="boot" class="boot"><img class="boot-bg" src="boot.jpg" alt=""><img class="boot-ic" src="icon-512.png" alt=""><div class="boot-wait"><b>World Tour</b><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
+<div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
 <div class="shell" id="shell" hidden>
   <aside class="side" id="side" aria-label="Sections"></aside>
   <header class="top"><div class="top-in" id="top"></div></header>
@@ -2022,6 +2055,6 @@ dialog.sh { background: linear-gradient(180deg, #DDEBE1 0%, #E9EDE4 55%, #EFEADF
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=a0d6f6f2f3"></script>
+<script src="shell.js?v=b3d7555ed8"></script>
 </body>
 </html>

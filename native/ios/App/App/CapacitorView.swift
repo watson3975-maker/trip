@@ -13,11 +13,11 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Opening the app: the launch picture stays on screen, over the web view, until the page has drawn its own copy of
-/// the same picture (the page then posts "launch"). So the logo never disappears between the launch screen and the page.
-/// If the page never says so (no internet on a first launch, an older saved page), the picture goes after 4 seconds.
+/// Opening the app: a plain dusk-blue cover stays on screen, over the web view, until the page has drawn its own
+/// first frame in the same colour (the page then posts "launch"), so nothing flashes between the launch screen and
+/// the page's plane opening. If the page never says so (no internet on a first launch), the cover goes after 4 seconds.
 class TripBridgeViewController: CAPBridgeViewController {
-    private var cover: UIImageView?
+    private var cover: UIView?
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -41,10 +41,9 @@ class TripBridgeViewController: CAPBridgeViewController {
     }
 
     override func viewDidLoad() {
-        let picture = UIImageView(image: UIImage(named: "Splash"))
-        picture.contentMode = .scaleAspectFill
-        picture.clipsToBounds = true
-        picture.backgroundColor = UIColor(red: 0.0235, green: 0.0902, blue: 0.0588, alpha: 1)
+        // a plain dusk-blue cover (no logo), the same colour as the launch screen and the page's first frame
+        let picture = UIView()
+        picture.backgroundColor = UIColor(red: 0.0510, green: 0.1020, blue: 0.1686, alpha: 1)
         picture.isUserInteractionEnabled = false
         picture.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(picture)
@@ -62,7 +61,7 @@ class TripBridgeViewController: CAPBridgeViewController {
     func dropCover() {
         guard let picture = cover else { return }
         cover = nil
-        // the page underneath shows the same picture, so a very short fade is enough to hide the seam
+        // the page underneath shows the same colour, so a very short fade is enough to hide the seam
         UIView.animate(withDuration: 0.12, animations: { picture.alpha = 0 }, completion: { _ in picture.removeFromSuperview() })
     }
 }

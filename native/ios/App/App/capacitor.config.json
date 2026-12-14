@@ -8,7 +8,7 @@
 	},
 	"ios": {
 		"limitsNavigationsToAppBoundDomains": true,
-		"backgroundColor": "#06170F"
+		"backgroundColor": "#0D1A2B"
 	},
 	"packageClassList": [
 		"NativeBiometricPlugin"

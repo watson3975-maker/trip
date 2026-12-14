@@ -5,20 +5,12 @@
 (function () {
   "use strict";
   var DBNAME = "eoytrip", FILES = "eoytrip-files";
-  var bootEl = document.getElementById("boot"), bootIc = bootEl.querySelector(".boot-ic"), bootBg = bootEl.querySelector(".boot-bg");
-  /* The page's first frame is a copy of the iPhone launch screen. Once that copy is on screen, the iPhone app takes
-     its own launch picture away (TripBridgeViewController), so the logo never blinks out between the two. */
-  (function painted() {
-    var told = false;
-    function dec(img) { return img && img.decode ? img.decode().catch(function () {}) : Promise.resolve(); }
-    function tell() {
-      if (told) return; told = true;
-      requestAnimationFrame(function () { requestAnimationFrame(function () {
-        try { window.webkit.messageHandlers.launch.postMessage(1); } catch (e) { /* not in the iPhone app, or an older build */ }
-      }); });
-    }
-    Promise.all([dec(bootBg), dec(bootIc)]).then(tell); setTimeout(tell, 1500);
-  })();
+  var bootEl = document.getElementById("boot");
+  /* The page's first frame is the same plain sky colour as the iPhone launch screen. Once it is on screen, the
+     iPhone app takes its own launch cover away (TripBridgeViewController), so there is no seam between the two. */
+  requestAnimationFrame(function () { requestAnimationFrame(function () {
+    try { window.webkit.messageHandlers.launch.postMessage(1); } catch (e) { /* not in the iPhone app, or an older build */ }
+  }); });
   function bootMsg(text) { bootEl.hidden = false; bootEl.className = "boot boot-msg"; bootEl.textContent = text; }
   /* the splash fades into whatever comes next instead of vanishing */
   function bootOut() {
@@ -260,7 +252,8 @@
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
     function head(sub) {
       card.replaceChildren(); card.classList.remove("pin", "busy", "shake", "choose");
-      var img = el("img"); img.src = "icon-180.png"; img.alt = "";
+      var img = el("img", "lock-mark"); img.alt = "";
+      img.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" transform="rotate(45 12 12)" d="' + PLANE + '"/></svg>');
       card.append(img, el("h1", null, "World Tour"), el("p", null, sub));
     }
     function chooser() {
@@ -463,23 +456,10 @@
     bootToLock(wrap);
   }
 
-  /* Opening to the profile screen: the launch logo glides into the logo's place on that screen while the launch
-     picture fades away behind it. One move of about half a second. */
+  /* Opening to the profile screen: the same flight as opening straight into the app, with the profile screen underneath */
   function bootToLock(wrap) {
     if (bootEl.hidden) return;
-    var target = wrap.querySelector(".lock-card > img:first-child");
-    if (!target || !bootIc || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { bootOut(); return; }
-    wrap.classList.add("from-boot");
-    requestAnimationFrame(function () {
-      var a = bootIc.getBoundingClientRect(), b = target.getBoundingClientRect();
-      if (!a.width || !b.width) { wrap.classList.add("landed"); bootOut(); return; }
-      var dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
-      bootEl.classList.add("boot-fly");
-      bootIc.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0) scale(" + (b.width / a.width).toFixed(4) + ")";
-      setTimeout(function () {
-        wrap.classList.add("landed"); bootEl.hidden = true; bootEl.classList.remove("boot-fly"); bootIc.style.transform = "";
-      }, 520);
-    });
+    if (!(PLANE_ON && flyOut(wrap))) bootOut();
   }
   /* Opening straight into the app: the app draws underneath the launch picture, then the logo swells and fades
      while the picture lifts away. The app itself stays still, so the phone only animates one flat layer. */
@@ -514,93 +494,98 @@
       }); });
     })();
   }
-  /* The opening flight (Dec 13 2026): the little plane on the logo takes off. It leaves the logo, swings out and
-     climbs off the top right of the screen, growing as it comes closer, with a dotted trail behind it like the one
-     on the logo. The launch picture lifts away while it flies, so the app is there when the plane has gone.
-     About 0.9 s, all on the phone's graphics layer, after Face ID and after the app has drawn. */
-  var PLANE_ON = true; /* switched on once the flight is tuned */
+  var PLANE_ON = true;
   var PLANE = "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z";
-  function flyOut() {
+  /* The opening (Dec 14 2026; Bob: no logo, no green screen, "maybe just a plane going through"). A small white plane
+     crosses the dusk sky from lower left to upper right on a gentle curve, drawing a bright trail. Behind it the sky
+     splits along the trail: the top half lifts away up and to the left, the bottom half drops away down and to the
+     right, and the app (or the profile screen) settles into place underneath. About 1.3 seconds. */
+  function flyOut(under) {
     var root = document.documentElement;
-    if (!bootIc || !bootEl.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return false;
-    var r = bootIc.getBoundingClientRect(), W = innerWidth, H = innerHeight;
-    if (!r.width || !W) return false;
-    var NS = "http://www.w3.org/2000/svg", T = 900;
+    if (!bootEl.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return false;
+    var W = innerWidth, H = innerHeight;
+    if (!W || !H) return false;
+    var NS = "http://www.w3.org/2000/svg", T = 980, SPLIT = 360, PART = 880;
     function el(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); return n; }
-    // the plane on the logo sits right of the globe, a little below the middle, flying up and to the right
-    var x0 = r.left + r.width * .83, y0 = r.top + r.height * .47;
-    var P = [[x0, y0], [x0 + W * .24, y0 + H * .06], [W * .92, H * .2], [W * 1.22, -H * .12]];
+    // the flight path runs past both edges, so the cut always crosses the whole screen
+    var P = [[-W * .18, H * .74], [W * .3, H * .62], [W * .64, H * .44], [W * 1.18, H * .24]];
     function at(u) {
       var v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u;
       return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]];
     }
-    var N = 36, pts = [], lens = [0];
+    var N = 40, pts = [], lens = [0];
     for (var i = 0; i <= N; i++) { pts.push(at(i / N)); if (i) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
     var L = lens[N], d = "M" + pts.map(function (q) { return q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("L");
+    // the sky's two halves: the boot screen itself keeps the top, a copy of it takes the bottom
+    var pad = Math.hypot(W, H);
+    var line = pts.map(function (q) { return q[0].toFixed(1) + "px " + q[1].toFixed(1) + "px"; });
+    var topClip = "polygon(" + [-pad + "px " + -pad + "px", W + pad + "px " + -pad + "px"].concat(line.slice().reverse()).join(",") + ")";
+    // the bottom half reaches 2px past the cut, so no hairline shows along the seam before the halves move
+    var ex = P[3][0] - P[0][0], ey = P[3][1] - P[0][1], el2 = Math.hypot(ex, ey), ox = ey / el2 * 2, oy = -ex / el2 * 2;
+    var lineB = pts.map(function (q) { return (q[0] + ox).toFixed(1) + "px " + (q[1] + oy).toFixed(1) + "px"; });
+    var botClip = "polygon(" + lineB.concat([W + pad + "px " + (H + pad) + "px", -pad + "px " + (H + pad) + "px"]).join(",") + ")";
+    var skyO = 1;
+    try { skyO = +getComputedStyle(bootEl, "::before").opacity; if (!(skyO >= 0)) skyO = 1; } catch (e) { /* ignore */ }
+    // the trail and the plane, above both halves
     var sky = el("svg", { class: "boot-sky", width: W, height: H, viewBox: "0 0 " + W + " " + H, "aria-hidden": "true" });
-    var mask = el("mask", { id: "boot-trail-m", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
-    var reveal = el("path", { d: d, fill: "none", stroke: "#fff", "stroke-width": 14, "stroke-linecap": "round", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
-    mask.appendChild(reveal); sky.appendChild(mask);
-    var trail = el("path", { class: "boot-trail", d: d, fill: "none", mask: "url(#boot-trail-m)" });
-    sky.appendChild(trail);
-    var size = r.width * .2, plane = el("g", { class: "boot-plane" });
-    var shape = el("path", { d: PLANE, transform: "translate(-12 -12)" });
-    plane.appendChild(shape); sky.appendChild(plane);
+    var glow = el("path", { class: "boot-glow", d: d, fill: "none", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
+    var trail = el("path", { class: "boot-trail", d: d, fill: "none", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
+    var plane = el("g", { class: "boot-plane" }), shape = el("path", { d: PLANE, transform: "translate(-12 -12)" });
+    [glow, trail].forEach(function (pth) { pth.style.strokeDasharray = L.toFixed(1) + "px " + L.toFixed(1) + "px"; pth.style.strokeDashoffset = L.toFixed(1) + "px"; });
+    plane.appendChild(shape); sky.appendChild(glow); sky.appendChild(trail); sky.appendChild(plane);
     document.body.appendChild(sky);
-    // the plane: faster and faster along the curve, turning with it, from logo size to about four times that
-    var ease = function (t) { return .22 * t + .78 * t * t; }, frames = [], trailFrames = [];
-    for (var k = 0; k <= 24; k++) {
-      var t = k / 24, u = ease(t), j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
+    // the plane eases in from off screen, crosses fastest in the middle and grows a little as it comes closer
+    var ease = function (t) { return .3 * t + .7 * (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2); };
+    var frames = [], trailFrames = [], size = Math.max(22, Math.min(34, W * .075));
+    for (var k = 0; k <= 30; k++) {
+      var t = k / 30, u = Math.max(0, Math.min(1, ease(t))), j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
       var x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, y = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
       var ang = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]) * 180 / Math.PI + 90;
-      var sc = size / 24 * (1 + 4 * Math.pow(u, 1.2));
+      var sc = size / 24 * (.9 + .45 * u);
       frames.push({ offset: t, transform: "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + ang.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")" });
-      trailFrames.push({ offset: t, strokeDashoffset: (L - (lens[j] + (lens[j + 1] - lens[j]) * f)).toFixed(1) });
+      trailFrames.push({ offset: t, strokeDashoffset: (L - (lens[j] + (lens[j + 1] - lens[j]) * f)).toFixed(1) + "px" });
     }
     plane.style.transformOrigin = "0 0";
     var flight = plane.animate(frames, { duration: T, fill: "forwards" });
-    reveal.animate(trailFrames, { duration: T, fill: "forwards" });
-    trail.animate([{ opacity: 1 }, { opacity: 1, offset: .62 }, { opacity: 0 }], { duration: T + 150, fill: "forwards" });
-    // The logo lets go of its plane and sinks back softly into the dark (Dec 13 2026, Bob: no more logo pop), while the
-    // screen opens behind the plane: a round window that follows it and widens until the whole app shows, edged
-    // with a faint lime ring. The app itself settles from a touch larger into place underneath.
+    trail.animate(trailFrames, { duration: T, fill: "forwards" });
+    glow.animate(trailFrames, { duration: T, fill: "forwards" });
+    sky.animate([{ opacity: 1 }, { opacity: 1, offset: .55 }, { opacity: 0 }], { duration: T + 260, fill: "forwards" });
+    // the split: the two halves move apart at right angles to the trail, slowly at first, then sweeping away
     bootEl.style.pointerEvents = "none";
-    bootIc.animate([{ transform: "scale(1)", opacity: 1, filter: "blur(0px)" }, { transform: "scale(.9)", opacity: 0, filter: "blur(10px)" }],
-      { duration: 560, easing: "cubic-bezier(.33,0,.2,1)", fill: "forwards" });
-    var wait = bootEl.querySelector(".boot-wait");
-    if (wait) wait.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
-    var shellEl = document.getElementById("shell");
-    if (shellEl && shellEl.animate) shellEl.animate([{ transform: "scale(1.04)", opacity: .55 }, { transform: "scale(1)", opacity: 1 }],
-      { duration: 1050, delay: 120, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
-    var st = bootEl.style, canMask = "webkitMaskImage" in st || "maskImage" in st, lift = null;
-    var ring = el("circle", { class: "boot-ring", cx: x0, cy: y0, r: 0, fill: "none" });
-    sky.insertBefore(ring, trail);
-    var D = Math.hypot(W, H), RT = 1100, t0 = performance.now(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
-    var inOut = function (t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-    function iris() {
+    bootEl.style.setProperty("--sky-o", skyO);
+    bootEl.classList.add("split");
+    var lower = bootEl.cloneNode(true);
+    lower.removeAttribute("id"); lower.setAttribute("aria-hidden", "true");
+    bootEl.parentNode.insertBefore(lower, bootEl.nextSibling);
+    // the cut is made only as the halves start to move, so no hairline shows along it while the plane flies in
+    lower.style.visibility = "hidden";
+    setTimeout(function () {
       if (gone) return;
-      var t = Math.min(1, (performance.now() - t0) / RT), e = t < .1 ? 0 : inOut((t - .1) / .9), u = ease(Math.min(1, t * 1.1));
-      var j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
-      var px = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, py = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
-      var cx = Math.max(0, Math.min(W, ox + (px - ox) * .55)), cy = Math.max(0, Math.min(H, oy + (py - oy) * .55));
-      var rad = e * D * 1.1, soft = 40 + 90 * e;
-      var g = "radial-gradient(circle at " + cx.toFixed(1) + "px " + cy.toFixed(1) + "px, transparent " + rad.toFixed(1) + "px, #000 " + (rad + soft).toFixed(1) + "px)";
-      if (canMask) { st.webkitMaskImage = g; st.maskImage = g; }
-      ring.setAttribute("cx", cx.toFixed(1)); ring.setAttribute("cy", cy.toFixed(1)); ring.setAttribute("r", (rad + soft * .35).toFixed(1));
-      ring.style.opacity = (e > 0 ? Math.min(1, e * 6) * (1 - e) : 0).toFixed(3);
-      if (t < 1) requestAnimationFrame(iris); else lifted();
-    }
-    // the boot screen has its own dark fill, so the page's own background can show through the opening at once
-    if (canMask) { root.classList.remove("booting"); requestAnimationFrame(iris); }
-    else lift = bootEl.animate([{ opacity: 1 }, { opacity: 1, offset: .4 }, { opacity: 0 }], { duration: 820, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
-    // tidy up when each part has played, with a timer as a backstop in case the phone drops a finish
+      bootEl.style.webkitClipPath = bootEl.style.clipPath = topClip;
+      lower.style.webkitClipPath = lower.style.clipPath = botClip;
+      lower.style.visibility = "";
+    }, SPLIT - 20);
+    var dx = P[3][0] - P[0][0], dy = P[3][1] - P[0][1], len = Math.hypot(dx, dy), nx = dy / len, ny = -dx / len, D = pad * .62;
+    var sweep = "cubic-bezier(.6,0,.22,1)";
+    var up = bootEl.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(" + (nx * D).toFixed(1) + "px," + (ny * D).toFixed(1) + "px,0)" }],
+      { duration: PART, delay: SPLIT, easing: sweep, fill: "forwards" });
+    lower.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(" + (-nx * D).toFixed(1) + "px," + (-ny * D).toFixed(1) + "px,0)" }],
+      { duration: PART, delay: SPLIT, easing: sweep, fill: "forwards" });
+    // the page's own background shows in the gap at once, and what is underneath settles from a touch larger
+    root.classList.remove("booting");
+    var below = under || document.getElementById("shell");
+    if (below && below.animate) below.animate([{ transform: "scale(1.05)", opacity: .4 }, { transform: "scale(1)", opacity: 1 }],
+      { duration: PART + 120, delay: SPLIT - 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
     var gone = false, over = false;
-    function lifted() { if (gone) return; gone = true; bootEl.hidden = true; bootEl.style.pointerEvents = ""; st.webkitMaskImage = st.maskImage = ""; root.classList.remove("booting");
-      bootEl.getAnimations && bootEl.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); }
+    function lifted() {
+      if (gone) return; gone = true;
+      lower.remove(); bootEl.hidden = true; bootEl.classList.remove("split");
+      bootEl.style.pointerEvents = ""; bootEl.style.webkitClipPath = bootEl.style.clipPath = "";
+      bootEl.getAnimations && bootEl.getAnimations().forEach(function (a) { a.cancel(); });
+    }
     function landed() { if (!over) { over = true; sky.remove(); } }
-    if (lift) lift.onfinish = lifted;
-    flight.onfinish = function () { setTimeout(landed, 150); };
-    setTimeout(lifted, 2500); setTimeout(landed, 3000);
+    up.onfinish = lifted; flight.onfinish = function () { setTimeout(landed, 300); };
+    setTimeout(lifted, 2600); setTimeout(landed, 3000);
     return true;
   }
   /* Which profile opens without the profile screen: the one used last on this phone, if it is remembered here
@@ -874,7 +859,7 @@
   function coreList() {
     return [["./", "the app"], ["index.html", "the app"], ["shell.js?v=" + APPV, "the app"], ["app.js?v=" + APPV, "the app"],
       ["d3.min.js", "the map"], ["topojson-client.min.js", "the map"], ["countries-50m.json", "the map"],
-      ["boot.jpg", "the app"], ["icon-512.png", "the app"], ["config.json", "trip data"], [PROFILE === "main" ? "vault.bin" : "vault-sam.bin", "trip data"]]
+      ["icon-512.png", "the app"], ["config.json", "trip data"], [PROFILE === "main" ? "vault.bin" : "vault-sam.bin", "trip data"]]
       .map(function (x) { return [new URL(x[0], location.href).href, x[1]]; });
   }
   function offlineCheck() {
