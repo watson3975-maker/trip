@@ -53,9 +53,19 @@ const num = (k: string, d: number) => { const n = parseInt(env(k), 10); return N
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return fail(405, "method", "Use POST.");
-  if (!(await onTrip(req))) return fail(401, "trip_auth", "This phone couldn't show it is on the trip.");
+  if (!(await onTrip(req))) {
+    // Why the phone was turned away, for the function's logs only: yes/no facts and the clock gap, never a key.
+    const ts = Number(req.headers.get("x-trip-ts") ?? "0"), tk = env("TRIP_KEY"), gk = env("GOOGLE_MAPS_KEY");
+    console.warn("trip_auth", JSON.stringify({
+      tripKeySet: !!tk, tripKeyLooksLikeGoogleKey: tk.startsWith("AIza"), mapsKeySet: !!gk, mapsKeyLooksLikeGoogleKey: gk.startsWith("AIza"),
+      clockGapSeconds: ts ? Math.round(Date.now() / 1000 - ts) : null, signatureShapeOk: /^[0-9a-f]{64}$/.test(req.headers.get("x-trip-sig") ?? ""),
+      otherMapsNames: Object.keys(Deno.env.toObject()).filter((k) => /map|google/i.test(k) && k !== "GOOGLE_MAPS_KEY"),
+    }));
+    return fail(401, "trip_auth", "This phone couldn't show it is on the trip.");
+  }
 
   const key = env("GOOGLE_MAPS_KEY");
+  if (!key) console.warn("no_maps_key", JSON.stringify({ otherMapsNames: Object.keys(Deno.env.toObject()).filter((k) => /map|google/i.test(k)) }));
   if (!key) return fail(503, "no_maps_key", "The day maps aren't switched on yet: the GOOGLE_MAPS_KEY secret is missing.");
 
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
@@ -65,5 +75,6 @@ Deno.serve(async (req) => {
   if (error) { console.error("proxy_take", error.message); return fail(500, "server", "The trip server couldn't count this ask."); }
   if (took !== "ok") return fail(429, "rate_limited", took === "minute" ? "Lots of map asks this minute. Try again shortly." : "The trip has used today's map asks.");
 
+  console.log("maps_key_ok");
   return json(200, { key });
 });
