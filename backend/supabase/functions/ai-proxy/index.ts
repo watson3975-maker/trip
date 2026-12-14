@@ -16,8 +16,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
-// claude-opus-5-5 stays for phones still on the app from before the switch to Haiku; remove it once both have updated
-const MODELS = new Set(["claude-haiku-5-5", "claude-opus-5-5"]);
+// the three the app lets each phone choose between
+const MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]);
 const WEB_TOOLS = new Set(["web_search_20250305"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
