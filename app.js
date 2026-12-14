@@ -891,16 +891,21 @@
     el.style.top = (topH() + 8) + "px";
     if (on !== el.classList.contains("on")) el.classList.toggle("on", on);
   }
+  // centre the chosen day in the day strip by scrolling the strip only, never the page
+  function stripCenter() {
+    var b = document.querySelector('.pl-strip .pl-d[aria-pressed="true"]'), st = b && b.parentNode; if (!st) return;
+    st.scrollLeft = Math.max(0, b.offsetLeft - st.offsetLeft - (st.clientWidth - b.offsetWidth) / 2);
+  }
   function planGo(step) {
     var P = S.planIdx; if (!P) return false;
     var j = P.i + step; if (j < 0 || j >= P.days.length) return false;
-    var hd = document.querySelector("#view .pl-head"), keep = hd && hd.getBoundingClientRect().top < topH();
+    // the new day opens at the same height you were at (Dec 14 2026, Bob), or at its bottom if it is shorter
+    var y = window.scrollY;
     S.planDay = P.days[j].date; S.navDir = step > 0 ? "next" : "prev";
     paint(true); enterClass($("#view"));
-    // if you had scrolled into the day, land on the new day's heading, not the top of the page
-    var nh = document.querySelector("#view .pl-head");
-    if (keep && nh) window.scrollTo(0, Math.max(0, nh.getBoundingClientRect().top + window.scrollY - topH() - 8));
-    var b = document.querySelector('.pl-d[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "center" });
+    var back = function () { var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); window.scrollTo(0, Math.min(y, max)); };
+    back(); requestAnimationFrame(back); setTimeout(back, 60);
+    stripCenter();
     pillSync();
     return true;
   }
@@ -943,7 +948,7 @@
     var out = [large("Day by day", days.length + " days, " + fds(days[0].date) + " to " + fds(days[days.length - 1].date) + (todoN ? ", " + plural(todoN, "thing", "things") + " still to book" : ""),
       [h("a", { class: "btn sm soft", href: "#trip" }, ic("route"), "Trip")]), chips, strip,
       h("div", { class: "cols" }, h("div", { class: "col" }, left), h("div", { class: "col" }, right.length ? right : [h("p", { class: "gf" }, T.plan.by || "")]))];
-    setTimeout(function () { var b = document.querySelector('.pl-d[aria-pressed="true"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "center" }); }, 0);
+    setTimeout(stripCenter, 0);
     return out;
   }
   /* Day by day, up front: today's (or the first) planned day with its next stops and a strip of the days ahead. */
