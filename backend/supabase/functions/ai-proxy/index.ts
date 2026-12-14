@@ -17,6 +17,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
 const MODELS = new Set(["claude-opus-5-5"]);
+const WEB_TOOLS = new Set(["web_search_20250305"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -74,6 +75,20 @@ Deno.serve(async (req) => {
   // Only the parts the app uses go on, with a ceiling on the answer length.
   const body: Record<string, unknown> = { model: b.model, max_tokens: Math.min(Number(b.max_tokens) || 1000, 8000), messages: b.messages };
   for (const k of ["system", "stream", "output_config", "fallbacks"]) if (b[k] !== undefined) body[k] = b[k];
+  // Web search (Dec 14 2026, Bob: the guide should look things up so answers are up to date). Only Claude's own
+  // web search tool is let through, at most 3 searches per question; any other tool is refused.
+  if (b.tools !== undefined) {
+    const t = Array.isArray(b.tools) && b.tools.length === 1 ? b.tools[0] as Record<string, unknown> : null;
+    if (!t || !WEB_TOOLS.has(String(t.type)) || t.name !== "web_search") return fail(400, "bad_request", "Only web search is allowed.");
+    const ws: Record<string, unknown> = { type: t.type, name: "web_search", max_uses: Math.max(1, Math.min(Number(t.max_uses) || 3, 3)) };
+    const loc = t.user_location as Record<string, unknown> | undefined;
+    if (loc && typeof loc === "object") {
+      const ul: Record<string, string> = { type: "approximate" };
+      for (const k of ["city", "region", "country", "timezone"]) if (typeof loc[k] === "string" && (loc[k] as string).length <= 64) ul[k] = loc[k] as string;
+      if (Object.keys(ul).length > 1) ws.user_location = ul;
+    }
+    body.tools = [ws];
+  }
   const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01" };
   if (body.fallbacks !== undefined) headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
 

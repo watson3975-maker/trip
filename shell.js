@@ -799,6 +799,16 @@
     var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     return "Current time: " + f("Australia/Sydney") + " in Sydney" + (here && here !== "Australia/Sydney" ? ", " + f(here) + " on this phone (" + here + ")" : "") + ".";
   }
+  /* The guide's chat. With opt.web, Claude may search the web (Dec 14 2026, Bob: answers should be up to date, for
+     example whether an area has good restaurants): at most 3 searches a question, about US$0.01 each plus reading
+     time. opt.onSearch is told when a search starts and what it looks for; the answer comes back with its sources. */
+  var WEB_SEARCH = "web_search_20250305", WEB_OFF = false;
+  function webTool() {
+    var t = { type: WEB_SEARCH, name: "web_search", max_uses: 3 }, tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { /* none */ }
+    if (/^[A-Za-z_]+\/[A-Za-z_\/+-]+$/.test(tz)) t.user_location = { type: "approximate", timezone: tz };
+    return t;
+  }
   function sample(convo, opt) {
     opt = opt || {};
     var body = {
@@ -812,29 +822,66 @@
         return out;
       }, [])
     };
-    return claudeCall(body, opt.signal).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw callFailed(r, t); });
-      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", text = "", stop = null;
-      function handle(ev) {
-        if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; if (opt.onText) opt.onText({ text: text }); }
-        else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
-        else if (ev.type === "error") throw fail(ev.error && ev.error.type === "overloaded_error" ? "rate_limited" : "error", text);
-      }
-      function pump() {
-        return reader.read().then(function (x) {
-          if (x.done) return;
-          buf += dec.decode(x.value, { stream: true });
-          var lines = buf.split("\n"); buf = lines.pop();
-          lines.forEach(function (ln) { if (ln.indexOf("data:") === 0) { var d = ln.slice(5).trim(); if (d) { try { handle(JSON.parse(d)); } catch (e) { if (e.code) throw e; } } } });
-          return pump();
+    if (opt.web && !WEB_OFF) body.tools = [webTool()];
+    var text = "", cited = [], found = [], seen = {}, searches = 0;
+    function addSrc(list, url, title) {
+      url = String(url || ""); if (!/^https:\/\//.test(url)) return;
+      var k = url.replace(/[#?].*$/, "").replace(/\/$/, ""); if (seen[k + "|" + (list === cited)]) return; seen[k + "|" + (list === cited)] = 1;
+      list.push({ url: url, title: String(title || "").slice(0, 120) });
+    }
+    function once(n) {
+      return claudeCall(body, opt.signal).then(function (r) {
+        // if web search is switched off for the Claude account, still answer, just without searching
+        if (!r.ok && r.status === 400 && body.tools && !n) return r.text().then(function (t) {
+          if (!/web.?search|tool/i.test(t)) throw callFailed(r, t);
+          console.warn("web search refused, answering without it", t.slice(0, 200)); WEB_OFF = true; delete body.tools; return once(0);
         });
-      }
-      return pump().then(function () {
-        if (stop === "refusal") throw fail("refused", text);
-        return { text: text, truncated: stop === "max_tokens" };
+        if (!r.ok) return r.text().then(function (t) { throw callFailed(r, t); });
+        var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", stop = null, blocks = [], json = {};
+        function handle(ev) {
+          if (ev.type === "content_block_start" && ev.content_block) {
+            var cb = JSON.parse(JSON.stringify(ev.content_block)); blocks[ev.index] = cb;
+            if (cb.type === "server_tool_use") { searches++; json[ev.index] = ""; if (opt.onSearch) opt.onSearch({ query: "", n: searches }); }
+            if (cb.type === "web_search_tool_result" && Array.isArray(cb.content)) cb.content.forEach(function (x) { if (x && x.type === "web_search_result") addSrc(found, x.url, x.title); });
+          } else if (ev.type === "content_block_delta" && ev.delta) {
+            var b = blocks[ev.index] || {}, d = ev.delta;
+            if (d.type === "text_delta") { b.text = (b.text || "") + d.text; text += d.text; if (opt.onText) opt.onText({ text: text }); }
+            else if (d.type === "input_json_delta") json[ev.index] = (json[ev.index] || "") + d.partial_json;
+            else if (d.type === "citations_delta" && d.citation) { (b.citations = b.citations || []).push(d.citation); addSrc(cited, d.citation.url, d.citation.title); }
+            else if (d.type === "thinking_delta") b.thinking = (b.thinking || "") + d.thinking;
+            else if (d.type === "signature_delta") b.signature = d.signature;
+          } else if (ev.type === "content_block_stop" && json[ev.index] !== undefined) {
+            var q = {}; try { q = JSON.parse(json[ev.index] || "{}"); } catch (e) { /* partial */ }
+            if (blocks[ev.index]) blocks[ev.index].input = q;
+            if (opt.onSearch && q.query) opt.onSearch({ query: String(q.query).slice(0, 120), n: searches });
+            delete json[ev.index];
+          }
+          else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+          else if (ev.type === "error") throw fail(ev.error && ev.error.type === "overloaded_error" ? "rate_limited" : "error", text);
+        }
+        function pump() {
+          return reader.read().then(function (x) {
+            if (x.done) return;
+            buf += dec.decode(x.value, { stream: true });
+            var lines = buf.split("\n"); buf = lines.pop();
+            lines.forEach(function (ln) { if (ln.indexOf("data:") === 0) { var d = ln.slice(5).trim(); if (d) { try { handle(JSON.parse(d)); } catch (e) { if (e.code) throw e; } } } });
+            return pump();
+          });
+        }
+        return pump().then(function () {
+          if (stop === "refusal") throw fail("refused", text);
+          // a long search can pause the turn: send what came so far back unchanged and let it carry on
+          if (stop === "pause_turn" && n < 2) {
+            body.messages = body.messages.concat([{ role: "assistant", content: blocks.filter(Boolean) }]);
+            return once(n + 1);
+          }
+          var src = (cited.length ? cited : found).slice(0, 4);
+          return { text: text, truncated: stop === "max_tokens", sources: src, searched: searches };
+        });
       });
-    }).catch(function (e) {
-      if (e && e.name === "AbortError") throw fail("cancelled");
+    }
+    return once(0).catch(function (e) {
+      if (e && e.name === "AbortError") throw fail("cancelled", text);
       throw e;
     });
   }

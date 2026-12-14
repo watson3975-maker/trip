@@ -13,7 +13,7 @@
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  var STATUS = { paid: "Paid", payhotel: "Pay at hotel", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
+  var STATUS = { paid: "Paid", booked: "Booked", payhotel: "Pay at hotel", tobook: "To book", maybe: "Maybe", decide: "To decide", free: "Free stay" };
   var KIND = { flight: "Flight", train: "Train", stay: "Stay", car: "Car", other: "Admin", cost: "Cost" };
   var KIND_IC = { flight: "plane", train: "train", stay: "bed", car: "car", other: "doc", cost: "doc" };
   var FILE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf" };
@@ -160,6 +160,8 @@
     ["status", "ref", "seats", "bags", "note", "low", "high"].forEach(function (key) { if (e[key] !== undefined && e[key] !== null) o[key] = e[key]; });
     if (it.low !== undefined) { o.low = num(o.low, it.low); o.high = Math.max(o.low, num(o.high, o.low)); }
     if (!STATUS[o.status]) o.status = it.status;
+    ["title", "carrier", "time", "place", "map", "price"].forEach(function (key) { if (typeof e[key] === "string" && e[key].trim()) o[key] = e[key].trim(); });
+    if (typeof e.carrier === "string" && o.site) { var bw = e.carrier.replace(/^Booked on /i, "").toLowerCase().split(/[\s.]+/)[0]; if (bw && o.site.toLowerCase().indexOf(bw) < 0) o.site = ""; }
     if (Array.isArray(e.files)) o.files = e.files.filter(function (f) { return f && typeof f.id === "string"; });
     return o;
   }
@@ -1170,6 +1172,8 @@
   function guAuthNote() {
     document.querySelectorAll(".dm-msg, .dmc-note").forEach(function (n) { n.hidden = false; n.textContent = guErrText({ code: "auth" }); });
   }
+  /* a smaller copy of a Google or Wikipedia photo, for pins, cards and list thumbnails */
+  function thumb(u, w) { return str(u).replace(/([?&]maxWidthPx=)\d+/, "$1" + w).replace(/\/(\d{3,4})px-([^/]+)$/, function (m, n, f) { return +n > w ? "/" + w + "px-" + f : m; }); }
   function noKey(u) { return str(u).replace(/([?&])key=[^&]*(&|$)/, function (m, a, b) { return b ? a : ""; }); }
   function gUri(u) { return GU.gmKey && /places\.googleapis\.com/.test(u) ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "key=" + encodeURIComponent(GU.gmKey) : u; }
   var GP_FIELDS = ["id", "displayName", "location", "formattedAddress", "rating", "userRatingCount", "photos", "editorialSummary", "regularOpeningHours"];
@@ -1464,23 +1468,25 @@
   function stayOn(iso) { return items().filter(function (it) { return it.kind === "stay" && it.date <= iso && iso < (it.end || it.date); })[0] || null; }
   /* the places of one day: {pts: [{i, pos, g}], hotel} (stops that aren't one place get no pin) */
   function dayPoints(d) {
-    return mapsKey().then(function () { return loadMaps(); }).then(function () {
-      return stopsGuide(d).catch(function () { return null; });
-    }).then(function (G) {
-      return pool(d.stops, 3, function (s, i) {
+    if (GU.pts && GU.pts[stopsKey(d) + d.date]) return GU.pts[stopsKey(d) + d.date];
+    var st = stayOn(d.date), ready = mapsKey().then(function () { return loadMaps(); });
+    var hp = ready.then(function () { return st && (st.map || st.title) ? gPlace(str(st.map || st.title) + ", " + d.city, d.city) : null; });
+    var pr = Promise.all([ready, stopsGuide(d).catch(function () { return null; })]).then(function (r) {
+      var G = r[1];
+      return Promise.all([pool(d.stops, 6, function (s, i) {
         var inf = infoAt(G, i);
         if (inf ? !inf.place : (s[3] === "todo" || s[3] === "travel" && !/station|airport|port/i.test(s[1]))) return null;
         return gPlace(placeQ(d, i, inf), d.city);
-      }).then(function (gs) {
-        var st = stayOn(d.date), hp = st && (st.map || st.title) ? gPlace(str(st.map || st.title) + ", " + d.city, d.city) : Promise.resolve(null);
-        return hp.then(function (hg) {
-          var pts = [];
-          gs.forEach(function (g, i) { if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } }); });
-          if (!pts.length && !hg && GU.gFail) { var ge = { code: "google", detail: GU.gErr }; gReport("places", ge); throw ge; }
-          return { G: G, pts: pts, hotel: hg ? { g: hg, pos: { lat: hg.lat, lng: hg.lng }, name: st.title } : null };
-        });
+      }), hp]).then(function (x) {
+        var gs = x[0], hg = x[1], pts = [];
+        gs.forEach(function (g, i) { if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } }); });
+        if (!pts.length && !hg && GU.gFail) { var ge = { code: "google", detail: GU.gErr }; gReport("places", ge); throw ge; }
+        return { G: G, pts: pts, hotel: hg ? { g: hg, pos: { lat: hg.lat, lng: hg.lng }, name: st.title } : null };
       });
     });
+    GU.pts = GU.pts || {}; var key = stopsKey(d) + d.date; GU.pts[key] = pr;
+    pr.then(function (P) { if (!P.G) delete GU.pts[key]; }, function () { delete GU.pts[key]; });
+    return pr;
   }
   function pinCls(M) {
     if (GU.Pin) return GU.Pin;
@@ -1495,48 +1501,57 @@
   /* draws the map with its pins and arrows; o.still: a small map you can't move (tap opens the big one) */
   function drawDayMap(el, d, P, o) {
     return Promise.all([google.maps.importLibrary("maps"), google.maps.importLibrary("core")]).then(function (L) {
-      var M = L[0], C = L[1], Pin = pinCls(M), all = P.pts.concat(P.hotel ? [P.hotel] : []);
-      var map = new M.Map(el, { center: (all[0] && all[0].pos) || { lat: CITY_AT[d.city][0], lng: CITY_AT[d.city][1] }, zoom: 13, disableDefaultUI: true, clickableIcons: false,
+      if (o.live && !o.live()) return null;
+      var M = L[0], C = L[1], Pin = pinCls(M), all = P.pts.concat(P.hotel ? [P.hotel] : []), keep = o.keep, ov = [];
+      var center = (all[0] && all[0].pos) || { lat: CITY_AT[d.city][0], lng: CITY_AT[d.city][1] }, map;
+      if (keep && keep.map) {
+        /* same map, new day: take the old pins and lines off instead of loading a new map */
+        map = keep.map; (keep.ov || []).forEach(function (x) { if (x.setMap) x.setMap(null); }); if (google.maps.event) google.maps.event.clearListeners(map, "click");
+        if (all.length <= 1) { map.setCenter(center); map.setZoom(all.length ? 15 : 13); }
+      } else map = new M.Map(el, { center: center, zoom: 13, disableDefaultUI: true, clickableIcons: false,
         keyboardShortcuts: !o.still, gestureHandling: o.still ? "none" : "greedy", styles: isDark() ? GM_DARK : GM_LIGHT, backgroundColor: isDark() ? "#1c2530" : "#f2f0eb" });
+      if (keep) { keep.map = map; keep.ov = ov; }
       var route = "#2F7FD8", pins = {};
       for (var j = 0; j + 1 < P.pts.length; j++) {
         var a = P.pts[j].pos, b = P.pts[j + 1].pos; if (a.lat === b.lat && a.lng === b.lng) continue;
-        new M.Polyline({ map: map, path: [a, b], clickable: false, strokeColor: route, strokeOpacity: .85, strokeWeight: o.still ? 2.5 : 3.5,
+        ov[ov.length] = new M.Polyline({ map: map, path: [a, b], clickable: false, strokeColor: route, strokeOpacity: .85, strokeWeight: o.still ? 2.5 : 3.5,
           icons: [{ icon: { path: C.SymbolPath.FORWARD_CLOSED_ARROW, scale: o.still ? 2.6 : 3.4, strokeColor: route, strokeWeight: 1, fillColor: route, fillOpacity: 1 }, offset: "55%" }] });
       }
       P.pts.forEach(function (p, n) {
-        var s = d.stops[p.i], ph = p.g.photos[0] && GU.gmKey ? h("img", { src: gUri(p.g.photos[0].u), alt: "", loading: "lazy" }) : null;
+        var s = d.stops[p.i], ph = p.g.photos[0] && GU.gmKey && !o.still ? h("img", { src: gUri(thumb(p.g.photos[0].u, 160)), alt: "", decoding: "async" }) : null;
         if (ph) ph.onerror = function () { ph.remove(); };
         var el2 = h("div", { class: "dm-pin" + (o.still ? " small" : ""), style: "--k:" + (PLAN_K[s[3]] || route), role: "button", "aria-label": (n + 1) + ". " + s[1] },
           h("div", { class: "bub" }, String(n + 1), o.still ? null : ph), o.still || !ph ? null : h("span", { class: "no" }, String(n + 1)), h("span", { class: "tail" }));
         if (!o.still && o.tap) el2.addEventListener("click", function (e) { e.stopPropagation(); o.tap(p.i); });
         pins[p.i] = el2;
-        new Pin(new C.LatLng(p.pos.lat, p.pos.lng), el2, o.still).setMap(map);
+        var pn = new Pin(new C.LatLng(p.pos.lat, p.pos.lng), el2, o.still); pn.setMap(map); ov.push(pn);
       });
       if (P.hotel) {
         var hp = h("div", { class: "dm-pin hotel" + (o.still ? " small" : ""), role: "img", "aria-label": "Your hotel, " + P.hotel.name }, h("div", { class: "bub" }, ic("bed")), h("span", { class: "tail" }));
-        new Pin(new C.LatLng(P.hotel.pos.lat, P.hotel.pos.lng), hp, true).setMap(map);
+        var hpn = new Pin(new C.LatLng(P.hotel.pos.lat, P.hotel.pos.lng), hp, true); hpn.setMap(map); ov.push(hpn);
       }
       if (all.length > 1) {
         var bd = new C.LatLngBounds(); all.forEach(function (p) { bd.extend(p.pos); });
         map.fitBounds(bd, o.still ? { top: 46, bottom: 10, left: 30, right: 30 } : { top: 70, bottom: 130, left: 40, right: 40 });
-      } else if (all.length === 1) map.setZoom(15);
+      } else if (all.length === 1 && !(keep && keep.map)) map.setZoom(15);
       return { map: map, pins: pins };
     });
   }
   function dayMapCard(d) {
     guCss();
-    var el = h("div", { class: "dmc-map" }), note = h("p", { class: "dmc-note" }, "Finding today's places…");
+    GU.dmc = GU.dmc || {};
+    /* one small map per day, made once and moved into each repaint, so swiping days loads no new map */
+    var key = stopsKey(d) + d.date, was = GU.dmc[key] || (GU.dmc[key] = { el: h("div", { class: "dmc-map" }), note: h("p", { class: "dmc-note" }, "Finding today's places…") });
     var card = h("div", { class: "dmc", role: "button", tabindex: "0", "data-anchor": "daymap", "aria-label": "Open the day map",
       onclick: function () { openDayMap(d.date); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDayMap(d.date); } } },
-      el, h("span", { class: "dmc-bar" }, ic("pin"), h("span", null, h("b", null, "Day map"), h("small", null, "Every stop with pictures, in the order of the day")), chev()), note);
+      was.el, h("span", { class: "dmc-bar" }, ic("pin"), h("span", null, h("b", null, "Day map"), h("small", null, "Every stop with pictures, in the order of the day")), chev()), was.note);
+    if (was.started) return card;
+    was.started = true;
     setTimeout(function () {
-      if (!card.isConnected) return;
       dayPoints(d).then(function (P) {
-        if (!card.isConnected) return;
-        if (!P.pts.length) { el.hidden = true; note.textContent = "No places to pin on this day."; return; }
-        return drawDayMap(el, d, P, { still: true }).then(function () { note.hidden = true; });
-      }).catch(function (e) { el.hidden = true; note.textContent = guErrText(e); });
+        if (!P.pts.length) { was.el.hidden = true; was.note.textContent = "No places to pin on this day."; return; }
+        return drawDayMap(was.el, d, P, { still: true }).then(function () { was.note.hidden = true; });
+      }).catch(function (e) { was.el.hidden = true; was.note.textContent = guErrText(e); delete GU.dmc[key]; });
     }, 30);
     return card;
   }
@@ -1547,24 +1562,37 @@
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
     dlg._close = close;
     document.body.appendChild(dlg);
+    var keep = {};
     function draw(d, focusI) {
       var idx = days.indexOf(d), stamp = {};
       dlg._stamp = stamp;
-      var mapEl = h("div", { class: "dm-map", "data-noswipe": "" }), msg = h("p", { class: "dm-msg" }, "Finding the places on the map…");
+      (keep.ov || []).forEach(function (x) { if (x.setMap) x.setMap(null); }); keep.ov = [];
+      var mapEl = keep.el || (keep.el = h("div", { class: "dm-map", "data-noswipe": "" })), msg = h("p", { class: "dm-msg" }, "Finding the places on the map…");
       var cards = h("div", { class: "dm-cards", "data-noswipe": "" }), det = h("div", { class: "dm-det", hidden: true, role: "dialog", "aria-label": "Stop details" });
       var V = { pins: {}, map: null, on: -1, nums: {}, G: guGet("wt-pg", stopsKey(d)), pos: {} };
       function cardFor(i) {
-        var s = d.stops[i], inf = infoAt(V.G, i), k = PLAN_K[s[3]] || "#2F7FD8", ph = h("span", { class: "ph" });
+        var s = d.stops[i], k = PLAN_K[s[3]] || "#2F7FD8", ph = h("span", { class: "ph" }), t = h("span", { class: "t" }), sm = h("small");
         stopMedia(d, i).then(function (m) {
           if (dlg._stamp !== stamp || !m.pics.length) return;
-          var im = h("img", { src: m.pics[0].src, alt: "", loading: "lazy" }); im.onerror = function () { im.remove(); };
+          var im = h("img", { src: thumb(m.pics[0].src, 200), alt: "", decoding: "async" }); im.onerror = function () { im.remove(); };
           ph.insertBefore(im, ph.firstChild);
         });
-        if (V.nums[i]) ph.appendChild(h("span", { class: "no" }, String(V.nums[i])));
-        return h("button", { type: "button", class: "dm-c", "data-i": String(i), style: "--k:" + k, onclick: function () { focusOn(i, true); } }, ph,
-          h("span", { class: "tx" }, h("span", { class: "t" }, (s[0] || PLAN_TAG[s[3]] || "") + (V.ready && !V.nums[i] ? " · not on the map" : "")), h("b", null, s[1]), h("small", null, (inf && inf.line) || s[2] || "")));
+        var c = h("button", { type: "button", class: "dm-c", "data-i": String(i), style: "--k:" + k, onclick: function () { focusOn(i, true); } }, ph,
+          h("span", { class: "tx" }, t, h("b", null, s[1]), sm));
+        c._ph = ph; c._t = t; c._sm = sm;
+        return c;
       }
-      function fillCards() { cards.replaceChildren.apply(cards, d.stops.map(function (s, i) { return cardFor(i); })); }
+      /* the cards are made once a day; later news only changes their words and numbers, so pictures don't flash */
+      function fillCards() {
+        if (!V.cards) { V.cards = d.stops.map(function (s, i) { return cardFor(i); }); cards.replaceChildren.apply(cards, V.cards); }
+        V.cards.forEach(function (c, i) {
+          var s = d.stops[i], inf = infoAt(V.G, i), no = c._ph.querySelector(".no");
+          c._t.textContent = (s[0] || PLAN_TAG[s[3]] || "") + (V.ready && !V.nums[i] ? " · not on the map" : "");
+          c._sm.textContent = (inf && inf.line) || s[2] || "";
+          if (V.nums[i]) { if (!no) c._ph.appendChild(no = h("span", { class: "no" })); no.textContent = String(V.nums[i]); } else if (no) no.remove();
+          c.classList.toggle("on", V.on === i);
+        });
+      }
       function showDet(i) {
         var mp = stopMedia(d, i), M = mp.done;
         det.replaceChildren(h("span", { class: "grab", "aria-hidden": "true" }));
@@ -1597,7 +1625,7 @@
         P.pts.forEach(function (p, n) { V.nums[p.i] = n + 1; V.pos[p.i] = p.pos; });
         fillCards();
         if (!P.pts.length && !P.hotel) { msg.textContent = "None of this day's stops is one place on the map. The cards below still open each stop."; return; }
-        return drawDayMap(mapEl, d, P, { tap: function (i) { focusOn(i, true); } }).then(function (r) {
+        return drawDayMap(mapEl, d, P, { keep: keep, live: function () { return dlg._stamp === stamp; }, tap: function (i) { focusOn(i, true); } }).then(function (r) {
           if (dlg._stamp !== stamp) return;
           V.map = r.map; V.pins = r.pins; msg.hidden = true;
           r.map.addListener("click", closeDet);
@@ -1621,7 +1649,7 @@
       pool(d.stops, 3, function (s, i) {
         return stopMedia(d, i).then(function (m) {
           var li = box.isConnected && box.querySelector('.pl-s[data-i="' + i + '"] .th'); if (!li || !m.pics.length) return;
-          li.onerror = function () { li.hidden = true; }; li.src = m.pics[0].src; li.hidden = false;
+          li.onerror = function () { li.hidden = true; }; li.decoding = "async"; li.src = thumb(m.pics[0].src, 200); li.hidden = false;
         });
       });
     }, 60);
@@ -2629,8 +2657,8 @@
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
-  var ST_NOTE = { paid: "Booked and paid", payhotel: "Booked, you pay at the hotel", tobook: "Still needs booking", maybe: "Might not happen", decide: "A choice is still open", free: "Nothing to pay" };
-  var ST_IC = { paid: "check2", payhotel: "coins", tobook: "alert", maybe: "clock", decide: "info", free: "bed" };
+  var ST_NOTE = { paid: "Booked and paid", booked: "Booked, you pay on the day", payhotel: "Booked, you pay at the hotel", tobook: "Still needs booking", maybe: "Might not happen", decide: "A choice is still open", free: "Nothing to pay" };
+  var ST_IC = { paid: "check2", booked: "check2", payhotel: "coins", tobook: "alert", maybe: "clock", decide: "info", free: "bed" };
   function statusPick(it) {
     var open = S.stOpen === it.id, cur = it.status;
     var head = h("button", { type: "button", class: "stp-h", "aria-expanded": String(open), disabled: !S.db || null, onclick: function () { S.stOpen = open ? null : it.id; drawSheet(); } },
@@ -2646,7 +2674,7 @@
   }
   function frow(label, value) { return h("div", { class: "frow" }, h("span", { class: "lb" }, label), h("span", { class: "val" }, value)); }
   function itemSheet(it) {
-    var c = chapter(it.ch), kids = [shead(KIND_IC[it.kind], it.ch, it.title, [KIND[it.kind], c ? c.name : "Whole trip", it.who === "both" ? "both of us" : "just me"].join(", "))];
+    var c = chapter(it.ch), kids = [shead(KIND_IC[it.kind], it.ch, it.title, [it.kind === "other" && it.cat && it.cat !== "Insurance and admin" ? it.cat : KIND[it.kind], c ? c.name : "Whole trip", it.who === "both" ? "both of us" : "just me"].join(", "))];
     kids.push(statusPick(it));
     if (it.kind === "flight") kids.push(h("div", { style: "display:grid;gap:8px" }, it.legs.map(function (l) {
       return h("div", { class: "legcard", "data-ch": it.ch }, h("span", { class: "when" }, fd(l.date || it.date) + (l.no ? ", " + l.no : "") + (l.plus ? ", lands the next day" : "")),
@@ -2659,12 +2687,12 @@
     var acts = [];
     if (it.ref) acts.push(cell({ cls: "blue", title: "Copy booking ref", trail: h("span", { class: "tr" }, it.ref), onclick: function () { copy(it.ref); } }));
     if (it.map) acts.push(cell({ cls: "blue", title: "Open in Maps", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(it.map), trail: h("span") }));
-    if (it.site) acts.push(cell({ cls: "blue", title: it.status === "paid" || it.status === "payhotel" ? "Manage booking" : "Book now", href: it.site, trail: h("span") }));
+    if (it.site) acts.push(cell({ cls: "blue", title: it.status === "paid" || it.status === "booked" || it.status === "payhotel" ? "Manage booking" : "Book now", href: it.site, trail: h("span") }));
     if (itemEvents(it).length) acts.push(cell({ cls: "blue", title: "Add to Calendar", trail: h("span", { class: "tr" }, ic("calplus")), onclick: function () { addToCal(it); } }));
     if (acts.length) { var al = list(acts); Array.prototype.forEach.call(al.querySelectorAll("a"), function (a) { a.target = "_blank"; a.rel = "noopener"; }); kids.push(al); }
 
     var info = [];
-    if (it.kind !== "cost") info.push(frow("When", whenOf(it) + (it.kind === "stay" ? ", " + plural(gap(pd(it.date), pd(it.end)), "night", "nights") : "")));
+    if (it.kind !== "cost") info.push(frow("When", whenOf(it) + (it.kind !== "train" && it.kind !== "flight" && /^\d{1,2}:\d{2}$/.test(str(it.time)) ? ", " + it.time : "") + (it.kind === "stay" ? ", " + plural(gap(pd(it.date), pd(it.end)), "night", "nights") : "")));
     if (it.kind === "stay") { if (it.place) info.push(frow("Where", it.place)); if (it.room) info.push(frow("Room", it.room)); }
     if (it.kind === "train") { info.push(frow("Route", it.from + " to " + it.to)); if (it.time) info.push(frow("Time", [it.time, it.dur].filter(Boolean).join(", "))); }
     if (it.kind !== "stay" && it.carrier) info.push(frow(it.kind === "flight" ? "Airline" : "With", it.carrier));
@@ -3232,7 +3260,7 @@
       "How to answer:",
       "1. Be quick. Lead with the answer in one to three short sentences. Use up to five short bullets only for lists. No headings, no tables.",
       "2. Use only the TRIP DATA for facts about our trip. Never invent times, prices, refs or bookings. If the data does not have it, say so in one sentence and say Claude can add it.",
-      "3. For general travel questions the data cannot answer (weather, food, customs), give one or two lines of general advice and say it is general.",
+      "3. For anything that changes or that the trip data cannot answer (restaurants and bars in an area, what is open, events, prices, weather now, news, rules), search the web first so the answer is up to date. Search once or twice, not more. Do not search for anything the TRIP DATA already answers. Keep web answers short: name two to four places or facts with one line each. The app shows the sources under the answer, so do not write links or URLs yourself.",
       "4. Simple everyday English. Say \"we\" and \"our\" for shared plans. Money in A$, add the local currency when it helps. Dates like Sun 3 Jan, times in 24 hour local time.",
       "5. Never use dashes (em dashes, en dashes or hyphens) as punctuation. Bold at most one key fact with **double asterisks**.",
       "6. Say in a few words where this lives in the app, for example: It is in Wallet.",
@@ -3319,6 +3347,15 @@
     })));
     box.replaceChildren(); put(box, out);
   }
+  /* where a web answer came from: the site's name, tap to open it */
+  function srcHost(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+  function srcList(src) {
+    return h("div", { class: "g-src" }, h("span", { class: "g-src-h" }, "Sources"),
+      src.filter(function (x) { return /^https:\/\//.test(str(x.url)); }).map(function (x) {
+        var host = srcHost(x.url), t = str(x.title).trim();
+        return h("a", { class: "g-src-a", href: x.url, target: "_blank", rel: "noopener noreferrer" }, h("b", null, host), t && t !== host ? h("span", null, t) : null);
+      }));
+  }
   function guideErr(code) {
     if (code === "not_granted") return "The guide needs permission to use Claude. Close and reopen the app, then allow it when asked.";
     if (code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled" || code === "capability_removed") return "The guide is not available in this view.";
@@ -3352,6 +3389,7 @@
       else {
         var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }), body = h("div", { class: "ai-body" });
         renderAnswer(body, t.content, false); b.appendChild(body);
+        if (t.src && t.src.length) b.appendChild(srcList(t.src));
         if (!t.error) b.appendChild(h("div", { class: "ai-acts" },
           h("button", { type: "button", class: "ai-act", "aria-label": "Copy", onclick: function (e) { copy(splitAnswer(t.content).body.replace(/\*\*/g, "")); var x = e.currentTarget; x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1200); } }, ic("copy"))));
         log.appendChild(b);
@@ -3591,10 +3629,18 @@
     var hist = G.turns.filter(function (t) { return !t.error && !t.hand; }).slice(-10);
     while (hist.length && hist[0].role !== "user") hist.shift();
     var convo = [{ role: "user", content: guidePrompt() }, { role: "assistant", content: "Ready. I will answer from the trip data, briefly, and end with jump links." }].concat(hist.map(function (t) { return { role: t.role, content: t.content }; }));
-    G.sample(convo, { modelTier: "quick", cache: false, signal: G.ctl.signal,
-      onText: function (u) { renderAnswer(inner, u.text, true); log.scrollTop = log.scrollHeight; }
+    var said = "", look = null;
+    function lookNote(q) {
+      if (!look) { look = h("p", { class: "g-look" }, ic("search"), h("span")); }
+      look.lastChild.textContent = q ? "Searching the web for " + q : "Searching the web";
+      if (!said) { inner.replaceChildren(look, h("span", { class: "dots", "aria-label": "Thinking" }, h("i"), h("i"), h("i"))); }
+      log.scrollTop = log.scrollHeight;
+    }
+    G.sample(convo, { modelTier: "quick", cache: false, signal: G.ctl.signal, web: true,
+      onSearch: function (s) { lookNote(s.query); },
+      onText: function (u) { said = u.text; renderAnswer(inner, u.text, true); log.scrollTop = log.scrollHeight; }
     }).then(function (r) {
-      G.turns.push({ role: "assistant", content: r.text + (r.truncated ? "\n\n(Cut short. Ask for less at a time.)" : "") });
+      G.turns.push({ role: "assistant", content: r.text + (r.truncated ? "\n\n(Cut short. Ask for less at a time.)" : ""), src: r.searched && r.sources && r.sources.length ? r.sources : undefined });
     }, function (e) {
       var code = e && e.code;
       if (code === "cancelled") { if (e.text) G.turns.push({ role: "assistant", content: e.text + " (stopped)" }); }
@@ -4632,7 +4678,7 @@
     "   [[do:spend?what=Dinner%20in%20Hongdae&amount=45000&cur=KRW&cat=Food|Log 45,000 won dinner]] logs his own spending. cat is one of Food, Transport, Activities, Shopping, Other. Add &date=YYYY-MM-DD for another day.",
     "   [[do:split?what=Taxi&amount=30&cur=AUD&paid=me|Split the taxi]] adds an expense shared half each with " + OTHER + ". paid=me or paid=other.",
     "   [[do:task?text=Book%20the%20Hanoi%20flight&due=2027-01-20&item=<booking id>|Add task]] adds a task (due and item are optional). [[do:done?id=<task id>|Tick it off]] ticks a task.",
-    "   [[do:edit?id=<booking id>&field=ref&value=ABC123|Save the ref]] changes one booking detail. field is ref, seats, bags, note or status (status values: paid, payhotel, tobook, maybe, decide, free).",
+    "   [[do:edit?id=<booking id>&field=ref&value=ABC123|Save the ref]] changes one booking detail. field is ref, seats, bags, note or status (status values: paid, booked, payhotel, tobook, maybe, decide, free).",
     "   Any currency code works for amounts; the app converts at today's rate. Never offer an action he did not ask for."
   ];
 
@@ -4866,24 +4912,50 @@
     });
     return bs >= 4 ? best : null;
   }
+  /* the business an email is about: the parser's name, or "at X in" from its summary */
+  function inboxName(p) {
+    var n = str(p.name).trim();
+    if (!n) { var mm = /\bat ([A-Z][^,.;]{2,50}?)(?: in | on |,|\.|$)/.exec(str(p.summary)); if (mm) n = mm[1].trim(); }
+    return n.slice(0, 80);
+  }
+  function inboxPlace(p) {
+    var pl = str(p.place).trim();
+    if (!pl) { var mm = /\bin ([A-Z][^.;]{2,40}?)(?: on |\.|$)/.exec(str(p.summary)); if (mm) pl = mm[1].trim(); }
+    return pl.slice(0, 80);
+  }
   function inboxPatch(m, it) {
     var p = pv(m), patch = {};
     if (p.ref && str(p.ref) !== str(it.ref)) patch.ref = str(p.ref).slice(0, 80);
     if (p.seats && (it.kind === "flight" || it.kind === "train") && str(p.seats) !== str(it.seats)) patch.seats = str(p.seats).slice(0, 120);
     var bags = [p.checked_bag ? str(p.checked_bag) + " checked" : "", p.carry_on ? str(p.carry_on) + " carry on" : ""].filter(Boolean).join(", ");
     if (bags && it.kind === "flight" && bags !== str(it.bags)) patch.bags = bags.slice(0, 160);
-    var line = [p.summary, p.action_needed ? "To do: " + p.action_needed : ""].filter(Boolean).join(" ");
-    if (line) patch.note = (str(it.note) ? str(it.note) + "\n" : "") + "From email " + fds(toIso(new Date(m.received_at || Date.now()))) + ": " + str(line).slice(0, 400);
+    if (it.kind === "other" || it.kind === "tour") {
+      /* a dinner, tour or ticket: the email names the place, the time and who it was booked with */
+      var nm = inboxName(p), pl = inboxPlace(p), via = str(p.carrier).trim();
+      if (nm && nm !== str(it.title)) patch.title = nm;
+      if (pl && pl !== str(it.place)) patch.place = pl;
+      if (nm) { var mp = nm + (pl ? ", " + pl : p.to ? ", " + str(p.to) : ""); if (mp !== str(it.map)) patch.map = mp.slice(0, 140); }
+      if (/^\d{1,2}:\d{2}$/.test(str(p.dep_time)) && p.dep_time !== str(it.time)) patch.time = p.dep_time;
+      var cr = via && via.toLowerCase() !== nm.toLowerCase() ? "Booked on " + via : "";
+      if (cr && cr !== str(it.carrier)) patch.carrier = cr.slice(0, 80);
+      if (str(p.pay_note).trim() && str(p.pay_note).trim() !== str(it.price)) patch.price = str(p.pay_note).trim().slice(0, 160);
+    }
+    if (p.is_booking !== false && needsAction(it)) patch.status = "booked";
+    var line = [p.summary, p.notes, p.action_needed ? "To do: " + p.action_needed : ""].filter(Boolean).join(" ");
+    var key = str(p.summary).slice(0, 40);
+    if (line && !(key && str(it.note).indexOf(key) >= 0)) patch.note = (str(it.note) ? str(it.note) + "\n" : "") + "From email " + fds(toIso(new Date(m.received_at || Date.now()))) + ": " + str(line).slice(0, 700);
     return patch;
   }
   function inboxApply(m, it) {
     var patch = inboxPatch(m, it), back = {};
     Object.keys(patch).forEach(function (k) { back[k] = S.edits[it.id] && S.edits[it.id][k] !== undefined ? S.edits[it.id][k] : null; });
     if (!Object.keys(patch).length) { inboxSet(m.id, "done"); toast("Nothing new for " + it.title); return; }
+    var nameWas = it.title;
     saveEdit(it.id, patch).then(function (ok) {
       if (!ok) return;
       inboxSet(m.id, "done");
-      toast("Saved to " + it.title, function () { saveEdit(it.id, back); });
+      if (patch.status === "booked") todos().forEach(function (t) { if (!t.done && t.item === it.id && /^(book|reserve)\b/i.test(str(t.text))) { if (t.added) patchEntry(t.id, { done: true }); else saveEdit(t.id, { done: true }); } });
+      toast("Updated " + (patch.title || nameWas), function () { saveEdit(it.id, back); });
     });
   }
   function inboxTask(m) {
@@ -4896,6 +4968,7 @@
     if (!INBOX.list.length || !S.db) return null;
     return group("From your email", h("span", { class: "r" }, plural(INBOX.list.length, "email", "emails")), h("div", { class: "inbox" }, INBOX.list.map(function (m) {
       var p = pv(m), it = inboxMatch(m), facts = [];
+      if (inboxName(p) && p.kind !== "flight" && p.kind !== "stay") facts.push(inboxName(p));
       if (p.ref) facts.push("Ref " + p.ref);
       if (p.flight_numbers && p.flight_numbers.length) facts.push(p.flight_numbers.join(" + "));
       if (p.date) facts.push(fds(p.date) + (p.dep_time ? " " + p.dep_time : ""));
@@ -4910,7 +4983,7 @@
         p.action_needed ? h("p", { class: "ib-a" }, ic("alert"), str(p.action_needed)) : null,
         h("div", { class: "ib-m" }, h("span", null, it ? "Looks like " : "Which booking is this?"), pick),
         h("div", { class: "ib-acts" },
-          h("button", { class: "btn sm", type: "button", onclick: function () { var x = item(pick.value); if (!x) { toast("Pick the booking first."); return; } inboxApply(m, x); } }, "Save to booking"),
+          h("button", { class: "btn sm", type: "button", onclick: function () { var x = item(pick.value); if (!x) { toast("Pick the booking first."); return; } inboxApply(m, x); } }, it ? "Update this booking" : "Save to booking"),
           h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxTask(m); } }, "Add as task"),
           h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxSet(m.id, "dismissed"); toast("Dismissed", null); } }, "Dismiss")));
     })), "inbox", "Read by Claude from the emails you forwarded. Check before saving.");
