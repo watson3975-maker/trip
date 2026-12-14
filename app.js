@@ -2648,7 +2648,12 @@
   function openNewTask() { S.sheet = { t: "task" }; showSheet(); autoFocus("#tk-text"); }
   function openAttach() { S.sheet = { t: "attach" }; showSheet(); }
   function closeSheet() { S.sheet = null; var d = $("#sheet"); if (d.open) d.close(); }
-  function sbar() { return h("div", { class: "sbar" }, h("span", { class: "grab", "aria-hidden": "true" }), h("div", { class: "row" }, h("button", { class: "done x-btn", type: "button", onclick: closeSheet }, "Done"))); }
+  function sbar() {
+    var t = S.sheet && S.sheet.t, askable = !!$("#guide") && (t === "stop" || t === "dest" || t === "item" || t === "day");
+    return h("div", { class: "sbar" }, h("span", { class: "grab", "aria-hidden": "true" }),
+      askable ? h("button", { class: "s-ask", type: "button", "aria-label": "Ask the trip guide about this", onclick: askHere }, ic("spark"), "Ask") : null,
+      h("div", { class: "row" }, h("button", { class: "done x-btn", type: "button", onclick: closeSheet }, "Done")));
+  }
   function shead(icon, ch, title, sub) { return h("div", { class: "shead" }, tile(icon, ch, true), h("div", null, h("h2", null, title), sub ? h("p", null, sub) : null)); }
   function drawSheet() {
     if (!S.sheet) return;
@@ -3261,6 +3266,7 @@
       "1. Be quick. Lead with the answer in one to three short sentences. Use up to five short bullets only for lists. No headings, no tables.",
       "2. Use only the TRIP DATA for facts about our trip. Never invent times, prices, refs or bookings. If the data does not have it, say so in one sentence and say Claude can add it.",
       "3. For anything that changes or that the trip data cannot answer (restaurants and bars in an area, what is open, events, prices, weather now, news, rules), search the web first so the answer is up to date. Search once or twice, not more. Do not search for anything the TRIP DATA already answers. Keep web answers short: name two to four places or facts with one line each. The app shows the sources under the answer, so do not write links or URLs yourself.",
+      "3a. A question may start with (Open in the app while I ask ...). Then here, this, it and there mean that stop, stay, booking or day: answer about it, using the TRIP DATA and the web as usual.",
       "3b. When a photo comes with the question (a menu, a sign, a ticket, a receipt, a map, a place), read it carefully and answer about it: translate, explain, pick, or tie it to our bookings. Say plainly if something in it is too small or unclear to read.",
       "4. Simple everyday English. Say \"we\" and \"our\" for shared plans. Money in A$, add the local currency when it helps. Dates like Sun 3 Jan, times in 24 hour local time.",
       "5. Never use dashes (em dashes, en dashes or hyphens) as punctuation. Bold at most one key fact with **double asterisks**.",
@@ -3297,7 +3303,7 @@
   function isNarrow() { return window.matchMedia("(max-width: 759px)").matches; }
   function go(target) {
     var g = parseTarget(target);
-    if (isNarrow() && G.open) guideClose();
+    if (isNarrow() && G.open) guideClose(true);
     if (g.type === "item") { openItem(g.id); return; }
     if (g.type === "day") { openDay(g.id); return; }
     if (g.view === "trip") { S.tripMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : g.anchor === "tasks" ? "todo" : "list"; remember(); }
@@ -3387,6 +3393,7 @@
     G.turns.forEach(function (t, i) {
       if (t.role === "user") {
         if (t.pics && t.pics.length) log.appendChild(h("div", { class: "msg-pics" }, t.pics.map(function (src) { return h("img", { src: src, alt: "Photo" }); })));
+        if (t.aboutL) log.appendChild(h("p", { class: "msg-about" }, "About " + t.aboutL));
         log.appendChild(h("div", { class: "msg me" + (t.voice ? " voice" : "") }, t.voice ? ic("mic") : null, t.content));
       }
       else if (t.hand) log.appendChild(handCard(t));
@@ -3418,7 +3425,7 @@
     if (mic) { mic.classList.toggle("on", on); mic.replaceChildren(ic(on ? "stop" : "mic")); mic.setAttribute("aria-label", on ? "Stop listening" : "Ask by voice"); }
     if (wave) wave.hidden = !on;
     if (lab) { lab.hidden = !on; lab.textContent = "Listening…"; }
-    if (input) { input.readOnly = false; input.placeholder = on ? "Start talking…" : "Ask about the trip…"; grow(input); if (input.value) input.scrollTop = input.scrollHeight; }
+    if (input) { input.readOnly = false; input.placeholder = on ? "Start talking…" : G.about ? "Ask about this…" : "Ask about the trip…"; grow(input); if (input.value) input.scrollTop = input.scrollHeight; }
   }
   /* Dictation, like the Claude app (Dec 14 2026, Bob): tap the mic and the words appear in the box as you talk,
      tap it again to stop. Nothing is ever sent by itself: the words stay in the box to edit, and only Send sends.
@@ -3522,17 +3529,64 @@
   }
   document.addEventListener("visibilitychange", function () { if (document.hidden && (G.rec || G.listening)) micEnd(); });
 
-  function guideOpen() {
+  /* ---------- asking about what's open (Dec 14 2026, Bob): an open stop, stay, booking or day has one small Ask
+     button in its top bar. It opens the guide already knowing what you had open, shown as one label above the box
+     ("About Gwangjang Market", tap x to drop it). Closing the guide takes you back to the page you came from. ---------- */
+  function aboutNow() {
+    var s = S.sheet; if (!s) return null;
+    function cut(x, n) { x = str(x).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; }
+    if (s.t === "stop") {
+      var d = planDay(s.iso), st = d && d.stops[s.i]; if (!st) return null;
+      var inf = infoAt(guGet("wt-pg", stopsKey(d)), s.i);
+      return { label: cut(st[1], 40), text: "A stop in our plan: \"" + cut(st[1], 120) + "\", stop " + (s.i + 1) + " of " + d.stops.length + " on " + fd(d.date) + " " + d.date.slice(0, 4) + " in " + d.city + " (day: " + cut(d.title, 80) + ")" +
+        (st[0] ? ", planned for " + cut(st[0], 30) : "") + (st[2] ? ". Our plan note: " + cut(st[2], 300) : "") + (inf && inf.about ? ". About it: " + cut(inf.about, 400) : "") +
+        ". The stops before and after: " + d.stops.map(function (x, j) { return (j + 1) + ". " + cut(x[1], 50); }).join("; ") + "." };
+    }
+    if (s.t === "dest") {
+      var it = item(s.id); if (!it) return null;
+      var D = destOf(it);
+      return { label: cut(D.name || it.title, 40), text: "Our stay in " + cut(D.name, 60) + (D.country ? ", " + cut(D.country, 40) : "") + ", from " + fd(D.from) + " to " + fd(D.to) + ". The booking is item:" + it.id + " (" + cut(it.title, 80) + (it.place ? ", " + cut(it.place, 120) : "") + ")." };
+    }
+    if (s.t === "item") {
+      var b = item(s.id); if (!b) return null;
+      return { label: cut(b.title, 40), text: "The booking item:" + b.id + " (" + cut(b.title, 100) + ", " + (KIND[b.kind] || b.kind) + ", " + cut(whenOf(b), 60) + (b.place ? ", " + cut(b.place, 120) : "") + "). Its full details are in the TRIP DATA." };
+    }
+    if (s.t === "day") {
+      var dd = planDay(s.iso), sg = whereOn(s.iso);
+      return { label: fd(s.iso), text: "The day " + fd(s.iso) + " " + s.iso.slice(0, 4) + (dd ? " in " + dd.city + " (" + cut(dd.title, 80) + "). Its plan: " + dd.stops.map(function (x, j) { return (j + 1) + ". " + [x[0], cut(x[1], 60)].filter(Boolean).join(" "); }).join("; ") : sg ? " (" + cut(sg.label, 60) + ")" : "") + "." };
+    }
+    return null;
+  }
+  function askHere() {
+    var a = aboutNow(), back = S.sheet ? JSON.parse(JSON.stringify(S.sheet)) : null;
+    closeSheet();
+    G.about = a; G.back = back;
+    guideOpen(true);
+  }
+  function drawAbout() {
+    var el = $("#g-about"); if (!el) return;
+    el.hidden = !G.about;
+    var inp = $("#g-in"); if (inp && !G.listening) inp.placeholder = G.about ? "Ask about this…" : "Ask about the trip…";
+    if (!G.about) { el.replaceChildren(); return; }
+    el.replaceChildren(ic("spark"), h("span", null, "About ", h("b", null, G.about.label)),
+      h("button", { type: "button", "aria-label": "Don't ask about " + G.about.label, onclick: function () { G.about = null; drawAbout(); } }, ic("x")));
+  }
+  function guideOpen(here) {
+    if (!here) { G.about = null; G.back = null; }
     closeFab(); closePal();
     G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on"); guideKey();
     var c = $("#g-ctx"); if (c) c.textContent = items().length + " bookings, " + todos().length + " tasks, all costs";
-    drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
+    drawAbout(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
   }
   function guideKey() {
     if (!window.claude || typeof window.claude.use !== "function") return Promise.resolve(false);
     return window.claude.use("haskey").then(function (k) { G.hasKey = !!k; return G.hasKey; }).catch(function () { G.hasKey = false; return false; });
   }
-  function guideClose() { micEnd(); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on"); }
+  function guideClose(stay) {
+    micEnd(); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on");
+    var back = G.back; G.back = null;
+    if (back && stay !== true && !S.sheet) { S.sheet = back; showSheet(); } // back to the page you asked from
+  }
   function guideInit() {
     try { localStorage.removeItem("eoy-read"); } catch (x) { /* ignore */ }
     var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip…", "aria-label": "Ask the trip guide", maxlength: "1000",
@@ -3548,6 +3602,7 @@
         h("button", { class: "g-hb x-btn", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
       h("div", { id: "g-dock", class: "g-dock" }, chips,
+        h("div", { id: "g-about", class: "g-about", hidden: true }),
         h("div", { id: "g-pics", class: "g-pics", hidden: true }),
         h("div", { class: "g-row" },
         h("button", { class: "g-new", type: "button", "aria-label": "New chat", title: "New chat", onclick: newChat }, ic("plus")),
@@ -3625,7 +3680,7 @@
         h("div", { class: "hand-btns" },
           h("a", { class: "hand-go", href: hd.url, target: "_blank", rel: "noopener", onclick: function () { handCopy(hd.full); } }, ic("spark"), "Ask in Claude"),
           h("button", { type: "button", class: "hand-copy", onclick: function (e) { var x = e.currentTarget; handCopy(hd.full).then(function (ok) { toast(ok ? "Copied the question with all trip details. Paste it into Claude." : "Copy is blocked here."); if (ok) { x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1500); } }); } }, ic("copy"), "Copy")),
-        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/claudekey"); } }, ic("spark"), "Check Claude in Settings"),
+        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(true); go("info/claudekey"); } }, ic("spark"), "Check Claude in Settings"),
         h("p", { class: "hand-note" }, hd.cut ? "The link carries the most relevant trip details. Tapping it also copies all of them, so you can paste the full version if Claude needs more." : "Tapping it also copies the question, in case Claude opens without it.")));
   }
   function ask(q) {
@@ -3637,7 +3692,7 @@
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
     var byVoice = !!G.voiceAsk; G.voiceAsk = false;
     G.pend = []; drawPend();
-    G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined,
+    G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined, about: G.about ? G.about.text : undefined, aboutL: G.about ? G.about.label : undefined,
       pics: pics.length ? pics.map(function (x) { return x.t; }) : undefined, full: pics.length ? pics.map(function (x) { return x.d; }) : undefined });
     G.busy = true; // a key saved a moment ago counts: look again before deciding (Dec 13 2026)
     guideKey().then(function () { G.busy = false; askOn(q, byVoice); });
@@ -3689,6 +3744,7 @@
   /* Photos go to Claude as pictures with the question. Only the last two questions with photos send them again,
      so a long chat stays light; older ones get a one line note. Photos are never kept on the phone in full. */
   function msgContent(t, hist) {
+    if (t.role === "user" && t.about) t = Object.assign({}, t, { content: "(Open in the app while I ask, so here, this and it mean this: " + t.about + ")\n\n" + t.content });
     if (t.role !== "user" || !t.pics) return t.content;
     var withFull = hist.filter(function (x) { return x.full && x.full.length; }).slice(-2);
     if (t.full && withFull.indexOf(t) >= 0) {

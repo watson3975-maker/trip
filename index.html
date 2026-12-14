@@ -969,6 +969,21 @@ body[data-view="today"]::before { opacity: 0; }
 .g-cam .ic svg { width: 21px; height: 21px; }
 .g-cam:hover { background: var(--fill); }
 .g-dock.busy .g-cam, .g-dock.listening .g-cam { opacity: .4; pointer-events: none; }
+/* asking about what is open: one small Ask button in an open page's top bar, and the label above the guide's box */
+.s-ask { position: absolute; top: 9px; right: 14px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: #fff; background: linear-gradient(135deg, #8B7CF0, #4B3EA6 65%, #3A2F8C); box-shadow: 0 4px 12px -4px rgba(75, 62, 166, .55), inset 0 0 0 .5px rgba(255, 255, 255, .25); -webkit-tap-highlight-color: transparent; transition: transform .3s var(--spring); }
+.s-ask .ic svg { width: 15px; height: 15px; }
+.s-ask:active { transform: scale(.93); }
+@media (hover: hover) and (pointer: fine) { .s-ask { right: auto; left: 16px; } }
+.g-about { display: flex; align-items: center; gap: 6px; align-self: flex-start; justify-self: start; width: fit-content; max-width: calc(100% - 58px); margin: 0 0 2px 58px; padding: 4px 4px 4px 10px; border-radius: 999px; font-size: 13px; color: #4B3EA6; background: color-mix(in srgb, #8B7CF0 14%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, #8B7CF0 35%, transparent); }
+.g-about[hidden] { display: none; }
+.g-about > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-about b { font-weight: 650; }
+.g-about > .ic svg { width: 13px; height: 13px; flex: none; }
+.g-about button { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: inherit; -webkit-tap-highlight-color: transparent; }
+.g-about button:hover { background: color-mix(in srgb, #8B7CF0 18%, transparent); }
+.g-about button .ic svg { width: 12px; height: 12px; }
+.msg-about { align-self: flex-end; margin: 4px 4px -6px; font-size: 12px; color: var(--sec); }
+@media (prefers-color-scheme: dark) { .g-about { color: #C2B9FF; } }
 .g-pics { display: flex; gap: 8px; padding: 0 0 2px 58px; }
 .g-pics[hidden] { display: none; }
 .g-pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow), inset 0 0 0 .5px var(--sep); background: var(--fill); }
@@ -2153,7 +2168,7 @@ dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .0
   box-shadow: 0 18px 40px -22px rgba(16, 20, 28, .55); }
 .pl-chips[data-ch] button[aria-pressed=true], .pl-strip[data-ch] .pl-d[aria-pressed=true], .pfeat[data-ch] .pl-d[aria-pressed=true] { background: color-mix(in srgb, var(--c) 62%, #1E222A); color: #fff; }
 </style>
-<link rel="preload" href="app.js?v=dbae41127d" as="script">
+<link rel="preload" href="app.js?v=1ebea995d1" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2167,6 +2182,6 @@ dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .0
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=dbae41127d"></script>
+<script src="shell.js?v=1ebea995d1"></script>
 </body>
 </html>
