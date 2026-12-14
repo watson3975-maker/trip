@@ -57,6 +57,7 @@
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
     speaker: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
     mute: '<path class="f" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+    shirt: '<path d="M8.5 3.5 4 5.6 2.5 10l3.2 1.2L7 10v10.5h10V10l1.3 1.2 3.2-1.2L20 5.6l-4.5-2.1c-.6 1.5-2 2.4-3.5 2.4s-2.9-.9-3.5-2.4z"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
   };
 
@@ -2159,7 +2160,7 @@
       if (ch === true) paint();
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
-      if (sb) { inboxPull(sb); rcUpload(sb); }
+      if (sb) { inboxPull(sb); notesPull(sb); rcUpload(sb); }
       SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
@@ -5222,6 +5223,33 @@
       h("button", { class: "btn sm soft", type: "button", onclick: function () { use(readSetupCode(code.value)); } }, "Use setup code"));
   }
 
+  /* ---------- day notes (Dec 2026): a card at the top of Today on one day, for one person or both ----------
+     The words live in Supabase (table trip_notes), never in this public code. Saved on the phone, so they show
+     offline. A note shows on its day, and from 5 pm the evening before as "Tomorrow". */
+  var NOTES = { list: [], at: 0 };
+  try { var nt0 = JSON.parse(localStorage.getItem("wt-notes") || "null"); if (nt0 && Array.isArray(nt0.list)) NOTES = { list: nt0.list, at: 0 }; } catch (e) { /* ignore */ }
+  function notesPull(c) {
+    if (Date.now() - NOTES.at < 300000) return;
+    NOTES.at = Date.now();
+    supaRpc(c, "notes_pull", { p_key: c.key }).then(function (rows) {
+      var next = (rows || []).filter(function (r) { return r && r.id && r.day && r.title; }).slice(0, 30), was = JSON.stringify(NOTES.list);
+      NOTES.list = next;
+      try { localStorage.setItem("wt-notes", JSON.stringify({ list: next })); } catch (e) { /* ignore */ }
+      if (was !== JSON.stringify(next) && S.view === "today" && !typing(document.activeElement)) paint();
+    }, function () { NOTES.at = 0; /* notes are optional */ });
+  }
+  function noteCards() {
+    var n = nowDate(), d0 = toIso(today()), d1 = toIso(addDays(today(), 1)), late = n.getHours() >= 17;
+    return NOTES.list.filter(function (x) { return (!x.who || x.who === ME) && (x.day === d0 || (late && x.day === d1)); }).map(function (x) {
+      var b = x.body && typeof x.body === "object" ? x.body : {}, ahead = x.day !== d0;
+      var rows = (Array.isArray(b.sections) ? b.sections : []).slice(0, 8).map(function (sec) {
+        return cell({ lead: tile(ICONS[sec.icon] ? sec.icon : "info", (activeChapter() || {}).id || "trip"), title: str(sec.title).slice(0, 80), sub: str(sec.text).slice(0, 600), cls: "note-row" });
+      });
+      var title = ahead ? "Tomorrow: " + str(x.title).replace(/\s+today$/i, "") : str(x.title);
+      return group(title.slice(0, 80), null, list(rows), "note", str(b.foot || b.sub).slice(0, 300) || null, (activeChapter() || {}).id || null);
+    });
+  }
+
   /* ---------- booking emails forwarded to your Resend address land here ---------- */
   var INBOX_ON = false, INBOX = { list: [] };
   try { var ib0 = JSON.parse(localStorage.getItem("wt-inbox") || "null"); if (ib0 && Array.isArray(ib0.list)) INBOX.list = ib0.list; } catch (e) { /* ignore */ }
@@ -5964,6 +5992,7 @@
     if (k[1] && k[1].classList && k[1].classList.contains("now")) at = 2;
     if (ib) extra.unshift(ib);
     k.splice.apply(k, [at, 0].concat(extra));
+    k.splice.apply(k, [Math.min(1, k.length), 0].concat(noteCards())); // a day note comes first, right under the big header
     setTimeout(widgetSync, 800);
     return k;
   };
