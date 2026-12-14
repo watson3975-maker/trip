@@ -4896,9 +4896,12 @@
     INBOX.list = INBOX.list.filter(function (x) { return x.id !== id; }); inboxSaveLocal(); paint();
     if (c) supaRpc(c, "inbox_set", { p_key: c.key, p_id: id, p_state: state }).catch(function () { toast("That didn't reach Supabase. It will show again next time."); });
   }
+  var MEAL = /\b(dinner|lunch|breakfast|omakase|sushi|restaurant|izakaya|kaiseki|yakitori|ramen|bistro|brasserie|trattoria|tasting menu|degustation)\b/i;
   function pv(m) { var p = m && m.parsed; return p && typeof p === "object" ? p : {}; }
   function inboxMatch(m) {
-    var p = pv(m), best = null, bs = 0, nos = (p.flight_numbers || []).map(function (x) { return str(x).replace(/\s+/g, "").toUpperCase(); });
+    var p = pv(m), all = str(p.summary) + " " + str(m.subject), meal = MEAL.test(all) || /\breservation for \d/i.test(all);
+    var name = (inboxName(p).toLowerCase().match(/[a-z\u00c0-\u024f]{4,}/g) || []).filter(function (w) { return ["dinner", "lunch", "tokyo", "kyoto", "osaka", "seoul", "hotel", "restaurant"].indexOf(w) < 0; });
+    var best = null, bs = 0, nos = (p.flight_numbers || []).map(function (x) { return str(x).replace(/\s+/g, "").toUpperCase(); });
     items().forEach(function (it) {
       if (it.kind === "cost") return;
       var s = 0;
@@ -4908,6 +4911,14 @@
       if (p.kind && p.kind === it.kind) s += 1;
       var nm = str(p.hotel || p.carrier).toLowerCase();
       if (nm && nm.length > 3 && (str(it.title) + " " + str(it.carrier)).toLowerCase().indexOf(nm.split(" ")[0]) >= 0) s += 3;
+      /* a dinner or a ticket: the place's name, or what kind of thing it is, against the booking's own words
+         (Dec 14 2026: a Sushi Tsukiuda email picked teamLab on the same day instead of the Omakase dinner) */
+      if (it.kind === "other" || it.kind === "tour") {
+        var hay = [it.title, it.carrier, it.place, it.note, it.site, it.map].map(str).join(" ").toLowerCase();
+        if (name.some(function (w) { return hay.indexOf(w) >= 0; })) s += 4;
+        if (meal && MEAL.test(str(it.title) + " " + str(it.site))) s += 3;
+        if (needsAction(it)) s += 1;
+      }
       if (s > bs) { bs = s; best = it; }
     });
     return bs >= 4 ? best : null;
@@ -4967,25 +4978,31 @@
   function inboxCard() {
     if (!INBOX.list.length || !S.db) return null;
     return group("From your email", h("span", { class: "r" }, plural(INBOX.list.length, "email", "emails")), h("div", { class: "inbox" }, INBOX.list.map(function (m) {
-      var p = pv(m), it = inboxMatch(m), facts = [];
-      if (inboxName(p) && p.kind !== "flight" && p.kind !== "stay") facts.push(inboxName(p));
-      if (p.ref) facts.push("Ref " + p.ref);
-      if (p.flight_numbers && p.flight_numbers.length) facts.push(p.flight_numbers.join(" + "));
-      if (p.date) facts.push(fds(p.date) + (p.dep_time ? " " + p.dep_time : ""));
-      if (p.seats) facts.push("Seats " + p.seats);
-      if (p.checked_bag || p.carry_on) facts.push([p.checked_bag, p.carry_on ? p.carry_on + " carry on" : ""].filter(Boolean).join(", "));
-      var pick = h("select", { class: "ib-pick", "aria-label": "Booking" }, [h("option", { value: "" }, "Pick a booking")].concat(items().filter(function (x) { return x.kind !== "cost"; }).map(function (x) {
+      /* Dec 14 2026, Bob found the card crowded: a short name on top, the email's own sentence under it in grey,
+         the key facts as small chips, one row of two buttons, and Dismiss as a quiet cross */
+      var p = pv(m), it = inboxMatch(m), chips = [];
+      var flightNos = (p.flight_numbers || []).join(" + ");
+      var title = (p.kind === "flight" && flightNos) ? flightNos + (p.from && p.to ? ", " + p.from + " to " + p.to : "") : inboxName(p) || str(p.hotel) || str(m.subject).replace(/^(fwd?|fw):\s*/i, "");
+      if (p.date) chips.push(["cal", fd(p.date) + (p.dep_time ? ", " + p.dep_time : "")]);
+      if (p.ref) chips.push(["ticket", "Ref " + p.ref]);
+      if (p.seats) chips.push(["plane", "Seats " + p.seats]);
+      if (p.checked_bag || p.carry_on) chips.push(["suit", [p.checked_bag, p.carry_on ? p.carry_on + " carry on" : ""].filter(Boolean).join(", ")]);
+      var via = str(p.carrier).trim(), sub = str(p.summary).trim();
+      var pick = h("select", { class: "ib-pick", "aria-label": "Which booking" }, [h("option", { value: "" }, "Pick a booking")].concat(items().filter(function (x) { return x.kind !== "cost"; }).map(function (x) {
         return h("option", { value: x.id, selected: it && it.id === x.id }, fds(x.date) + ", " + x.title);
       })));
       return h("article", { class: "ib" },
-        h("div", { class: "ib-h" }, h("span", { class: "tile", "data-ch": it ? it.ch : "trip" }, ic("mail")), h("div", null, h("b", null, str(p.summary || m.subject || "Booking email")), h("span", null, [str(m.sender), m.received_at ? fds(toIso(new Date(m.received_at))) : ""].filter(Boolean).join(", ")))),
-        facts.length ? h("p", { class: "ib-f" }, facts.join("  ·  ")) : null,
+        h("div", { class: "ib-h" }, h("span", { class: "tile", "data-ch": it ? it.ch : "trip" }, ic("mail")),
+          h("div", null, h("b", null, str(title).slice(0, 70) || "Booking email"), via && title.toLowerCase().indexOf(via.toLowerCase()) < 0 ? h("span", { class: "ib-via" }, "Booked on " + via) : null),
+          h("button", { class: "ib-x", type: "button", "aria-label": "Dismiss this email", onclick: function () { inboxSet(m.id, "dismissed"); toast("Dismissed", null); } }, ic("x"))),
+        sub ? h("p", { class: "ib-s" }, sub) : null,
+        chips.length ? h("div", { class: "ib-c" }, chips.map(function (c) { return h("span", null, ic(c[0]), c[1]); })) : null,
         p.action_needed ? h("p", { class: "ib-a" }, ic("alert"), str(p.action_needed)) : null,
-        h("div", { class: "ib-m" }, h("span", null, it ? "Looks like " : "Which booking is this?"), pick),
+        h("label", { class: "ib-m" }, h("span", null, it ? "For" : "Which booking?"), pick),
         h("div", { class: "ib-acts" },
-          h("button", { class: "btn sm", type: "button", onclick: function () { var x = item(pick.value); if (!x) { toast("Pick the booking first."); return; } inboxApply(m, x); } }, it ? "Update this booking" : "Save to booking"),
-          h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxTask(m); } }, "Add as task"),
-          h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxSet(m.id, "dismissed"); toast("Dismissed", null); } }, "Dismiss")));
+          h("button", { class: "btn sm", type: "button", onclick: function () { var x = item(pick.value); if (!x) { toast("Pick the booking first."); return; } inboxApply(m, x); } }, it ? "Update booking" : "Save to booking"),
+          h("button", { class: "btn sm soft", type: "button", onclick: function () { inboxTask(m); } }, "Add as task")),
+        h("p", { class: "ib-from" }, ["From " + str(m.sender), m.received_at ? fds(toIso(new Date(m.received_at))) : ""].filter(Boolean).join(", ")));
     })), "inbox", "Read by Claude from the emails you forwarded. Check before saving.");
   }
 
@@ -5407,9 +5424,11 @@
       return h("div", { class: "fs-tile" + (v ? "" : " wait") }, h("span", { class: "fs-tl" }, ic(icon), l), h("b", null, v || wait || "Not yet"));
     }
     var arrMoved = o.arr && o.arrSched && o.arr !== o.arrSched;
-    var tiles = [tile("pin", "Terminal", o.term, "TBA"), tile("ticket", "Gate", o.gate, "Not yet"), tile("passport", "Check in", o.desk, "TBA")];
+    /* airports such as Gimpo name their terminals I and D: say International and Domestic */
+    function term(t) { t = str(t).trim(); return /^i$/i.test(t) ? "International" : /^d$/i.test(t) ? "Domestic" : t; }
+    var tiles = [tile("pin", "Terminal", term(o.term), "TBA"), tile("ticket", "Gate", o.gate, "Not yet"), tile("passport", "Check in", o.desk, "TBA")];
     if (o.belt || landed || flying) tiles.push(tile("bag", "Bag belt", o.belt, "After landing"));
-    else if (o.aTerm) tiles.push(tile("pin", "Lands at", "Terminal " + o.aTerm));
+    else if (o.aTerm) tiles.push(tile("pin", "Lands at", /^[A-Z0-9]{1,3}$/i.test(str(o.aTerm)) && !/^[id]$/i.test(str(o.aTerm)) ? "Terminal " + o.aTerm : term(o.aTerm)));
     var plane = h("span", { class: "fs-plane", style: "left:" + (prog * 100).toFixed(1) + "%" }, ic("plane"));
     return h("div", { class: "fs-card fs-" + tone },
       h("div", { class: "fs-top" }, h("span", { class: "fs-pill" }, h("i"), word), when ? h("span", { class: "fs-when" }, when) : null),

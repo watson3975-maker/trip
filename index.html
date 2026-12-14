@@ -1506,17 +1506,24 @@ button.thumb { padding: 0; border: 0; cursor: zoom-in; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .jump.do:not(.ran) { background: var(--accent); color: #04140B; } }
 
 /* ---------- email inbox ---------- */
-.inbox { display: grid; gap: 10px; }
-.ib { display: grid; gap: 10px; padding: 14px; border-radius: var(--r, 22px); background: var(--card); box-shadow: var(--shadow); }
-.ib-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.ib-h b { display: block; font-size: 16px; line-height: 1.3; }
-.ib-h span:not(.tile) { display: block; font-size: 13px; color: var(--sec); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ib-f { margin: 0; font-size: 14px; color: var(--ink2, var(--ink)); }
+.inbox { display: grid; gap: 12px; }
+.ib { display: grid; gap: 12px; padding: 16px; border-radius: var(--r, 22px); background: var(--card); box-shadow: var(--shadow); }
+.ib-h { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.ib-h b { display: block; font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-via { display: block; font-size: 13px; color: var(--sec); margin-top: 2px; }
+.ib-x { width: 30px; height: 30px; margin: -4px -4px 0 0; align-self: start; border-radius: 50%; display: grid; place-items: center; color: var(--ter); background: var(--fill); }
+.ib-x .ic svg { width: 14px; height: 14px; }
+.ib-s { margin: 0; font-size: 14px; line-height: 1.4; color: var(--sec); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ib-c { display: flex; flex-wrap: wrap; gap: 6px; }
+.ib-c span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--ink2, var(--ink)); }
+.ib-c .ic svg { width: 14px; height: 14px; color: var(--sec); }
 .ib-a { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 14px; font-weight: 600; color: var(--orange); }
 .ib-a .ic svg { width: 16px; height: 16px; }
-.ib-m { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--sec); }
-.ib-pick { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; }
-.ib-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ib-m { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; font-size: 14px; color: var(--sec); padding-top: 12px; border-top: .5px solid var(--sep); }
+.ib-pick { min-width: 0; width: 100%; padding: 9px 12px; border-radius: 12px; border: 0; background: var(--fill); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-overflow: ellipsis; }
+.ib-acts { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.ib-acts .btn { min-height: 42px; }
+.ib-from { margin: -4px 0 0; font-size: 12px; color: var(--ter); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* status picker: the current status is the main thing, a tap opens the list */
 .stp { border-radius: 22px; background: color-mix(in srgb, var(--card) 82%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
@@ -1556,7 +1563,7 @@ button.thumb { padding: 0; border: 0; cursor: zoom-in; }
 :root[data-theme="dark"] .stp-ic.s-booked, :root[data-theme="dark"] .stp-h .stp-t b.s-booked { color: #4ADE80; }
 :root[data-theme="dark"] .stp-ic.s-tobook, :root[data-theme="dark"] .stp-ic.s-decide, :root[data-theme="dark"] .stp-h .stp-t b.s-tobook, :root[data-theme="dark"] .stp-h .stp-t b.s-decide { color: #FFB340; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stp-ic.s-paid, :root:not([data-theme="light"]) .stp-h .stp-t b.s-paid { color: #4ADE80; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .stp-ic.s-booked, :root:not([data-theme="light"]) .stp-h .stp-t b.s-booked { color: #4ADE80; }
+  :root:not([data-theme="light"]) .stp-ic.s-booked, :root:not([data-theme="light"]) .stp-h .stp-t b.s-booked { color: #4ADE80; }
   :root:not([data-theme="light"]) .stp-ic.s-tobook, :root:not([data-theme="light"]) .stp-ic.s-decide, :root:not([data-theme="light"]) .stp-h .stp-t b.s-tobook, :root:not([data-theme="light"]) .stp-h .stp-t b.s-decide { color: #FFB340; } }
 
 /* tickets can be pulled down to close: a grab bar hints at it, and corners round while you drag */
@@ -2078,7 +2085,7 @@ html.booting, html.booting body { background: #0D1A2B; }
 .lock { background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .26), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .2), transparent 62%),
   linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
 </style>
-<link rel="preload" href="app.js?v=ecdb88a24a" as="script">
+<link rel="preload" href="app.js?v=ee6c8cbce4" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2092,6 +2099,6 @@ html.booting, html.booting body { background: #0D1A2B; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=ecdb88a24a"></script>
+<script src="shell.js?v=ee6c8cbce4"></script>
 </body>
 </html>
