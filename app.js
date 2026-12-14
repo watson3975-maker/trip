@@ -3776,14 +3776,14 @@
     closeFab(); closePal();
     G.open = true; $("#guide").hidden = false; document.body.classList.add("g-on"); guideKey();
     var c = $("#g-ctx"); if (c) c.textContent = items().length + " bookings, " + todos().length + " tasks, all costs";
-    drawAbout(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
+    modelShow(); drawAbout(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) setTimeout(function () { i.focus(); }, 60);
   }
   function guideKey() {
     if (!window.claude || typeof window.claude.use !== "function") return Promise.resolve(false);
     return window.claude.use("haskey").then(function (k) { G.hasKey = !!k; return G.hasKey; }).catch(function () { G.hasKey = false; return false; });
   }
   function guideClose(stay) {
-    micEnd(); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on");
+    modelsClose(); micEnd(); speakStop(); G.open = false; $("#guide").hidden = true; document.body.classList.remove("g-on");
     var back = G.back; G.back = null;
     if (back && stay !== true && !S.sheet) { S.sheet = back; showSheet(); } // back to the page you asked from
   }
@@ -3799,6 +3799,7 @@
       h("header", { class: "g-h" },
         h("span", { class: "g-av", "aria-hidden": "true" }, ic("spark")),
         h("span", { class: "g-tt" }, h("b", null, "Trip guide"), h("span", { class: "g-ctx" }, h("i"), h("span", { id: "g-ctx" }, "Knows the whole trip"))),
+        h("button", { id: "g-model", class: "g-model", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", onclick: modelsOpen }, h("span", null, modelNow().name), chev()),
         h("button", { class: "g-hb x-btn", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
       h("div", { id: "g-dock", class: "g-dock" }, chips,
@@ -3814,12 +3815,81 @@
           h("button", { id: "g-cam", class: "g-cam", type: "button", "aria-label": "Add a photo", onclick: function () { photoPick(picIn); } }, ic("camera")),
           h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send")))),
         picIn,
-        h("p", { class: "g-foot" }, "Tap the mic to talk, and again to stop.")));
+        h("p", { class: "g-foot" }, "Tap the mic to talk, and again to stop.")),
+      // the model picker rises over the chat; Escape closes it and leaves the guide open
+      h("div", { id: "g-models", class: "g-models", hidden: true, onkeydown: function (e) { if (e.key === "Escape") { e.stopPropagation(); modelsClose(); } },
+        onclick: function (e) { if (e.target === e.currentTarget) modelsClose(); } },
+        h("div", { id: "g-msheet", class: "g-msheet", role: "dialog", "aria-label": "Choose a model" })));
     document.body.appendChild(panel);
+    modelShow();
     Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; });
     if (!window.claude || typeof window.claude.use !== "function") return;
     window.claude.use("sample").then(function (s) { if (s) G.sample = s; }).catch(function () {});
     guideKey();
+  }
+  /* ---------- who answers: Haiku, Sonnet or Opus, kept on this phone ---------- */
+  var MODELS = [
+    { k: "haiku", name: "Haiku", line: "Quick, for everyday questions", cost: "0.2\u00a2" },
+    { k: "sonnet", name: "Sonnet", line: "Thinks harder, good for planning a day", cost: "4\u00a2" },
+    { k: "opus", name: "Opus", line: "The most careful, for tricky ones", cost: "8\u00a2" }];
+  function modelNow() {
+    var k = ""; try { k = localStorage.getItem("eoy-model"); } catch (e) { /* none */ }
+    return MODELS.filter(function (m) { return m.k === k; })[0] || MODELS[0];
+  }
+  /* each model drawn as its namesake: a haiku's three lines, a sonnet's fourteen, an opus's two full pages */
+  function modelGlyph(k) {
+    var d = [], i, y;
+    function line(x, at, w) { d.push('<path pathLength="1" style="--i:' + d.length + '" d="M' + x + " " + at + "h" + w + '"/>'); }
+    if (k === "haiku") { line(14.5, 15, 15); line(11.5, 22, 21); line(14.5, 29, 15); }
+    else if (k === "sonnet") for (i = 0, y = 8; i < 14; i++, y += 1.9) { if (i && i % 4 === 0) y += 1.4; line(13, y.toFixed(1), i > 11 ? 14 : 18); }
+    else for (i = 0; i < 24; i++) line(i < 12 ? 8 : 24, (8.4 + (i % 12) * 2.5).toFixed(1), i % 12 === 11 ? 7 : 12);
+    var s = h("span", { class: "mdl-g " + "mdl-" + k, "aria-hidden": "true" });
+    s.innerHTML = '<svg viewBox="0 0 44 44">' + d.join("") + "</svg>";
+    return s;
+  }
+  function modelShow() {
+    var m = modelNow(), b = $("#g-model");
+    if (b) { b.firstChild.textContent = m.name; b.setAttribute("aria-label", "Answering: " + m.name + ". Change model"); }
+    Array.prototype.forEach.call(document.querySelectorAll(".mdl [role=radio]"), function (r) {
+      var on = r.getAttribute("data-k") === m.k; r.setAttribute("aria-checked", on ? "true" : "false"); r.tabIndex = on ? 0 : -1;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-anchor="claudekey"] > summary .st'), function (s) { s.textContent = claudeSub(); });
+  }
+  function claudeSub() { return modelNow().name + ": guide, taxi cards, receipt scan"; }
+  function modelList(picked) {
+    function choose(k, focus) {
+      try { localStorage.setItem("eoy-model", k); } catch (e) { toast("This phone couldn't save that choice."); return; }
+      modelShow();
+      var r = focus && list.querySelector('[data-k="' + k + '"]'); if (r) r.focus();
+    }
+    var now = modelNow().k;
+    var list = h("div", { class: "mdl", role: "radiogroup", "aria-label": "Choose a model", onkeydown: function (e) {
+      var step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      var at = MODELS.map(function (m) { return m.k; }).indexOf(modelNow().k);
+      choose(MODELS[(at + step + MODELS.length) % MODELS.length].k, true);
+    } }, MODELS.map(function (m) {
+      return h("button", { type: "button", role: "radio", "data-k": m.k, "aria-checked": m.k === now ? "true" : "false", tabindex: m.k === now ? "0" : "-1",
+        onclick: function () { choose(m.k); if (picked) picked(); } },
+        modelGlyph(m.k),
+        h("span", { class: "mdl-t" }, h("b", null, m.name), h("span", null, m.line)),
+        h("span", { class: "mdl-c" }, h("b", null, m.cost), h("span", null, "a question")));
+    }));
+    return h("div", { class: "mdl-w" }, list,
+      h("p", { class: "mdl-n" }, "Used on this phone for the guide, taxi cards and receipt scan. Prices are rough, in US cents; a web search costs extra."));
+  }
+  function modelsOpen() {
+    var box = $("#g-models"); if (!box) return;
+    micEnd();
+    var sheet = $("#g-msheet"); sheet.textContent = ""; // put() adds to what is there
+    put(sheet, [h("h3", null, "Who should answer?"), modelList(function () { setTimeout(modelsClose, 380); })]);
+    box.hidden = false; $("#g-model").setAttribute("aria-expanded", "true");
+    var r = box.querySelector('[aria-checked="true"]'); if (r) r.focus({ preventScroll: true });
+  }
+  function modelsClose() {
+    var box = $("#g-models"); if (!box || box.hidden) return;
+    box.hidden = true; var b = $("#g-model"); b.setAttribute("aria-expanded", "false"); if (G.open) b.focus({ preventScroll: true });
   }
   /* ---------- no API key: hand the question to the Claude app with the trip details it needs ---------- */
   var HAND_URL_MAX = 3200; // characters of text in the link (it grows about 1.5x when encoded); the full version goes to the clipboard
@@ -5943,7 +6013,7 @@
       dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
     var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
     var settings = group("Settings", null, list([
-      keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt scan", keys(h), "claudekey") : null,
+      keys ? dis("spark", "trip", "Claude", claudeSub(), h("div", { class: "mdl-set" }, modelList(), keys(h)), "claudekey") : null,
       dis("plane", "trip", "Flight status", FS.key ? "Using your own key on this phone" : "Built in: gates, delays, bag belts", fsKeyForm(), "flightkey"),
       dis("pin", "trip", "Google Maps", "Built in: day maps for Japan", mapsSettings(), "mapskey"),
       dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),

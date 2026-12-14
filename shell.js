@@ -745,7 +745,11 @@
      asked through the trip's own server (the Supabase function ai-proxy), which holds the Claude key. Only the trip's
      phones get in: each request is signed with the trip key that app.js works out from the encrypted trip file and
      hands over with setTrip(). A key saved on this phone in Tools, Settings, Claude is used instead, if there is one. */
-  var MODEL = "claude-haiku-5-5", TRIP = null;
+  /* Each phone picks who answers: Haiku (cheapest, the default), Sonnet or Opus. app.js saves the choice as eoy-model. */
+  var MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" }, TRIP = null;
+  function modelKey() { try { var k = localStorage.getItem("eoy-model"); if (Object.prototype.hasOwnProperty.call(MODELS, k)) return k; } catch (e) { /* none */ } return "haiku"; }
+  /* puts the chosen model on a request; Sonnet and Opus may pass a declined question to another model, Haiku can't */
+  function withModel(body) { var k = modelKey(); body.model = MODELS[k]; if (k !== "haiku") body.fallbacks = "default"; return body; }
   function apiKeyGet() { return tx("keys", "readonly", function (s) { return s.get("apikey"); }).catch(function () { return null; }); }
   function apiKeySet(k) { return tx("keys", "readwrite", function (s) { if (k) s.put(k, "apikey"); else s.delete("apikey"); }); }
   function fail(code, text, detail) { var e = new Error(code); e.code = code; if (text) e.text = text; if (detail) e.detail = String(detail).slice(0, 240); return e; }
@@ -785,7 +789,8 @@
       if (!navigator.onLine) throw fail("offline");
       info.t0 = Date.now(); info.own = !!key;
       var go = key ? fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal: signal, body: JSON.stringify(body),
-        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } }) : tripPost("ai", "ai-proxy", body, signal, info);
+        headers: Object.assign({ "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+          body.fallbacks ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}) }) : tripPost("ai", "ai-proxy", body, signal, info);
       return go.then(function (r) { r.trip = !key; return r; }, function (e) {
         if (e && e.name === "AbortError") throw fail("cancelled");
         var f = fail(navigator.onLine ? "error" : "offline", "", unreached(e));
@@ -838,7 +843,7 @@
   function sample(convo, opt) {
     opt = opt || {};
     var body = {
-      model: MODEL, max_tokens: 4000, stream: true,
+      max_tokens: 4000, stream: true,
       output_config: { effort: "low" },
       system: [{ type: "text", text: String(convo[0].content), cache_control: { type: "ephemeral" } }, { type: "text", text: nowLine() }],
       // a turn is text, or photos and text as blocks (Dec 14 2026, Bob: add pictures to the built-in AI)
@@ -850,10 +855,11 @@
         return out;
       }, [])
     };
+    withModel(body);
     if (opt.web && !WEB_OFF) {
       body.tools = [webTool()];
       // a small model needs telling when to look things up, or it answers from what it learned long ago
-      body.system[1].text += " Your training data ends well before today. Prices, opening hours, rules and anything \"latest\" may have changed since, so search for those before you answer, even when you feel sure.";
+      if (body.model === MODELS.haiku) body.system[1].text += " Your training data ends well before today. Prices, opening hours, rules and anything \"latest\" may have changed since, so search for those before you answer, even when you feel sure.";
     }
     var text = "", cited = [], found = [], seen = {}, searches = 0;
     function addSrc(list, url, title) {
@@ -967,9 +973,9 @@
     var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
     if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
     content.push({ type: "text", text: String(o.text) });
-    return claudeCall({ model: MODEL, max_tokens: o.max || 3000,
+    return claudeCall(withModel({ max_tokens: o.max || 3000,
       output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
-      messages: [{ role: "user", content: content }] }).then(function (r) {
+      messages: [{ role: "user", content: content }] })).then(function (r) {
       return r.text().then(function (t) {
         if (!r.ok) throw callFailed(r, t);
         var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
@@ -983,7 +989,7 @@
   function testKey() {
     return apiKeyGet().then(function (key) {
       if (!key && !TRIP) return { ok: false, text: "Claude isn't set up on this phone yet. Close the app and open it again." };
-      return claudeCall({ model: MODEL, max_tokens: 1000, output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the single word OK." }] }).then(function (r) {
+      return claudeCall(withModel({ max_tokens: 1000, output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the single word OK." }] })).then(function (r) {
         return r.text().then(function (t) {
           if (r.ok) return { ok: true, text: key ? "Your own key works. The sparkle button, taxi cards and receipt scan use it on this phone." : "The built-in Claude works. The sparkle button, taxi cards and receipt scan are ready, no key needed." };
           var e = callFailed(r, t);
