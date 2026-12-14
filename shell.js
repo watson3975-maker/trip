@@ -479,7 +479,9 @@
     if (!el) { el = document.createElement("span"); el.id = "vtag"; el.setAttribute("aria-hidden", "true"); document.body.appendChild(el); }
     var nb = "";
     try { nb = window.__nativeBuild || ""; } catch (e) { /* ignore */ }
-    el.textContent = verName(cfg);
+    var r = relOf(cfg), d = new Date(r * 1000);
+    // Dec 14 2026, Bob: the go-live time in brackets, "2.2 (10:25)", in the phone's own time, to see it is the newest
+    el.textContent = verName(cfg) + (r ? " (" + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ")" : "");
   }
   /* Version names (Dec 14 2026, Bob: better naming than the code labels like v691daa): EOY Trip 2.0 counts up
      2.1, 2.2, 2.3 … with every release (config.json "n", raised by the release script), so a higher number is newer.
