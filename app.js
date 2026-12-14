@@ -917,17 +917,17 @@
     if (!days.length) return [large("Day by day", "No plan in this profile yet")];
     var d = planPick(), idx = days.indexOf(d), city = d.city, cities = [];
     days.forEach(function (x) { if (cities.indexOf(x.city) < 0) cities.push(x.city); });
-    var tIso = toIso(today());
+    var tIso = toIso(today()), dseg = whereOn(d.date), dch = (dseg && dseg.ch !== "air" ? dseg.ch : (activeChapter() || {}).id) || "air";
     function pick(iso) { S.planDay = iso; paint(true); var v = $("#view"); if (v && v.scrollIntoView) window.scrollTo({ top: 0, behavior: "smooth" }); }
-    var chips = h("div", { class: "pl-chips", role: "group", "aria-label": "City" }, cities.map(function (c) {
+    var chips = h("div", { class: "pl-chips", role: "group", "aria-label": "City", "data-ch": dch }, cities.map(function (c) {
       return h("button", { type: "button", "aria-pressed": String(c === city), onclick: function () { if (c !== city) pick(days.filter(function (x) { return x.city === c; })[0].date); } }, c);
     }));
-    var strip = h("div", { class: "pl-strip", role: "group", "aria-label": "Day" }, days.map(function (x) {
+    var strip = h("div", { class: "pl-strip", role: "group", "aria-label": "Day", "data-ch": dch }, days.map(function (x) {
       var dt = pd(x.date);
       return h("button", { type: "button", class: "pl-d" + (x.date === tIso ? " today" : ""), "data-date": x.date, "aria-pressed": String(x === d), onclick: function () { pick(x.date); } },
         h("span", { class: "w" }, x.date === tIso ? "Today" : WD[dt.getDay()]), h("span", { class: "n" }, String(dt.getDate())), h("span", { class: "c" }, x.city));
     }));
-    var head = h("header", { class: "pl-head", "data-anchor": "day" },
+    var head = h("header", { class: "pl-head", "data-anchor": "day", "data-ch": dch },
       h("p", { class: "k" }, fd(d.date) + " · " + d.city + " · Day " + (idx + 1) + " of " + days.length),
       h("h2", null, d.title), d.sub ? h("p", null, d.sub) : null,
       h("div", { class: "pl-nav" },
@@ -1724,9 +1724,9 @@
     var left = [total,
       group("Still to book", h("span", { class: "r" }, range(dueLo, dueHi)), list(due.map(amountCell)), "due"),
       group("Daily budget", h("span", { class: "r" }, range(t.bLo, t.bHi)), list(daysB.map(function (it) {
-        return cell({ lead: tile("coins", it.ch), title: it.title, sub: it.price, trail: h("span", { class: "tr" }, range(it.low, it.high), chev()), onclick: function () { openItem(it.id); } });
+        return cell({ lead: tile("coins", it.ch), title: it.title, sub: range(it.low, it.high) + (it.price ? ", " + it.price : ""), clamp: true, onclick: function () { openItem(it.id); } });
       })), "budget", "Food, local transport, activities and extras, researched from local prices. A sensible target is about " + money((t.bLo + t.bHi) / 2) + ". Tap a stop for prices."),
-      group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. " + (shared ? "Includes " + money(shared) + ", your half of shared expenses. " : "") + "Shopping is not counted against it.")];
+      group("Spending", null, spend, "log", "Budget for food, transport and activities " + range(daily.low, daily.high) + (t.spentBudget > 0 ? ", " + range(Math.max(0, daily.low - t.spentBudget), Math.max(0, daily.high - t.spentBudget)) + " left. " : ". Nothing logged yet. ") + (shared ? "Includes " + money(shared) + ", your half of shared expenses. " : "") + "Shopping is not counted against it.")];
     var right = [group("Converter", null, converter, "converter"),
       group("By country", null, countries, "country"),
       oldLedger(),
@@ -1976,13 +1976,13 @@
     var m = Math.round((Date.now() - SP.last) / 60000);
     return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
   }
-  function spLine() {
+  function spLine(short) {
     var n = Object.keys(SP.dirty).length;
     if (SP.status === "local") return "Only on this phone";
     if (SP.status === "auth") return "Sync key refused";
     if (n) return plural(n, "change", "changes") + " waiting to sync";
     if (SP.status === "offline") return "Offline" + (SP.last ? ", synced " + spAgo() : "");
-    return SP.last ? "Synced with " + OTHER + " " + spAgo() : "Syncing";
+    return SP.last ? "Synced " + (short ? "" : "with " + OTHER + " ") + spAgo() : "Syncing";
   }
 
   /* ---------- Split UI ---------- */
@@ -2024,7 +2024,7 @@
     return h("section", { class: "splitc glass-hero t-" + tone + (compact ? " sm" : ""), "data-anchor": "sam" },
       h("div", { class: "sp-top" },
         h("span", { class: "sp-pair" }, av(MEID), av(OTID), h("span", { class: "k" }, "You and " + OTHER)),
-        h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine())),
+        h("button", { class: "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), type: "button", onclick: function () { if (SP.status === "local" || SP.status === "auth") go("info/about"); else { spSync(); toast("Syncing"); } } }, h("i"), spLine(true))),
       h("p", { class: "sp-who" }, who),
       body, guide,
       h("div", { class: "sp-acts" },
@@ -2908,7 +2908,7 @@
     closeMenu();
     var d = $("#pal");
     d.replaceChildren(
-      h("div", { class: "pal-in" }, ic("search"), h("input", { id: "pal-q", type: "text", placeholder: "Search bookings, refs, tasks, dates", "aria-label": "Search", autocomplete: "off",
+      h("div", { class: "pal-in" }, ic("search"), h("input", { id: "pal-q", type: "text", placeholder: "Search bookings, tasks, dates", "aria-label": "Search", autocomplete: "off",
         oninput: function (e) { PAL.results = palResults(e.target.value); PAL.sel = 0; drawPal(); },
         onkeydown: function (e) {
           if (e.key === "ArrowDown") { e.preventDefault(); PAL.sel = Math.min(PAL.results.length - 1, PAL.sel + 1); markPal(); }
@@ -3209,7 +3209,7 @@
   }
 
   /* ---------- trip guide (asks Claude with the trip data) ---------- */
-  var G = { sample: null, open: false, busy: false, ctl: null, turns: [], off: "" };
+  var G = { sample: null, open: false, busy: false, ctl: null, turns: [], off: "", pend: [] };
   var pendingAnchor = null;
   var APP_MAP = [
     "today: home screen. Anchors: now (where we are, only during the trip), todo (the to do list), tickets (paid bookings missing ref, seat or ticket file), next (next departure), trip (countries and dates), cost",
@@ -3222,7 +3222,7 @@
     "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude, built in, optional own key), flightkey (live flight status, built in, optional own key), reminders, about"
   ];
   try { var saved = JSON.parse(localStorage.getItem("eoy-guide") || "[]"); if (Array.isArray(saved)) G.turns = saved.slice(-12); } catch (e) { /* storage blocked */ }
-  function keepTurns() { try { localStorage.setItem("eoy-guide", JSON.stringify(G.turns.slice(-12))); } catch (e) { /* ignore */ } }
+  function keepTurns() { try { localStorage.setItem("eoy-guide", JSON.stringify(G.turns.slice(-12).map(function (t) { if (!t.full) return t; var o = {}; for (var k in t) if (k !== "full") o[k] = t[k]; return o; }))); } catch (e) { /* ignore */ } }
 
   function tripContext() {
     var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, t = totals();
@@ -3261,6 +3261,7 @@
       "1. Be quick. Lead with the answer in one to three short sentences. Use up to five short bullets only for lists. No headings, no tables.",
       "2. Use only the TRIP DATA for facts about our trip. Never invent times, prices, refs or bookings. If the data does not have it, say so in one sentence and say Claude can add it.",
       "3. For anything that changes or that the trip data cannot answer (restaurants and bars in an area, what is open, events, prices, weather now, news, rules), search the web first so the answer is up to date. Search once or twice, not more. Do not search for anything the TRIP DATA already answers. Keep web answers short: name two to four places or facts with one line each. The app shows the sources under the answer, so do not write links or URLs yourself.",
+      "3b. When a photo comes with the question (a menu, a sign, a ticket, a receipt, a map, a place), read it carefully and answer about it: translate, explain, pick, or tie it to our bookings. Say plainly if something in it is too small or unclear to read.",
       "4. Simple everyday English. Say \"we\" and \"our\" for shared plans. Money in A$, add the local currency when it helps. Dates like Sun 3 Jan, times in 24 hour local time.",
       "5. Never use dashes (em dashes, en dashes or hyphens) as punctuation. Bold at most one key fact with **double asterisks**.",
       "6. Say in a few words where this lives in the app, for example: It is in Wallet.",
@@ -3384,7 +3385,10 @@
       return;
     }
     G.turns.forEach(function (t, i) {
-      if (t.role === "user") log.appendChild(h("div", { class: "msg me" + (t.voice ? " voice" : "") }, t.voice ? ic("mic") : null, t.content));
+      if (t.role === "user") {
+        if (t.pics && t.pics.length) log.appendChild(h("div", { class: "msg-pics" }, t.pics.map(function (src) { return h("img", { src: src, alt: "Photo" }); })));
+        log.appendChild(h("div", { class: "msg me" + (t.voice ? " voice" : "") }, t.voice ? ic("mic") : null, t.content));
+      }
       else if (t.hand) log.appendChild(handCard(t));
       else {
         var b = h("div", { class: "msg ai" + (t.error ? " err" : "") }), body = h("div", { class: "ai-body" });
@@ -3524,21 +3528,27 @@
     var input = h("textarea", { id: "g-in", rows: "1", placeholder: "Ask about the trip…", "aria-label": "Ask the trip guide", maxlength: "1000",
       oninput: function (e) { grow(e.target); },
       onkeydown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(e.target.value); } } });
+    var picIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: function () { addPics(this.files); this.value = ""; } });
     var chips = h("div", { class: "g-chips" }, suggestions().map(function (q) { return h("button", { type: "button", onclick: function () { ask(q); } }, q); }));
     var panel = h("section", { id: "guide", class: "guide", role: "dialog", "aria-label": "Trip guide", hidden: true },
       h("header", { class: "g-h" },
         h("span", { class: "g-av", "aria-hidden": "true" }, ic("spark")),
         h("span", { class: "g-tt" }, h("b", null, "Trip guide"), h("span", { class: "g-ctx" }, h("i"), h("span", { id: "g-ctx" }, "Knows the whole trip"))),
-        h("button", { class: "g-hb", type: "button", "aria-label": "New chat", title: "New chat", onclick: function () { if (G.busy && G.ctl) G.ctl.abort(); speakStop(); G.turns = []; keepTurns(); drawLog(); } }, ic("refresh")),
         h("button", { class: "g-hb x-btn", type: "button", "aria-label": "Close", onclick: guideClose }, ic("x"))),
       h("div", { id: "g-log", class: "g-log", "aria-live": "polite" }),
       h("div", { id: "g-dock", class: "g-dock" }, chips,
+        h("div", { id: "g-pics", class: "g-pics", hidden: true }),
+        h("div", { class: "g-row" },
+        h("button", { class: "g-new", type: "button", "aria-label": "New chat", title: "New chat", onclick: newChat }, ic("plus")),
         h("form", { class: "g-f", onsubmit: function (e) { e.preventDefault(); if (G.busy) { if (G.ctl) G.ctl.abort(); } else if (G.listening) micStop(true); else ask(input.value); } },
           h("button", { id: "g-mic", class: "g-mic", type: "button", "aria-label": "Ask by voice", onclick: function () { G.listening ? micStop(false) : micStart(); } }, ic("mic")),
           h("span", { id: "g-wave", class: "g-wave", hidden: true, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i")),
           h("span", { id: "g-lab", class: "g-lab", hidden: true, "aria-live": "polite" }),
-          input, h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send"))),
-        h("p", { class: "g-foot" }, "Tap the mic and speak, then tap send. It also sends by itself after a pause.")));
+          input,
+          h("button", { id: "g-cam", class: "g-cam", type: "button", "aria-label": "Add a photo", onclick: function () { photoPick(picIn); } }, ic("camera")),
+          h("button", { id: "g-send", class: "g-send", type: "submit", "aria-label": "Send" }, ic("send")))),
+        picIn,
+        h("p", { class: "g-foot" }, "Tap the mic to speak, or the camera to add a photo.")));
     document.body.appendChild(panel);
     Array.prototype.forEach.call(document.querySelectorAll(".ask-btn"), function (b) { b.hidden = false; });
     if (!window.claude || typeof window.claude.use !== "function") return;
@@ -3609,10 +3619,14 @@
   }
   function ask(q) {
     q = String(q || "").trim();
-    if (!q || G.busy) return;
+    var pics = G.pend.slice(0, 3);
+    if ((!q && !pics.length) || G.busy) return;
+    if (!q) q = pics.length > 1 ? "What's in these photos?" : "What's in this photo?";
     var input = $("#g-in"); if (input) { input.value = ""; grow(input); }
     var byVoice = !!G.voiceAsk; G.voiceAsk = false;
-    G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined });
+    G.pend = []; drawPend();
+    G.turns.push({ role: "user", content: q.slice(0, 1000), voice: byVoice || undefined,
+      pics: pics.length ? pics.map(function (x) { return x.t; }) : undefined, full: pics.length ? pics.map(function (x) { return x.d; }) : undefined });
     G.busy = true; // a key saved a moment ago counts: look again before deciding (Dec 13 2026)
     guideKey().then(function () { G.busy = false; askOn(q, byVoice); });
   }
@@ -3628,7 +3642,7 @@
     G.ctl = new AbortController();
     var hist = G.turns.filter(function (t) { return !t.error && !t.hand; }).slice(-10);
     while (hist.length && hist[0].role !== "user") hist.shift();
-    var convo = [{ role: "user", content: guidePrompt() }, { role: "assistant", content: "Ready. I will answer from the trip data, briefly, and end with jump links." }].concat(hist.map(function (t) { return { role: t.role, content: t.content }; }));
+    var convo = [{ role: "user", content: guidePrompt() }, { role: "assistant", content: "Ready. I will answer from the trip data, briefly, and end with jump links." }].concat(hist.map(function (t) { return { role: t.role, content: msgContent(t, hist) }; }));
     var said = "", look = null;
     function lookNote(q) {
       if (!look) { look = h("p", { class: "g-look" }, ic("search"), h("span")); }
@@ -3649,6 +3663,57 @@
         G.turns.push({ role: "assistant", content: (e && e.text && code !== "refused" ? e.text + "\n\n" : "") + guideErr(code) + (e && e.detail ? "\n\n" + e.detail : ""), error: true });
       }
     }).then(function () { setBusy(false); keepTurns(); drawLog(); var i = $("#g-in"); if (i && !isNarrow()) i.focus(); });
+  }
+  /* Photos go to Claude as pictures with the question. Only the last two questions with photos send them again,
+     so a long chat stays light; older ones get a one line note. Photos are never kept on the phone in full. */
+  function msgContent(t, hist) {
+    if (t.role !== "user" || !t.pics) return t.content;
+    var withFull = hist.filter(function (x) { return x.full && x.full.length; }).slice(-2);
+    if (t.full && withFull.indexOf(t) >= 0) {
+      var c = t.full.map(function (d) { var m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(d); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean);
+      c.push({ type: "text", text: t.content }); return c;
+    }
+    return t.content + "\n\n(" + (t.pics.length > 1 ? "Photos" : "A photo") + " came with this earlier and is no longer attached.)";
+  }
+  function picShrink(file, max, q) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        function at(m, qq) {
+          var w = img.naturalWidth, hh = img.naturalHeight, sc = Math.min(1, m / Math.max(w, hh, 1)), c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(hh * sc));
+          var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          return c.toDataURL("image/jpeg", qq);
+        }
+        var d = at(max, q); if (d.length > 1500000) d = at(max, .55);
+        var t = at(220, .7); URL.revokeObjectURL(url); res({ d: d, t: t });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("image")); };
+      img.src = url;
+    });
+  }
+  function addPics(files) {
+    var list = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name || ""); });
+    if (!list.length) return;
+    var room = 3 - G.pend.length; if (room <= 0) { toast("Up to 3 photos a question"); return; }
+    if (list.length > room) toast("Up to 3 photos a question");
+    list.slice(0, room).reduce(function (pr, f) {
+      return pr.then(function () { return picShrink(f, 1568, .8).then(function (x) { G.pend.push(x); drawPend(); }); });
+    }, Promise.resolve()).catch(function () { toast("That photo couldn't be read. Try a JPEG or a screenshot."); });
+  }
+  function drawPend() {
+    var tray = $("#g-pics"); if (!tray) return;
+    tray.replaceChildren(); tray.hidden = !G.pend.length;
+    G.pend.forEach(function (x, i) {
+      tray.appendChild(h("span", { class: "g-pic" }, h("img", { src: x.t, alt: "Photo " + (i + 1) }),
+        h("button", { type: "button", "aria-label": "Remove photo", onclick: function () { G.pend.splice(i, 1); drawPend(); } }, ic("x"))));
+    });
+    var dk = $("#g-dock"); if (dk) dk.classList.toggle("has-pics", !!G.pend.length);
+  }
+  function newChat() {
+    if (G.busy && G.ctl) G.ctl.abort();
+    micStop(false); speakStop(); G.turns = []; G.pend = []; drawPend(); keepTurns(); drawLog();
+    var i = $("#g-in"); if (i) { i.value = ""; grow(i); }
   }
   function grow(t) { var max = G.listening ? Math.round(window.innerHeight * .34) : 120; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, max) + "px"; }
   /* ---------- paint and routing ---------- */

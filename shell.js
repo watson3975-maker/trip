@@ -816,9 +816,12 @@
       output_config: { effort: "low" },
       fallbacks: "default",
       system: [{ type: "text", text: String(convo[0].content), cache_control: { type: "ephemeral" } }, { type: "text", text: nowLine() }],
+      // a turn is text, or photos and text as blocks (Dec 14 2026, Bob: add pictures to the built-in AI)
       messages: convo.slice(2).reduce(function (out, m) {
-        var last = out[out.length - 1];
-        if (last && last.role === m.role) last.content += "\n\n" + m.content; else out.push({ role: m.role, content: String(m.content) });
+        var last = out[out.length - 1], c = Array.isArray(m.content) ? m.content : String(m.content);
+        function blocks(x) { return Array.isArray(x) ? x : [{ type: "text", text: x }]; }
+        if (last && last.role === m.role) last.content = typeof last.content === "string" && typeof c === "string" ? last.content + "\n\n" + c : blocks(last.content).concat(blocks(c));
+        else out.push({ role: m.role, content: c });
         return out;
       }, [])
     };

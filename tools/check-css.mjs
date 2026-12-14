@@ -20,7 +20,7 @@ for (const m of js.matchAll(/classList\.(?:add|toggle|remove)\(\s*"([^"]*)"/g)) 
 for (const m of html.replace(/<style[\s\S]*?<\/style>/g, "").matchAll(/class="([^"]*)"/g)) add(m[1]);
 let hooks = [];
 // classes used only as hooks for scripts or state, styled through a parent, or in unused helpers
-hooks = "card-h chip count g-on good has lg-f off-b ready scrub-m sp-none sync-set tk-qr".split(" ");
+hooks = "card-h chip count g-on good has has-pics lg-f off-b ready scrub-m sp-none sync-set tk-qr".split(" ");
 const miss = [...used].filter(c => !sel.has(c) && !hooks.includes(c)).sort();
 if (miss.length) { console.log("CSS: no style rule for class: " + miss.join(" ")); bad++; }
 if (bad) { console.log("CSS check FAILED"); process.exit(1); }

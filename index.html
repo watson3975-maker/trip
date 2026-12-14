@@ -208,7 +208,7 @@ input.ck:checked { background-color: var(--blue); box-shadow: none; background-i
 .route .m .ln .ic svg { width: 16px; height: 16px; }
 .pt { font: 600 22px/1.2 var(--font); letter-spacing: -.02em; }
 .pm { font-size: 15px; color: var(--sec); margin-top: 2px; }
-.pf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 12px; box-shadow: inset 0 .5px 0 var(--sep); }
+.pf { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; gap: 10px 18px; padding-top: 12px; box-shadow: inset 0 .5px 0 var(--sep); }
 .pf .k { display: block; font-size: 12px; color: var(--sec); }
 .pf .v { display: block; font-size: 15px; font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pf .v.none { color: var(--ter); font-weight: 400; }
@@ -401,6 +401,9 @@ dialog.pal::backdrop { background: rgba(0, 0, 0, .2); }
 .pass > .pmiss { padding: 0 18px 14px; margin-top: -4px; }
 .route .p b { font-weight: 600; font-size: 32px; letter-spacing: -.03em; }
 .route .m .ln { background: none; border-top: 1.5px dashed var(--ter); height: 0; }
+/* the flight length never breaks over two lines; the airport names may, under their own code */
+.route { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; }
+.route .m { min-width: 56px; white-space: nowrap; }
 .widgets { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .widget { border-radius: 20px; padding: 16px 18px; display: grid; align-content: space-between; gap: 10px; min-height: 132px; background: var(--card); box-shadow: var(--shadow); text-align: left; width: 100%; }
 .widget.hero { background: linear-gradient(155deg, #4C9BFF 0%, #0A6CF0 55%, #0050C8 100%); color: #fff; }
@@ -956,6 +959,24 @@ body[data-view="today"]::before { opacity: 0; }
 .g-mic.on::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(240, 68, 79, .35); pointer-events: none; z-index: -1; }
 @media (prefers-reduced-motion: no-preference) { .g-mic.on::after { animation: micp 1.4s ease-out infinite; will-change: transform, opacity; } @keyframes micp { from { transform: scale(1); opacity: 1; } to { transform: scale(1.45); opacity: 0; } } }
 .g-send { background: var(--ink); color: var(--bg); } .g-send:active, .g-mic:active { transform: scale(.9); }
+/* new chat plus, photo button and the photos waiting to go (Dec 14 2026, Bob) */
+.g-row { display: flex; align-items: flex-end; gap: 8px; }
+.g-row .g-f { flex: 1; min-width: 0; }
+.g-new { flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--card); box-shadow: var(--shadow), inset 0 0 0 .5px var(--sep); -webkit-tap-highlight-color: transparent; transition: transform .3s var(--spring); }
+.g-new .ic svg { width: 22px; height: 22px; stroke-width: 2.2; }
+.g-new:active, .g-cam:active { transform: scale(.9); }
+.g-cam { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--ink2); -webkit-tap-highlight-color: transparent; transition: transform .3s var(--spring); }
+.g-cam .ic svg { width: 21px; height: 21px; }
+.g-cam:hover { background: var(--fill); }
+.g-dock.busy .g-cam, .g-dock.listening .g-cam { opacity: .4; pointer-events: none; }
+.g-pics { display: flex; gap: 8px; padding: 0 0 2px 58px; }
+.g-pics[hidden] { display: none; }
+.g-pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow), inset 0 0 0 .5px var(--sep); background: var(--fill); }
+.g-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.g-pic button { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.g-pic button .ic svg { width: 12px; height: 12px; stroke-width: 2.8; }
+.msg-pics { align-self: flex-end; display: flex; justify-content: flex-end; gap: 6px; margin: 0 0 -4px auto; max-width: 82%; flex-wrap: wrap; }
+.msg-pics img { width: 112px; height: 112px; object-fit: cover; border-radius: 16px; box-shadow: inset 0 0 0 .5px var(--sep); }
 .g-send.stop { background: #F0444F; color: #fff; }
 .g-send .ic svg { width: 18px; height: 18px; stroke-width: 2.6; }
 .g-wave { display: flex; align-items: center; gap: 3px; height: 40px; padding: 0 4px; pointer-events: none; flex: none; }
@@ -1256,7 +1277,7 @@ body::before { transition: none; }
 .splitc::before { content: ""; position: absolute; z-index: -1; width: 280px; height: 280px; right: -120px; bottom: -150px; border-radius: 50%; background: radial-gradient(circle, rgba(201, 242, 122, .35), transparent 65%); }
 .splitc .sp-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .splitc .k { font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .75); }
-.sp-sync { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .12); border-radius: 999px; padding: 5px 10px; border: 0; }
+.sp-sync { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .12); border-radius: 999px; padding: 5px 10px; border: 0; }
 .sp-sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime, #C9F27A); }
 .sp-sync.s-offline i, .sp-sync.s-busy i, .sp-sync.s-idle i { background: #FFC56B; }
 .sp-sync.s-local i, .sp-sync.s-auth i { background: #FF8A7A; }
@@ -1675,6 +1696,12 @@ body[data-view="trip"] .trip-body .list, body[data-view="trip"] .trip-body .mont
 .sp-date { display: grid; justify-items: center; width: 30px; line-height: 1; color: var(--sec); }
 .sp-date small { font: 700 10px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; }
 .sp-date b { font: 700 19px/1.1 var(--round, var(--font)); color: var(--ink); }
+/* an expense row gives the name the room: "you owe" sits above the amount, the category tile is a touch smaller */
+.cell.sp-row .tr.sp-amt { display: inline-grid; grid-auto-flow: row; justify-items: end; align-content: center; gap: 1px; text-align: right; white-space: nowrap; }
+.cell.sp-row .tr.sp-amt small { display: block; line-height: 1.1; }
+.cell.sp-row .sp-lead { gap: 8px; }
+.cell.sp-row .sp-cat { width: 32px; height: 32px; border-radius: 10px; }
+.cell.sp-row .sp-cat .ic svg { width: 17px; height: 17px; }
 .sp-cat { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: #8E8E93;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 10px -4px rgba(0, 0, 0, .25); }
 .sp-cat svg { width: 20px; height: 20px; stroke-width: 2; }
@@ -1730,6 +1757,8 @@ body[data-view="trip"] .trip-body .list, body[data-view="trip"] .trip-body .mont
 .sp-chip:active { transform: scale(.94); }
 .sp-form .sp-res { text-align: center; font-size: 19px; }
 .sp-save { min-height: 54px; border-radius: 999px; font-size: 17px; font-weight: 700; background: var(--accent); }
+/* every sheet's main button looks like Add expense: the tab's own colour, the same size */
+dialog .btn[type="submit"]:not(.danger):not(.ghost) { min-height: 54px; border-radius: 999px; font-size: 17px; font-weight: 700; background: var(--accent); }
 .sp-more { border-radius: 20px; }
 .sp-more > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 6px; color: var(--sec); font-size: 15px; font-weight: 600; cursor: pointer; }
 .sp-more > summary::-webkit-details-marker { display: none; }
@@ -2029,6 +2058,11 @@ body::before, body[data-view="today"]::before {
 .splitc, .splitc.glass-hero { background: radial-gradient(110% 90% at 100% 0%, rgba(232, 196, 130, .2), transparent 62%),
     linear-gradient(155deg, color-mix(in srgb, #95712F 46%, #22262B) 0%, color-mix(in srgb, #95712F 24%, #14171A) 100%); }
 .splitc .sp-bal.plus b, .splitc.t-plus .sp-v { color: #F0D49A; }
+/* the whole trip total on My budget in the same bronze, the range on its own line */
+.total { background: radial-gradient(110% 90% at 100% 0%, rgba(232, 196, 130, .2), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, #95712F 46%, #22262B) 0%, color-mix(in srgb, #95712F 24%, #14171A) 100%); }
+.total::before { display: none; }
+.total .v small { display: block; margin: 8px 0 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 
 /* the profile screen shows a small white plane, not the app icon */
 .lock-card img.lock-mark { width: 64px; height: 64px; padding: 18px; box-sizing: border-box; border-radius: 50%;
@@ -2084,8 +2118,42 @@ html.booting, html.booting body { background: #0D1A2B; }
 /* the profile screen sits in the same dusk sky, so the opening flows into it with no green */
 .lock { background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .26), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .2), transparent 62%),
   linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
+
+/* ---------- FULL PASS, Dec 14 2026 (Bob: "go through the entire app and make sure UI is on point"). The first
+   design was green, and a few shared colours still carried it: grey fills, the "trip" tile colour, dark buttons,
+   the lime highlights. They now follow each tab's own colour, mixed down so it stays calm. ---------- */
+:root { --card: #FFFFFF; --ink: #15171B; --ink2: #34363D; --fill: #E9E8E3; --fill2: #F0EFEA; --sep: rgba(32, 30, 26, .1); --sec: rgba(48, 46, 40, .62); --ter: rgba(48, 46, 40, .3);
+  --c-trip: #6B7280; --c-air: #6B7280; --c2-air: #9CA3AF;
+ }
+/* set on body, where each tab's own colour is known (on :root it would always use Today's) */
+body { --forest: color-mix(in srgb, var(--tabc) 72%, #14161A); --forest2: color-mix(in srgb, var(--tabc) 88%, #14161A);
+  --lime: color-mix(in srgb, var(--tabc) 30%, #F4EFE2); --mint: color-mix(in srgb, var(--tabc) 30%, #F4EFE2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --card: #15171B; --ink: #F3F3F5; --ink2: #DADBE0; --fill: #24262B; --fill2: #1B1D21; --sep: rgba(255, 255, 255, .09);
+  --sec: rgba(232, 232, 236, .6); --ter: rgba(232, 232, 236, .28); }
+  :root:not([data-theme="light"]) body { --forest: color-mix(in srgb, var(--tabc) 55%, #101114); --forest2: color-mix(in srgb, var(--tabc) 70%, #101114); } }
+:root[data-theme="dark"] { --card: #15171B; --ink: #F3F3F5; --ink2: #DADBE0; --fill: #24262B; --fill2: #1B1D21; --sep: rgba(255, 255, 255, .09);
+  --sec: rgba(232, 232, 236, .6); --ter: rgba(232, 232, 236, .28); }
+:root[data-theme="dark"] body { --forest: color-mix(in srgb, var(--tabc) 55%, #101114); --forest2: color-mix(in srgb, var(--tabc) 70%, #101114); }
+/* settings boxes: a breath of the tab's colour instead of sage */
+.keybox { background: color-mix(in srgb, var(--tabc) 7%, var(--card-rich)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--tabc) 14%, transparent); }
+.app-btns button { background: color-mix(in srgb, var(--tabc) 10%, var(--fill)); color: var(--ink); }
+.app-btns button.pri { background: var(--tabc); color: #fff; }
+/* Tools rows: soft tinted squares like the shortcut tiles, in the tab's colour */
+body[data-view="info"] .dis > summary .tile, body[data-view="info"] .list .cell .tile { background: linear-gradient(150deg, color-mix(in srgb, var(--tabc) 22%, var(--card-rich)), color-mix(in srgb, var(--tabc) 12%, var(--card-rich)));
+  color: var(--tabc); box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-view="info"] .dis > summary .tile, :root:not([data-theme="light"]) body[data-view="info"] .list .cell .tile {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tabc) 34%, var(--card-rich)), color-mix(in srgb, var(--tabc) 20%, var(--card-rich))); } }
+:root[data-theme="dark"] body[data-view="info"] .dis > summary .tile, :root[data-theme="dark"] body[data-view="info"] .list .cell .tile {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tabc) 34%, var(--card-rich)), color-mix(in srgb, var(--tabc) 20%, var(--card-rich))); }
+/* the taxi card is shown to a driver: plain black and white, no tab colour */
+dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .08); }
+/* Day by day takes the colour of the country you are in that day, deep and calm like Today's card */
+.pl-head[data-ch] { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c2, var(--c)) 38%, transparent), transparent 60%),
+    linear-gradient(155deg, color-mix(in srgb, var(--c) 48%, #2B323D) 0%, color-mix(in srgb, var(--c) 30%, #161A22) 100%);
+  box-shadow: 0 18px 40px -22px rgba(16, 20, 28, .55); }
+.pl-chips[data-ch] button[aria-pressed=true], .pl-strip[data-ch] .pl-d[aria-pressed=true], .pfeat[data-ch] .pl-d[aria-pressed=true] { background: color-mix(in srgb, var(--c) 62%, #1E222A); color: #fff; }
 </style>
-<link rel="preload" href="app.js?v=ee6c8cbce4" as="script">
+<link rel="preload" href="app.js?v=4656c52e3e" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2099,6 +2167,6 @@ html.booting, html.booting body { background: #0D1A2B; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=ee6c8cbce4"></script>
+<script src="shell.js?v=4656c52e3e"></script>
 </body>
 </html>
