@@ -1555,7 +1555,7 @@
         toast(j.total > 0 ? "Filled in from the receipt. Check it, then add it" + (c && !curOk ? ". Pick the currency, " + c + " isn't in the list" : "") : "Couldn't find a total on that receipt. The photo is attached.");
       }).catch(function (err) {
         sh.scanning = false; if (S.sheet === sh) rerender();
-        toast(err && err.code === "no_key" ? "Photo attached. With a Claude key in Tools, Settings, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err) + " The photo is attached.");
+        toast(err && err.code === "no_key" ? "Photo attached. Once Claude is ready on this phone, it fills in the amount too." : err && err.message === "image" ? "That photo couldn't be read. Try a JPEG or a screenshot." : aiFail(err) + " The photo is attached.");
       });
     } });
     var scanBtn = e ? null : h("button", { type: "button", class: "sp-scan", disabled: sh.scanning || null, onclick: function () { photoPick(scanPick); } }, ic("camera"), sh.scanning ? "Reading the receipt…" : "Scan a receipt", scanPick);
@@ -2100,7 +2100,7 @@
 
   /* ---------- search palette ---------- */
   var PAL = { sel: 0, results: [] };
-  var INFO_SECTIONS = [["emergency", "Emergency numbers", "phone"], ["insurance", "Travel insurance", "shield"], ["theft", "If something is stolen", "alert"], ["limits", "What the policy pays", "doc"], ["bags", "Bag limits", "bag"], ["passports", "Passports and entry", "passport"], ["zones", "Time zones", "clock"], ["tips", "Money and local tips", "globe"], ["phrases", "Phrases", "bubble"], ["taxi", "Taxi cards", "taxi"], ["offline-i", "Offline check", "wifi"], ["claudekey", "Claude key", "spark"], ["flightkey", "Flight status key", "plane"], ["reminders", "Phone reminders", "bell"], ["about", "About this app", "info"]];
+  var INFO_SECTIONS = [["emergency", "Emergency numbers", "phone"], ["insurance", "Travel insurance", "shield"], ["theft", "If something is stolen", "alert"], ["limits", "What the policy pays", "doc"], ["bags", "Bag limits", "bag"], ["passports", "Passports and entry", "passport"], ["zones", "Time zones", "clock"], ["tips", "Money and local tips", "globe"], ["phrases", "Phrases", "bubble"], ["taxi", "Taxi cards", "taxi"], ["offline-i", "Offline check", "wifi"], ["claudekey", "Claude", "spark"], ["flightkey", "Flight status", "plane"], ["reminders", "Phone reminders", "bell"], ["about", "About this app", "info"]];
   function palResults(q) {
     q = q.trim().toLowerCase();
     var out = [];
@@ -2463,7 +2463,7 @@
     "money: costs. Anchors: total, due (still to book), budget (daily spending budget per stop), log (spending log), converter (currency converter), country (cost by country), sam (what Sam owes), paid",
     "plan: day by day plan for Seoul and Japan, 11 to 23 Dec (Sam's plan). Anchors: day, timeline, notes",
     "packing: Philipp's packing list (only in his profile). Anchors: plan, now, docs, wear, clothes, cold, warm, wash, meds, tech, fly, pack, shop, safe (keeping the suitcase safe)",
-    "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude key), flightkey (flight status key), reminders, about"
+    "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude, built in, optional own key), flightkey (live flight status, built in, optional own key), reminders, about"
   ];
   try { var saved = JSON.parse(localStorage.getItem("eoy-guide") || "[]"); if (Array.isArray(saved)) G.turns = saved.slice(-12); } catch (e) { /* storage blocked */ }
   function keepTurns() { try { localStorage.setItem("eoy-guide", JSON.stringify(G.turns.slice(-12))); } catch (e) { /* ignore */ } }
@@ -2596,10 +2596,10 @@
     if (code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled" || code === "capability_removed") return "The guide is not available in this view.";
     if (code === "rate_limited") return "Too many questions at once, or your Claude usage limit is reached. Try again in a little while.";
     if (code === "session_expired") return "Please sign in to Claude again.";
-    if (code === "no_key") return "The guide needs your Claude API key. Add it in Tools, Settings, Claude key.";
-    if (code === "bad_key") return "That API key did not work. Check it in Tools, Settings, Claude key.";
+    if (code === "no_key") return "Claude isn't ready on this phone yet. Close the app fully and open it again.";
+    if (code === "bad_key") return "The key saved on this phone was refused. Check or remove it in Tools, Settings, Claude.";
     if (code === "offline") return "No internet right now. The guide needs a connection.";
-    if (code === "no_credit") return "Your Claude API account is out of credit. Top it up at platform.claude.com.";
+    if (code === "no_credit") return "The Claude API account is out of credit. Top it up at platform.claude.com.";
     if (code === "refused") return "I can't help with that one. Try asking it another way.";
     if (code === "prompt_too_large") return "That chat got too long. Start a new chat with the refresh button.";
     return "I couldn't answer just now. Try again.";
@@ -2849,11 +2849,11 @@
     var hd = handoff(t.q);
     return h("div", { class: "msg ai hand" },
       h("div", { class: "ai-body" },
-        h("p", null, "There's no Claude key on this phone yet, so I can't answer here. Ask Claude this in the Claude app instead. I've added your trip details to the question."),
+        h("p", null, "Claude isn't ready on this phone yet, so I can't answer here. Ask Claude this in the Claude app instead. I've added your trip details to the question."),
         h("div", { class: "hand-btns" },
           h("a", { class: "hand-go", href: hd.url, target: "_blank", rel: "noopener", onclick: function () { handCopy(hd.full); } }, ic("spark"), "Ask in Claude"),
           h("button", { type: "button", class: "hand-copy", onclick: function (e) { var x = e.currentTarget; handCopy(hd.full).then(function (ok) { toast(ok ? "Copied the question with all trip details. Paste it into Claude." : "Copy is blocked here."); if (ok) { x.classList.add("ok"); setTimeout(function () { x.classList.remove("ok"); }, 1500); } }); } }, ic("copy"), "Copy")),
-        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/claudekey"); } }, ic("spark"), "Add a key for answers here"),
+        h("button", { type: "button", class: "hand-copy", onclick: function () { guideClose(); go("info/claudekey"); } }, ic("spark"), "Check Claude in Settings"),
         h("p", { class: "hand-note" }, hd.cut ? "The link carries the most relevant trip details. Tapping it also copies all of them, so you can paste the full version if Claude needs more." : "Tapping it also copies the question, in case Claude opens without it.")));
   }
   function ask(q) {
@@ -3995,6 +3995,8 @@
     if (!led || !led.length || !window.crypto || !crypto.subtle || typeof TextEncoder === "undefined") return;
     crypto.subtle.digest("SHA-256", new TextEncoder().encode("eoytrip-supabase-v1|" + JSON.stringify(led))).then(function (buf) {
       SB_BUILT = { url: SB_URL, anon: SB_ANON, key: b64url(buf), built: true };
+      // the built-in Claude and flight status go through this project's server functions, signed with the trip key
+      tool("trip").then(function (t) { if (t) { t.set(SB_BUILT); (FS.wait || []).splice(0).forEach(function (f) { f(); }); } });
       if (S.opening || S.firstData) return; // the first sync runs once the opening fade is over
       spSync(); if (S.view === "info") paint(true);
     }, function () { /* no built-in sync on this phone */ });
@@ -4214,7 +4216,7 @@
   function quietPaint(view) { if ((!view || S.view === view) && !S.sheet && !typing(document.activeElement) && !SW) paint(); }
   function aiFail(e) {
     var code = e && typeof e === "object" ? e.code : e, extra = e && typeof e === "object" && e.detail && code !== "no_key" && code !== "offline" ? " " + e.detail : "";
-    return (({ no_key: "This needs your Claude key. Add it in Tools, Settings, Claude key.", offline: "No internet right now.", bad_key: "The Claude key was refused. Check it in Tools, Settings, Claude key.",
+    return (({ no_key: "Claude isn't ready on this phone yet. Close the app fully and open it again.", offline: "No internet right now.", bad_key: "The key saved on this phone was refused. Check or remove it in Tools, Settings, Claude.",
       no_credit: "The Claude API account has no credit left.", rate_limited: "Claude is busy. Try again in a minute.", refused: "Claude couldn't read that one." })[code] || "That didn't work. Try again.") + extra;
   }
 
@@ -4535,13 +4537,27 @@
     var key = fsKey(), cacheId = no + "|" + iso, hit = FS.by[cacheId];
     if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit, false, leg)); return; }
     if (hit) box.replaceChildren(fsView(hit, true, leg));
-    key.then(function (k) {
-      if (!k) { (FS.wait = FS.wait || []).push(function () { fsLoad(no, iso, box, leg); }); if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live gates and delays need a flight status key. ",
-        h("button", { type: "button", class: "link", onclick: function () { Array.prototype.forEach.call(document.querySelectorAll("dialog[open]"), function (d) { if (d._close) d._close(); else { d.close(); } }); go("info/flightkey"); } }, "Add the key"))); return; }
+    Promise.all([key, tool("trip")]).then(function (x) {
+      var k = x[0], tp = x[1], viaTrip = !k && tp && tp.on(), fresh = FS.fresh; FS.fresh = false;
+      if (!k && !viaTrip) { (FS.wait = FS.wait || []).push(function () { fsLoad(no, iso, box, leg); }); if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "Live status is getting ready on this phone.")); return; }
       if (!navigator.onLine) { if (!hit) box.replaceChildren(h("p", { class: "fs-none" }, "No internet right now.")); return; }
       if (!hit) box.replaceChildren(h("div", { class: "fs-card fs-load" }, h("div", { class: "fs-sk w1" }), h("div", { class: "fs-sk w2" }), h("div", { class: "fs-sk w3" })));
-      return fetch("https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/" + encodeURIComponent(no) + "/" + iso + "?dateLocalRole=Departure", { headers: { "x-api-market-key": k, Accept: "application/json" } })
-        .then(function (r) { if (r.status === 401 || r.status === 403) throw { code: "key" }; if (r.status === 429) throw { code: "limit" }; if (r.status === 204) return []; if (!r.ok) throw { code: "err" }; return r.json(); })
+      // built in (Dec 14 2026): through the trip's server, which holds the flight key; a key saved on this phone wins
+      var ask = viaTrip ? tp.post("flight", "flight-status", { no: no, date: iso, fresh: !!fresh })
+        : fetch("https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/" + encodeURIComponent(no) + "/" + iso + "?dateLocalRole=Departure", { headers: { "x-api-market-key": k, Accept: "application/json" } });
+      return ask
+        .then(function (r) {
+          if (r.ok) return r.status === 204 ? [] : r.json();
+          return r.text().then(function (t) {
+            var er = {}; try { er = JSON.parse(t).error || {}; } catch (e) { /* not json */ }
+            if (viaTrip && er.type === "no_flight_key") throw { code: "off" };
+            if (viaTrip && er.type === "trip_auth") throw { code: "trip" };
+            if (viaTrip && er.type === "server_key") throw { code: "skey" };
+            if (r.status === 401 || r.status === 403) throw { code: "key" };
+            if (r.status === 429) throw { code: "limit", msg: viaTrip ? str(er.message) : "" };
+            throw { code: "err" };
+          });
+        })
         .then(function (j) {
           var f = (Array.isArray(j) ? j : []).filter(function (x) { return x && x.departure; })[0];
           var o = f ? { at: Date.now(), status: str(f.status), dep: fsTime(f.departure), sched: fsTime({ scheduledTime: f.departure.scheduledTime }), term: str(f.departure.terminal), gate: str(f.departure.gate),
@@ -4549,7 +4565,10 @@
             from: str(f.departure.airport && f.departure.airport.iata), to: str(f.arrival && f.arrival.airport && f.arrival.airport.iata), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
           FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o, false, leg));
         }).catch(function (e) {
-          var m = e && e.code === "key" ? "The flight status key was refused. Check it in Tools, Settings, Flight status key." : e && e.code === "limit" ? "This month's free flight lookups are used up." : "Couldn't reach the flight status service.";
+          var c = e && e.code;
+          var m = c === "key" ? "The flight key saved on this phone was refused. Check or remove it in Tools, Settings, Flight status." :
+            c === "off" ? "Live flight status isn't switched on yet." : c === "trip" ? "This phone couldn't sign in to the trip's server. Close the app fully and open it again." :
+            c === "skey" ? "The flight service refused the trip's key." : c === "limit" ? (e.msg || "This month's free flight lookups are used up.") : "Couldn't reach the flight status service.";
           box.replaceChildren(hit ? fsView(hit, true, leg) : h("p", { class: "fs-none" }, m));
         });
     });
@@ -4605,22 +4624,22 @@
       var box = h("div", { class: "fs-box" }), no = fsNo(l.no);
       setTimeout(function () { fsLoad(no, l.date || it.date, box, l); }, 0);
       return h("div", null, h("h3", { class: "tk-h" }, h("span", { class: "fs-h" }, h("span", { class: "fs-live" }), "Live status", h("em", null, no)),
-        h("button", { type: "button", class: "fs-ref", "aria-label": "Refresh live status", onclick: function (e) { var b = e.currentTarget; b.classList.add("spin"); setTimeout(function () { b.classList.remove("spin"); }, 900); delete FS.by[no + "|" + (l.date || it.date)]; fsLoad(no, l.date || it.date, box, l); } }, ic("refresh"))), box);
+        h("button", { type: "button", class: "fs-ref", "aria-label": "Refresh live status", onclick: function (e) { var b = e.currentTarget; b.classList.add("spin"); setTimeout(function () { b.classList.remove("spin"); }, 900); delete FS.by[no + "|" + (l.date || it.date)]; FS.fresh = true; fsLoad(no, l.date || it.date, box, l); } }, ic("refresh"))), box);
     }));
   }
   function fsKeyForm() {
     var status = h("span", { class: "sec-t" }, "");
-    fsKey().then(function (k) { status.textContent = k ? "Key saved on this phone (ends " + k.slice(-4) + ")." : "No key yet."; });
-    var input = h("input", { type: "password", placeholder: "API.market key", autocomplete: "off", "aria-label": "Flight status key", class: "keyin" });
+    fsKey().then(function (k) { status.textContent = k ? "Your own key is saved on this phone (ends " + k.slice(-4) + ") and is used instead of the built-in one." : "Built in and on. Nothing to set up."; });
+    var input = h("input", { type: "password", placeholder: "Optional: your own api.market key", autocomplete: "off", "aria-label": "Your own flight status key", class: "keyin" });
     return h("div", { class: "keybox" },
-      h("p", null, h("b", null, "Live flight status. "), "Gates, delays and baggage belts for the next flight, from AeroDataBox. Get a free key at api.market (AeroDataBox, Basic plan) and paste it here. It stays on this phone."),
+      h("p", null, h("b", null, "Live flight status is built in. "), "Gates, delays and baggage belts for flights in the next two days come from AeroDataBox through the trip's server, so nobody needs a key. Only if you want, save your own api.market key here to use it on this phone instead."),
       input,
       h("div", { class: "app-btns" },
-        h("button", { type: "button", class: "pri", onclick: function () {
+        h("button", { type: "button", onclick: function () {
           var v = input.value.trim(); if (v.length < 8) { status.textContent = "That key looks too short. Copy the whole key from api.market."; return; }
-          tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; input.value = ""; (FS.wait || []).splice(0).forEach(function (f) { f(); }); status.textContent = "Saved. Open a flight leaving in the next two days to see it."; });
-        } }, "Save key"),
-        h("button", { type: "button", onclick: function () { tool("keystore").then(function (ks) { return ks.set("flightkey", null); }).then(function () { FS.key = null; status.textContent = "Key removed."; }); } }, "Remove key")),
+          tool("keystore").then(function (ks) { return ks.set("flightkey", v); }).then(function () { FS.key = v; FS.keyRead = true; FS.by = {}; lsSet("wt-fs", FS.by); input.value = ""; (FS.wait || []).splice(0).forEach(function (f) { f(); }); status.textContent = "Saved. This phone now uses your own key."; });
+        } }, "Use my own key"),
+        h("button", { type: "button", onclick: function () { tool("keystore").then(function (ks) { return ks.set("flightkey", null); }).then(function () { FS.key = null; FS.keyRead = true; status.textContent = "Your own key is removed. The built-in flight status is used again."; }); } }, "Remove my key")),
       status);
   }
 
@@ -4757,8 +4776,8 @@
       dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
     var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
     var settings = group("Settings", null, list([
-      keys ? dis("spark", "trip", "Claude key", "For the guide, taxi cards and receipt scan", keys(h), "claudekey") : null,
-      dis("plane", "trip", "Flight status key", FS.key ? "Saved on this phone" : "Gates and delays, from api.market", fsKeyForm(), "flightkey"),
+      keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt scan", keys(h), "claudekey") : null,
+      dis("plane", "trip", "Flight status", FS.key ? "Using your own key on this phone" : "Built in: gates, delays, bag belts", fsKeyForm(), "flightkey"),
       dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),
       aboutDis()].filter(Boolean)), "settings");
     // k: Tools title, Emergency, Insurance (when there is one), Travel info

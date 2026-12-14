@@ -725,14 +725,60 @@
     });
   }
 
-  /* ---------- AI guide: Claude API, called straight from this phone with Bob's own key ---------- */
-  var MODEL = "claude-opus-5-5";
+  /* ---------- AI guide: Claude API ----------
+     Built in (Dec 14 2026, Bob: nobody should have to paste API keys): with no key saved on this phone, Claude is
+     asked through the trip's own server (the Supabase function ai-proxy), which holds the Claude key. Only the trip's
+     phones get in: each request is signed with the trip key that app.js works out from the encrypted trip file and
+     hands over with setTrip(). A key saved on this phone in Tools, Settings, Claude is used instead, if there is one. */
+  var MODEL = "claude-opus-5-5", TRIP = null;
   function apiKeyGet() { return tx("keys", "readonly", function (s) { return s.get("apikey"); }).catch(function () { return null; }); }
   function apiKeySet(k) { return tx("keys", "readwrite", function (s) { if (k) s.put(k, "apikey"); else s.delete("apikey"); }); }
   function fail(code, text, detail) { var e = new Error(code); e.code = code; if (text) e.text = text; if (detail) e.detail = String(detail).slice(0, 240); return e; }
   /* the reason a call failed, in words the app can show (Dec 13 2026: failures only said "try again", so nobody could tell why) */
   function said(status, msg) { return "Claude said: " + (msg || "error " + status) + (msg ? " (" + status + ")" : ""); }
   function unreached(e) { return "The question didn't reach Claude" + (e && e.message ? " (" + e.message + ")" : "") + ". Check the internet connection, then try again."; }
+  function setTrip(t) { TRIP = t && t.url && t.anon && t.key ? { url: String(t.url).replace(/\/+$/, ""), anon: t.anon, key: t.key } : null; }
+  function hexOf(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
+  /* POST to one of the trip's server functions, signed "eoytrip-proxy|<seconds>|<kind>" with the trip key */
+  function tripPost(kind, fn, body, signal) {
+    if (!TRIP) return Promise.reject(fail("no_trip"));
+    var ts = String(Math.floor(Date.now() / 1000)), te = new TextEncoder();
+    return crypto.subtle.importKey("raw", te.encode(TRIP.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]).then(function (k) {
+      return crypto.subtle.sign("HMAC", k, te.encode("eoytrip-proxy|" + ts + "|" + kind));
+    }).then(function (sig) {
+      return fetch(TRIP.url + "/functions/v1/" + fn, { method: "POST", cache: "no-store", signal: signal, body: JSON.stringify(body),
+        headers: { "content-type": "application/json", apikey: TRIP.anon, "x-trip-ts": ts, "x-trip-sig": hexOf(sig) } });
+    });
+  }
+  /* one call to Claude, with this phone's own key when there is one, otherwise through the trip's server */
+  function claudeCall(body, signal) {
+    return apiKeyGet().then(function (key) {
+      if (!key && !TRIP) throw fail("no_key");
+      if (!navigator.onLine) throw fail("offline");
+      var go = key ? fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal: signal, body: JSON.stringify(body),
+        headers: Object.assign({ "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+          body.fallbacks ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}) }) : tripPost("ai", "ai-proxy", body, signal);
+      return go.then(function (r) { r.trip = !key; return r; }, function (e) {
+        if (e && e.name === "AbortError") throw fail("cancelled");
+        throw fail(navigator.onLine ? "error" : "offline", "", unreached(e));
+      });
+    });
+  }
+  /* the error for a call that came back not ok, from its status and Claude's (or the trip server's) own words */
+  function callFailed(r, t) {
+    var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
+    var er = (j && j.error) || {}, msg = er.message || "", d = said(r.status, msg);
+    if (r.trip) {
+      if (er.type === "trip_auth") return fail("error", "", "This phone couldn't sign in to the trip's server. Close the app fully, open it again, and check the phone's clock is set automatically.");
+      if (er.type === "no_server_key" || er.type === "server_key" || er.type === "upstream" || er.type === "server") return fail("error", "", msg);
+      if (r.status === 429) return fail("rate_limited", "", msg);
+    }
+    if (r.status === 401 || r.status === 403) return fail("bad_key", "", d);
+    if (r.status === 429 || r.status === 529) return fail("rate_limited", "", d);
+    if (/credit|balance|billing/i.test(msg)) return fail("no_credit", "", d);
+    if (r.status === 413 || /too long|prompt is too long/i.test(msg)) return fail("prompt_too_large", "", d);
+    console.error("claude", r.status, msg); return fail("error", "", d);
+  }
   function nowLine() {
     var f = function (tz) { try { return new Date().toLocaleTimeString("en-AU", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return ""; } };
     var here = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -740,117 +786,73 @@
   }
   function sample(convo, opt) {
     opt = opt || {};
-    return apiKeyGet().then(function (key) {
-      if (!key) throw fail("no_key");
-      if (!navigator.onLine) throw fail("offline");
-      var body = {
-        model: MODEL, max_tokens: 4000, stream: true,
-        output_config: { effort: "low" },
-        fallbacks: "default",
-        system: [{ type: "text", text: String(convo[0].content), cache_control: { type: "ephemeral" } }, { type: "text", text: nowLine() }],
-        messages: convo.slice(2).reduce(function (out, m) {
-          var last = out[out.length - 1];
-          if (last && last.role === m.role) last.content += "\n\n" + m.content; else out.push({ role: m.role, content: String(m.content) });
-          return out;
-        }, [])
-      };
-      return fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST", signal: opt.signal,
-        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
-          "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" },
-        body: JSON.stringify(body)
-      }).then(function (r) {
-        if (!r.ok) {
-          return r.text().then(function (t) {
-            var msg = ""; try { msg = JSON.parse(t).error.message || ""; } catch (e) { /* not json */ }
-            var d = said(r.status, msg);
-            if (r.status === 401 || r.status === 403) throw fail("bad_key", "", d);
-            if (r.status === 429 || r.status === 529) throw fail("rate_limited", "", d);
-            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit", "", d);
-            if (r.status === 413 || /too long|prompt is too long/i.test(msg)) throw fail("prompt_too_large", "", d);
-            console.error("guide", r.status, msg); throw fail("error", "", d);
-          });
-        }
-        var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", text = "", stop = null;
-        function handle(ev) {
-          if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; if (opt.onText) opt.onText({ text: text }); }
-          else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
-          else if (ev.type === "error") throw fail(ev.error && ev.error.type === "overloaded_error" ? "rate_limited" : "error", text);
-        }
-        function pump() {
-          return reader.read().then(function (x) {
-            if (x.done) return;
-            buf += dec.decode(x.value, { stream: true });
-            var lines = buf.split("\n"); buf = lines.pop();
-            lines.forEach(function (ln) { if (ln.indexOf("data:") === 0) { var d = ln.slice(5).trim(); if (d) { try { handle(JSON.parse(d)); } catch (e) { if (e.code) throw e; } } } });
-            return pump();
-          });
-        }
-        return pump().then(function () {
-          if (stop === "refusal") throw fail("refused", text);
-          return { text: text, truncated: stop === "max_tokens" };
+    var body = {
+      model: MODEL, max_tokens: 4000, stream: true,
+      output_config: { effort: "low" },
+      fallbacks: "default",
+      system: [{ type: "text", text: String(convo[0].content), cache_control: { type: "ephemeral" } }, { type: "text", text: nowLine() }],
+      messages: convo.slice(2).reduce(function (out, m) {
+        var last = out[out.length - 1];
+        if (last && last.role === m.role) last.content += "\n\n" + m.content; else out.push({ role: m.role, content: String(m.content) });
+        return out;
+      }, [])
+    };
+    return claudeCall(body, opt.signal).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw callFailed(r, t); });
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", text = "", stop = null;
+      function handle(ev) {
+        if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; if (opt.onText) opt.onText({ text: text }); }
+        else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+        else if (ev.type === "error") throw fail(ev.error && ev.error.type === "overloaded_error" ? "rate_limited" : "error", text);
+      }
+      function pump() {
+        return reader.read().then(function (x) {
+          if (x.done) return;
+          buf += dec.decode(x.value, { stream: true });
+          var lines = buf.split("\n"); buf = lines.pop();
+          lines.forEach(function (ln) { if (ln.indexOf("data:") === 0) { var d = ln.slice(5).trim(); if (d) { try { handle(JSON.parse(d)); } catch (e) { if (e.code) throw e; } } } });
+          return pump();
         });
-      }, function (e) {
-        if (e && e.name === "AbortError") throw fail("cancelled");
-        throw fail(navigator.onLine ? "error" : "offline", "", unreached(e));
+      }
+      return pump().then(function () {
+        if (stop === "refusal") throw fail("refused", text);
+        return { text: text, truncated: stop === "max_tokens" };
       });
     }).catch(function (e) {
       if (e && e.name === "AbortError") throw fail("cancelled");
       throw e;
     });
   }
-  /* One question with a picture or text, answered as JSON in a fixed shape (receipt reading, taxi addresses).
-     Uses the same key from Tools > Settings > Claude key as the guide; nothing leaves the phone without it. */
+  /* One question with a picture or text, answered as JSON in a fixed shape (receipt reading, taxi addresses). */
   function askJson(o) {
-    return apiKeyGet().then(function (key) {
-      if (!key) throw fail("no_key");
-      if (!navigator.onLine) throw fail("offline");
-      var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
-      if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
-      content.push({ type: "text", text: String(o.text) });
-      return fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
-          "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" },
-        body: JSON.stringify({ model: MODEL, max_tokens: o.max || 3000, fallbacks: "default",
-          output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
-          messages: [{ role: "user", content: content }] })
-      }).then(function (r) {
-        return r.text().then(function (t) {
-          var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
-          if (!r.ok) {
-            var msg = (j && j.error && j.error.message) || "", d = said(r.status, msg);
-            if (r.status === 401 || r.status === 403) throw fail("bad_key", "", d);
-            if (r.status === 429 || r.status === 529) throw fail("rate_limited", "", d);
-            if (/credit|balance|billing/i.test(msg)) throw fail("no_credit", "", d);
-            console.error("askJson", r.status, msg); throw fail("error", "", d);
-          }
-          if (!j || j.stop_reason === "refusal") throw fail("refused");
-          var txt = (j.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("");
-          try { return JSON.parse(txt); } catch (e) { throw fail("error"); }
-        });
-      }, function (e) { throw fail(navigator.onLine ? "error" : "offline", "", unreached(e)); });
+    var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
+    if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
+    content.push({ type: "text", text: String(o.text) });
+    return claudeCall({ model: MODEL, max_tokens: o.max || 3000, fallbacks: "default",
+      output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
+      messages: [{ role: "user", content: content }] }).then(function (r) {
+      return r.text().then(function (t) {
+        if (!r.ok) throw callFailed(r, t);
+        var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
+        if (!j || j.stop_reason === "refusal") throw fail("refused");
+        var txt = (j.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("");
+        try { return JSON.parse(txt); } catch (e) { throw fail("error"); }
+      });
     });
   }
-  /* a tiny question to check the saved key works from this phone, with the exact reason when it doesn't */
+  /* a tiny question to check Claude answers on this phone (own key, or the built-in one), with the exact reason when it doesn't */
   function testKey() {
     return apiKeyGet().then(function (key) {
-      if (!key) return { ok: false, text: "No key saved on this phone yet." };
-      if (!navigator.onLine) return { ok: false, text: "No internet right now." };
-      return fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-        body: JSON.stringify({ model: MODEL, max_tokens: 200, output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the single word OK." }] })
-      }).then(function (r) {
+      if (!key && !TRIP) return { ok: false, text: "Claude isn't set up on this phone yet. Close the app and open it again." };
+      return claudeCall({ model: MODEL, max_tokens: 200, output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the single word OK." }] }).then(function (r) {
         return r.text().then(function (t) {
-          var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
-          if (r.ok) return { ok: true, text: "The key works. The sparkle button, taxi cards and receipt scan can use Claude now." };
-          var msg = (j && j.error && j.error.message) || "";
-          if (r.status === 401 || r.status === 403) return { ok: false, text: "Claude refused this key. Copy it again from platform.claude.com and save it. " + said(r.status, msg) };
-          if (/credit|balance|billing/i.test(msg)) return { ok: false, text: "The key is fine, but the Claude API account has no credit. Add some at platform.claude.com. " + said(r.status, msg) };
-          return { ok: false, text: said(r.status, msg) };
+          if (r.ok) return { ok: true, text: key ? "Your own key works. The sparkle button, taxi cards and receipt scan use it on this phone." : "The built-in Claude works. The sparkle button, taxi cards and receipt scan are ready, no key needed." };
+          var e = callFailed(r, t);
+          if (e.code === "bad_key") return { ok: false, text: "Claude refused the key saved on this phone. Copy it again from platform.claude.com, or remove it to use the built-in Claude. " + e.detail };
+          if (e.code === "no_credit") return { ok: false, text: "The key is fine, but the Claude API account has no credit. Add some at platform.claude.com. " + e.detail };
+          return { ok: false, text: e.detail || "That didn't work." };
         });
-      }, function (e) { return { ok: false, text: unreached(e) }; });
+      }, function (e) { return { ok: false, text: e.detail || (e.code === "offline" ? "No internet right now." : "That didn't work.") }; });
     });
   }
   /* Is everything for travelling without signal saved on this phone? Ticket files, their page images, the app itself. */
@@ -925,19 +927,20 @@
   };
   function keyForm(h) {
     var status = h("span", { class: "sec-t" }, "");
-    apiKeyGet().then(function (k) { status.textContent = k ? "Key saved on this phone (ends " + k.slice(-4) + ")." : "No key yet."; });
-    var input = h("input", { type: "password", placeholder: "sk-ant-…", autocomplete: "off", "aria-label": "Claude API key", class: "keyin" });
-    var save = h("button", { type: "button", class: "pri", onclick: function () {
+    function show() { apiKeyGet().then(function (k) { status.textContent = k ? "Your own key is saved on this phone (ends " + k.slice(-4) + ") and is used instead of the built-in one." : TRIP ? "Built in and on. Nothing to set up." : "Getting ready. If this stays, close the app and open it again."; }); }
+    show();
+    var input = h("input", { type: "password", placeholder: "Optional: your own key, sk-ant-…", autocomplete: "off", "aria-label": "Your own Claude API key", class: "keyin" });
+    var save = h("button", { type: "button", onclick: function () {
       var v = input.value.trim();
       if (!/^sk-ant-/.test(v)) { status.textContent = "That doesn't look like a Claude API key (it starts with sk-ant-)."; return; }
-      apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Checking it…"; return testKey(); }).then(function (r) { if (r) status.textContent = r.ok ? "Saved, and it works. Tap the sparkle button at the top to ask." : "Saved, but: " + r.text; });
-    } }, "Save key");
-    var del = h("button", { type: "button", onclick: function () { apiKeySet(null).then(function () { status.textContent = "Key removed."; }); } }, "Remove key");
-    var test = h("button", { type: "button", onclick: function (e) {
+      apiKeySet(v).then(function () { input.value = ""; status.textContent = "Saved. Checking it…"; return testKey(); }).then(function (r) { if (r) status.textContent = r.ok ? "Saved, and it works." : "Saved, but: " + r.text; });
+    } }, "Use my own key");
+    var del = h("button", { type: "button", onclick: function () { apiKeySet(null).then(function () { status.textContent = "Your own key is removed. The built-in Claude is used again."; }); } }, "Remove my key");
+    var test = h("button", { type: "button", class: "pri", onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; status.textContent = "Asking Claude…";
       testKey().then(function (r) { b.disabled = false; status.textContent = r.text; });
-    } }, "Test key");
-    return h("div", { class: "keybox" }, h("p", null, h("b", null, "Claude key. "), "Needed for taxi cards written by Claude, reading receipt photos, and answers right here from the sparkle button. Without it, a question opens in the Claude app instead. Get a key at platform.claude.com. It stays only on this phone."), input, h("div", { class: "app-btns" }, save, test, del), status);
+    } }, "Test Claude");
+    return h("div", { class: "keybox" }, h("p", null, h("b", null, "Claude is built in. "), "The sparkle button, taxi cards and receipt scan work on every trip phone without a key: the trip's server holds it. Only if you want, save your own key here to use it on this phone instead."), h("div", { class: "app-btns" }, test), input, h("div", { class: "app-btns" }, save, del), status);
   }
 
   /* ---------- "Send to Claude", update and lock buttons (shown in Tools, Settings, About this app) ---------- */
@@ -1131,7 +1134,8 @@
         if (what === "db") return Promise.resolve(localDb);
         if (what === "assets") return Promise.resolve(window.caches ? localAssets : null);
         if (what === "sample") return Promise.resolve(sample);
-        if (what === "haskey") return apiKeyGet().then(function (k) { return !!k; });
+        if (what === "haskey") return apiKeyGet().then(function (k) { return !!k || !!TRIP; });
+        if (what === "trip") return Promise.resolve({ set: setTrip, post: tripPost, on: function () { return !!TRIP; } });
         if (what === "askjson") return Promise.resolve(askJson);
         if (what === "offline") return Promise.resolve({ check: offlineCheck, fix: offlineFix });
         if (what === "keystore") return Promise.resolve(keyStore);

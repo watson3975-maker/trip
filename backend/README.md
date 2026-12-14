@@ -53,6 +53,25 @@ and a trip key (or a setup code from the other phone). That wins over the built-
 
 Mail from any address not in `ALLOWED_FROM` is ignored.
 
+## 3. Built-in Claude and live flight status (no keys on the phones)
+
+Since 14 Dec 2026 the app asks Claude and the flight service through two functions in the same
+Supabase project, so nobody has to paste an API key into their phone:
+
+- `ai-proxy` adds the `ANTHROPIC_API_KEY` secret (the same one `resend-inbound` uses) and passes
+  the guide, taxi card and receipt questions on to Claude, streaming the answer back.
+- `flight-status` adds the `AERODATABOX_KEY` secret (an api.market key for AeroDataBox) and keeps
+  each answer for 4 minutes, so both phones looking at one flight cost one lookup.
+
+Only the trip's phones get in: each request is signed with the trip key, checked against the
+`TRIP_KEY` secret. Use is capped: Claude 20 a minute and 400 a day, flights 10 a minute and 60 a
+day (change with the optional secrets `AI_PER_MINUTE`, `AI_PER_DAY`, `AI_PER_MONTH`,
+`FLIGHT_PER_MINUTE`, `FLIGHT_PER_DAY`, `FLIGHT_PER_MONTH`; 0 means no limit).
+
+Setup: run `supabase/proxy.sql`, deploy both functions with JWT verification off
+(`supabase functions deploy ai-proxy --no-verify-jwt`, same for `flight-status`), and add the
+secret `AERODATABOX_KEY`. A key saved on a phone in Tools, Settings is still used instead, if any.
+
 ## For whoever builds the app
 
 These features were added straight to `app.js` and `index.html` in this repo in December 2026.
