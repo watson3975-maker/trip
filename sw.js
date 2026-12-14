@@ -2,18 +2,34 @@
 // phone's copy straight away; a few seconds later all of them are fetched again together, so the next opening
 // is current. Update checks (no-store) always ask the network and never change the saved copy on their own.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-c3dc7caa74-25871da390af';
+const CACHE = 'eoytrip-a0d6f6f2f3-25871da390af';
 const FILES = 'eoytrip-files';
-const SHELL = ['./', 'index.html', 'shell.js?v=c3dc7caa74', 'app.js?v=c3dc7caa74', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
+const SHELL = ['./', 'index.html', 'shell.js?v=a0d6f6f2f3', 'app.js?v=a0d6f6f2f3', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
   'manifest.webmanifest', 'boot.jpg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const GROUP = ['./', 'index.html', 'config.json', 'vault.bin', 'vault-sam.bin'];
+const V = CACHE.split('-')[1];
 let refreshing = null, lastRefresh = 0;
+// Right after an update goes live, GitHub's servers can hand out old and new files mixed for a few minutes. A page and
+// a config only go into the saved copy together when they belong to the same version, and never an older release
+// over a newer one (config.json's rel). Otherwise the saved copy stays as it is and the next try brings them.
+const relOf = (c) => +(c && c.rel) || 0;
+function sameSet(rs, older) {
+  const get = (p) => { const x = rs.find((y) => y[0] === p); return x ? x[1].clone() : null; };
+  const cf = get('config.json'), pages = ['./', 'index.html'].map(get).filter(Boolean);
+  if (!cf) return Promise.resolve(true);
+  return Promise.all([cf.json(), ...pages.map((r) => r.text())]).then(([c, ...txt]) =>
+    txt.every((t) => t.includes('shell.js?v=' + c.v)) && (!older || relOf(c) >= relOf(older)) ? c : null);
+}
 function refreshGroup() {
   if (refreshing || Date.now() - lastRefresh < 20000) return refreshing || Promise.resolve();
   lastRefresh = Date.now();
   // all or nothing: the config and the trip files must always match each other
   refreshing = Promise.all(GROUP.map((p) => fetch(new Request(p, { cache: 'no-cache' })).then((r) => { if (!r.ok) throw new Error('refresh'); return [p, r]; })))
-    .then((rs) => caches.open(CACHE).then((c) => Promise.all(rs.map((x) => c.put(x[0], x[1])))))
+    .then((rs) => caches.open(CACHE).then((c) => c.match('config.json', { ignoreSearch: true, ignoreVary: true })
+      .then((m) => (m ? m.json().catch(() => null) : null)).then((older) => sameSet(rs, older)).then((ok) => {
+        if (!ok) throw new Error('mixed');
+        return Promise.all(rs.map((x) => c.put(x[0], x[1])));
+      })))
     .catch(() => {}).then(() => { refreshing = null; });
   return refreshing;
 }
@@ -34,8 +50,14 @@ self.addEventListener('message', (e) => {
     e.waitUntil(Promise.all([refreshGroup(), ensureShell()]).then((r) => port.postMessage({ ok: r[1], cache: CACHE })).catch(() => port.postMessage({ ok: false, cache: CACHE })));
   } else if (e.data.t === 'version') port.postMessage({ cache: CACHE });
 });
+// This helper only installs with the page and config of its own version; a mixed set fails the install, and the
+// app asks again a little later.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(Promise.all(SHELL.map((u) => fetch(new Request(u, { cache: 'reload' })).then((r) => { if (!r.ok) throw new Error(u); return [u, r]; })))
+    .then((rs) => sameSet(rs, null).then((c) => { if (!c || c.v !== V) throw new Error('mixed'); return rs; }))
+    .then((rs) => caches.open(CACHE).then((c) => Promise.all(rs.map((x) => c.put(x[0], x[1])))))
+    .then(() => self.skipWaiting())
+    .catch((err) => caches.delete(CACHE).then(() => { throw err; })));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== FILES).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

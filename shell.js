@@ -869,7 +869,7 @@
     });
   }
   /* Is everything for travelling without signal saved on this phone? Ticket files, their page images, the app itself. */
-  var BUNDLE = null, APPV = "";
+  var BUNDLE = null, APPV = "", RELV = 0, CFG = null;
   /* every file the app needs to open and work with no signal; the last two are this profile's trip data */
   function coreList() {
     return [["./", "the app"], ["index.html", "the app"], ["shell.js?v=" + APPV, "the app"], ["app.js?v=" + APPV, "the app"],
@@ -976,29 +976,79 @@
       navigator.clipboard.writeText(text).then(function () { done("Copied. Paste it to Claude"); }, function () { done("Could not copy"); });
     }
   }
-  /* Get the newest version: drop the cached app (not the tickets), update the service worker, reload. */
-  /* Before Dec 13 2026 this deleted the saved copy of the app to force the newest one, and only the trip data came
-     back, so after any update the app no longer opened without signal. Now the saved copy stays: fresh trip data and
-     the new version are saved into it first, and only then the app reloads. */
-  function prepareUpdate() {
+  /* Get the newest version: the new files are saved on this phone first, and only then the app reloads.
+     Dec 14 2026: right after an update goes live, GitHub's servers can hand out old and new files mixed for a few
+     minutes. The phone then saw "new version" on one request, saved old files on the next, reloaded into the old
+     version and started over: a blink every few seconds and no update. Now the app only ever moves forward
+     (each release stamps config.json with rel), and it reloads only once the files the reload will open really
+     are the new ones. Otherwise it waits and tries again a little later, without reloading. */
+  function relOf(c) { return +(c && c.rel) || 0; }
+  function newer(c, cfg) {
+    if (!c || !cfg) return false;
+    var a = relOf(c), b = relOf(cfg);
+    if (a !== b) return a > b;          // never back to an older release, whatever a server hands out
+    if (c.v !== cfg.v) return !a;       // two copies from before the stamp: any change counts
+    var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
+    return pc.build !== BUILD_ID;        // same release, new trip data
+  }
+  // what the reload will open: the saved page and config, through the offline helper, as a normal opening reads them
+  function landed(target) {
+    var page = location.href.split("#")[0];
+    return Promise.all([fetch("config.json").then(function (r) { return r.json(); }), fetch(page).then(function (r) { return r.text(); })])
+      .then(function (x) { return x[0].v === target.v && x[1].indexOf("shell.js?v=" + target.v) >= 0; })
+      .catch(function () { return false; });
+  }
+  function prepareOnce(target) {
     var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration().catch(function () { return null; }) : Promise.resolve(null);
     return swAsk("save", 15000).then(function () { return reg; }).then(function (r) {
       if (!r) return;
-      return Promise.resolve(r.update()).catch(function () {}).then(function () {
-        var w = r.installing || r.waiting;
-        if (!w) return;
-        return new Promise(function (res) {
-          var t = setTimeout(res, 15000);
-          function look() { if (w.state === "activated" || w.state === "redundant") { clearTimeout(t); res(); } }
-          w.addEventListener("statechange", look); look();
+      // only ask for the new helper when the server's copy of it is the new one; an old copy would take the phone back
+      return fetch("sw.js", { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (code) {
+        if (target && target.v && code.indexOf(target.v) < 0) return;
+        return Promise.resolve(r.update()).catch(function () {}).then(function () {
+          var w = r.installing || r.waiting;
+          if (!w) return;
+          return new Promise(function (res) {
+            var t = setTimeout(res, 15000);
+            function look() { if (w.state === "activated" || w.state === "redundant") { clearTimeout(t); res(); } }
+            w.addEventListener("statechange", look); look();
+          });
         });
-      });
-    }).catch(function () {});
+      }).catch(function () {});
+    }).catch(function () {}).then(function () {
+      // with no offline helper (a plain browser tab) a reload simply asks the server, as before
+      if (!target || !navigator.serviceWorker || !navigator.serviceWorker.controller) return true;
+      return landed(target);
+    });
+  }
+  function prepareUpdate(target) {
+    return prepareOnce(target).then(function (ok) {
+      if (ok) return true;
+      return new Promise(function (res) { setTimeout(res, 4000); }).then(function () { return prepareOnce(target); });
+    });
+  }
+  /* a safety net: if the app still opens an older version after updating, it stops reloading by itself for 5 minutes */
+  function mayReload(v) {
+    var g = null;
+    try { g = JSON.parse(sessionStorage.getItem("wt-upd") || "null"); } catch (e) { /* ignore */ }
+    if (!g || g.v !== v || Date.now() - g.at > 300000) g = { v: v, n: 0, at: Date.now() };
+    if (g.n >= 2) return false;
+    g.n++;
+    try { sessionStorage.setItem("wt-upd", JSON.stringify(g)); } catch (e) { /* ignore */ }
+    return true;
   }
   function hardUpdate(btn) {
+    var label = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "Updating…"; }
-    if (!navigator.onLine) { if (btn) { btn.disabled = false; btn.textContent = "No internet right now"; } return; }
-    prepareUpdate().then(function () { quietReload(true); });
+    if (!navigator.onLine) { if (btn) { btn.disabled = false; btn.textContent = "No internet right now"; } return Promise.resolve(false); }
+    return fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (c) {
+      var target = c && (newer(c, { v: APPV, rel: RELV }) || c.v === APPV) ? c : { v: APPV };
+      return prepareUpdate(target);
+    }).then(function (ok) {
+      if (ok) { quietReload(true); return true; }
+      if (btn) { btn.disabled = false; btn.textContent = "Almost there. Try again in a minute"; setTimeout(function () { btn.textContent = label; }, 4000); }
+      return false;
+    });
   }
   /* Reload into the same tab, page and scroll position. quiet: no opening screen, and no Face ID or password,
      because the vault key is handed to the next load through this phone's own storage for a few seconds. */
@@ -1023,11 +1073,9 @@
   }
   function checkUpdate(btn) {
     btn.textContent = "Checking…";
-    var reg = navigator.serviceWorker ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
-    reg.then(function (r) { return r && r.update(); }).then(function () { return fetch("config.json", { cache: "no-store" }); })
+    fetch("config.json", { cache: "no-store" })
       .then(function (r) { return r.json(); }).then(function (c) {
-        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
-      if (pc.build !== BUILD_ID) location.reload();
+      if (newer(c, CFG)) hardUpdate(btn);
         else { btn.textContent = "You have the latest"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); }
       }).catch(function () { btn.textContent = "No internet right now"; setTimeout(function () { btn.textContent = "Check for update"; }, 2500); });
   }
@@ -1101,8 +1149,11 @@
         .then(function () { return fetch("config.json", { cache: "no-store" }); })
         .then(function (r) { return r.json(); })
         .then(function (c) {
-          var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
-          if (c.v !== cfg.v || pc.build !== BUILD_ID) { t.textContent = "Updating…"; live.textContent = "Updating"; hardUpdate(); return; }
+          if (newer(c, cfg)) {
+            t.textContent = "Updating…"; live.textContent = "Updating";
+            hardUpdate().then(function (ok) { if (!ok) { ind.classList.remove("spin"); t.textContent = "Almost there. Try again in a minute"; setTimeout(function () { busy = false; reset(); }, 1800); } });
+            return;
+          }
           ind.classList.remove("spin"); ind.classList.add("ok"); t.textContent = "You're up to date"; live.textContent = "You're up to date";
           setTimeout(function () { busy = false; reset(); }, 1100);
         })
@@ -1120,18 +1171,22 @@
       var a = document.activeElement;
       return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !(a && a.isContentEditable);
     }
-    function applyWhenIdle() {
-      if (document.visibilityState === "visible" && idle()) { quietReload(true); return; }
-      setTimeout(applyWhenIdle, 1000);
+    function applyWhenIdle(v) {
+      if (document.visibilityState === "visible" && idle()) { if (mayReload(v)) quietReload(true); else pending = false; return; }
+      setTimeout(function () { applyWhenIdle(v); }, 1000);
     }
+    var nextTry = 0, wait = 20000;
     setInterval(function () {
-      if (pending || polling || document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (pending || polling || Date.now() < nextTry || document.visibilityState !== "visible" || !navigator.onLine) return;
       polling = true;
       fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
-        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
-        if (c.v === cfg.v && pc.build === BUILD_ID) return;
+        if (!newer(c, cfg)) return;
         pending = true;
-        return prepareUpdate().then(applyWhenIdle);
+        return prepareUpdate(c).then(function (ok) {
+          if (ok) { wait = 20000; applyWhenIdle(c.v); return; }
+          // the new files aren't all out yet: no reload, look again a little later (20 s, then 40 s, up to 5 minutes)
+          pending = false; nextTry = Date.now() + wait; wait = Math.min(wait * 2, 300000);
+        });
       }).catch(function () {}).then(function () { polling = false; });
     }, 5000);
     // coming back to the app: quietly check for a new version and offer it on the same pill
@@ -1140,10 +1195,9 @@
       if (document.visibilityState !== "visible" || busy || Date.now() - lastCheck < 60000 || !navigator.onLine) return;
       lastCheck = Date.now();
       fetch("config.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (c) {
-        var pc = PROFILE !== "main" && c.profiles && c.profiles[PROFILE] ? c.profiles[PROFILE] : c;
-        if (c.v === cfg.v && pc.build === BUILD_ID) return;
+        if (!newer(c, cfg)) return;
         busy = true; ind.classList.add("back", "avail", "armed"); show(GO, true); t.textContent = "Update ready · tap to load";
-        ind.onclick = function () { t.textContent = "Updating…"; ind.classList.add("spin"); hardUpdate(); };
+        ind.onclick = function () { t.textContent = "Updating…"; ind.classList.add("spin"); hardUpdate().then(function (ok) { if (!ok) { ind.classList.remove("spin", "avail"); ind.onclick = null; t.textContent = "Almost there. Try again in a minute"; setTimeout(function () { busy = false; reset(); }, 1800); } }); };
         setTimeout(function () { if (!ind.classList.contains("spin")) { ind.classList.remove("avail"); ind.onclick = null; busy = false; reset(); } }, 8000);
       }).catch(function () {});
     });
@@ -1154,7 +1208,7 @@
     VKEY = key; delete key.raw;
     tx("keys", "readwrite", function (s) { s.put(PROFILE, "last"); }).catch(function () {});
     BUILD = bundle.built || cfg.build || ""; BUILD_ID = cfg.build || ""; BAKED = bundle.docs || {};
-    BUNDLE = { files: bundle.files || {} }; APPV = cfg.v || "";
+    BUNDLE = { files: bundle.files || {} }; APPV = cfg.v || ""; RELV = relOf(cfg); CFG = cfg;
     (new Function(bundle.dataJs))(); // defines window.TRIP
     seed(bundle).catch(function (e) { console.error(e); }).then(function () {
       window.claude = { use: function (what) {
@@ -1176,7 +1230,11 @@
     }).catch(function () { bootMsg("Something went wrong. Close the app and open it again."); });
   }
 
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+  /* The offline helper is set up once. Later versions of it come only through an update the app has checked
+     (prepareUpdate), so a server handing out an old copy for a few minutes can't take the phone back a version. */
+  if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(function (r) {
+    if (!r || !r.active) return navigator.serviceWorker.register("sw.js");
+  }).catch(function () { return navigator.serviceWorker.register("sw.js").catch(function () {}); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   boot();
 })();
