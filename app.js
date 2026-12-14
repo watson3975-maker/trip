@@ -1200,16 +1200,16 @@
   function placeQ(d, i, inf) { return inf ? inf.place : d.stops[i][1] + ", " + d.city + (d.ch === "japan" ? ", Japan" : ""); }
 
   /* pictures (and, on Japan days, the Google place) for one stop */
-  function mediaKey(d, i) { var k = stopsKey(d); return d.date + "|" + i + "|" + k + (guGet("wt-pg", k) ? "|1" : "|0"); }
+  function mediaKey(d, i) { var k = stopsKey(d); return d.date + "|" + i + "|" + k + (guGet("wt-pg", k) ? "|1" : "|0") + (navigator.onLine ? "" : "|off"); }
   function stopMedia(d, i) {
     var mk = mediaKey(d, i);
     if (GU.media[mk]) return GU.media[mk];
     var p = GU.media[mk] = stopsGuide(d).catch(function () { return null; }).then(function (G) {
       var inf = infoAt(G, i);
-      var gp = d.ch === "japan" && !(inf && !inf.place) ? mapsKey().then(function () { return gPlace(placeQ(d, i, inf), d.city); }, function () { return null; }) : Promise.resolve(null);
+      var gp = d.ch === "japan" && !(inf && !inf.place) ? !navigator.onLine ? Promise.resolve(placeSaved(placeQ(d, i, inf))) : mapsKey().then(function () { return gPlace(placeQ(d, i, inf), d.city); }, function () { return null; }) : Promise.resolve(null);
       return gp.then(function (g) {
         var wt = inf ? inf.wiki : "";
-        if (g && g.photos.length && GU.gmKey) return { g: g, inf: inf, from: "Google Maps", pics: g.photos.map(function (x) { return { src: gUri(x.u), by: x.by, place: "q:" + placeQ(d, i, inf).toLowerCase() }; }) };
+        if (g && g.photos.length && GU.gmKey && navigator.onLine) return { g: g, inf: inf, from: "Google Maps", pics: g.photos.map(function (x) { return { src: gUri(x.u), by: x.by, place: "q:" + placeQ(d, i, inf).toLowerCase() }; }) };
         return Promise.all([wikiSum(wt), wikiPics(wt)]).then(function (w) {
           var pics = (w[1] || []).slice(0, 6).map(function (src) { return { src: src }; });
           if (!pics.length && w[0] && w[0].img) pics = [{ src: w[0].img }];
@@ -1220,6 +1220,113 @@
     return p;
   }
   stopMedia.peek = function (d, i) { var p = GU.media[mediaKey(d, i)]; return (p && p.done) || null; };
+
+  /* ---------- offline: today's and tomorrow's stops, their words and their pictures stay on the phone ---------- */
+  function isPlace(d, i, inf) { var s = d.stops[i]; return inf ? !!inf.place : !(s[3] === "todo" || s[3] === "travel" && !/station|airport|port/i.test(s[1])); }
+  function placeSaved(q) { return guGet("wt-plc", "q:" + str(q).trim().toLowerCase()) || null; }
+  /* directions from where you are, in Google Maps: the app when it's on the phone, else the web. Transit, which also walks the short bits */
+  function dirUrl(name, g, city) {
+    var dest = g ? (g.name || name) + ", " + (g.addr || city) : name + ", " + city;
+    return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + (g && g.id ? "&destination_place_id=" + encodeURIComponent(g.id) : "") + "&travelmode=transit";
+  }
+  function stopDir(d, i, inf, g) {
+    if (!isPlace(d, i, inf)) return "";
+    g = g || placeSaved(placeQ(d, i, inf));
+    return dirUrl(g ? g.name : inf ? inf.place : d.stops[i][1], g, d.city + (d.ch === "japan" ? ", Japan" : ""));
+  }
+  var AHEAD = { done: lsGet("wt-ahead", null), busy: false };
+  function aheadDays() { try { var t = today(); return [t, addDays(t, 1)].map(function (x) { return planDay(toIso(x)); }).filter(Boolean); } catch (e) { return []; } }
+  function aheadSig(ds) { return ds.map(function (d) { return stopsKey(d); }).join(","); }
+  function aheadOk() { var ds = aheadDays(); return !!(ds.length && AHEAD.done && AHEAD.done.sig === aheadSig(ds)); }
+  /* the trip's service worker keeps every Wikipedia picture it fetches; this asks for the day's pictures so they are there before you need them */
+  function picFetch(u) { return u ? fetch(u, { mode: "no-cors", credentials: "omit" }).then(function () { return true; }, function () { return false; }) : Promise.resolve(true); }
+  function aheadSave() {
+    if (AHEAD.busy || !navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    var ds = aheadDays(); if (!ds.length) return;
+    var sig = aheadSig(ds);
+    if (AHEAD.done && AHEAD.done.sig === sig && Date.now() - AHEAD.done.at < 6 * 3600e3) return;
+    AHEAD.busy = true;
+    var miss = 0, pics = 0;
+    pool(ds, 1, function (d) {
+      return stopsGuide(d).then(function (G) {
+        return pool(d.stops, 3, function (s, i) {
+          var inf = infoAt(G, i), wt = inf ? inf.wiki : "";
+          return Promise.all([wikiSum(wt), wikiPics(wt)]).then(function (w) {
+            var l = (w[1] || []).slice(0, 6); if (!l.length && w[0] && w[0].img) l = [w[0].img];
+            return pool(l, 2, function (u, j) {
+              return Promise.all([picFetch(u), j === 0 ? picFetch(thumb(u, 200)) : true]).then(function (r) { if (r[0] && r[1]) pics++; else miss++; });
+            });
+          });
+        }).then(function () {
+          /* Japan days: each stop's spot on the map, for the day map's pins without signal */
+          if (d.ch === "japan") return dayPoints(d).then(null, function () { miss++; });
+        });
+      }, function () { miss++; });
+    }).then(function () {
+      AHEAD.busy = false;
+      if (!miss) { AHEAD.done = { sig: sig, at: Date.now(), pics: pics }; lsSet("wt-ahead", AHEAD.done); }
+      try { offlineRefresh(); } catch (e) { /* not on screen */ }
+    });
+  }
+  setTimeout(aheadSave, 9000); setTimeout(aheadSave, 40000);
+  setInterval(function () { if (!document.hidden) aheadSave(); }, 20 * 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(aheadSave, 6000); });
+  window.addEventListener("online", function () { setTimeout(aheadSave, 3000); });
+
+  /* the day's saved pins, without asking Google: for the day map when there's no signal */
+  function savedPoints(d, G) {
+    var pts = [], st = stayOn(d.date), hg = st && (st.map || st.title) ? placeSaved(str(st.map || st.title) + ", " + d.city) : null;
+    d.stops.forEach(function (s, i) {
+      var inf = infoAt(G, i); if (!isPlace(d, i, inf)) return;
+      var g = placeSaved(placeQ(d, i, inf)); if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } });
+    });
+    return { G: G, pts: pts, hotel: hg ? { g: hg, pos: { lat: hg.lat, lng: hg.lng }, name: st.title } : null };
+  }
+  /* a plain map with no background: the pins in the order of the day, arrows, the hotel, a scale and your blue dot */
+  function plainMap(box, d, P, o) {
+    var NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), pins = {}, me = null, acc = 0, route = "#2F7FD8";
+    var meEl = h("div", { class: "dm-me", role: "img", "aria-label": "You are here" }), accEl = h("div", { class: "dm-acc" }), scale = h("div", { class: "dm-scale" });
+    meEl.hidden = accEl.hidden = true;
+    box.replaceChildren(svg, accEl);
+    var items = P.pts.map(function (p, n) {
+      var s = d.stops[p.i], el = h("div", { class: "dm-pin", style: "--k:" + (PLAN_K[s[3]] || route), role: "button", "aria-label": (n + 1) + ". " + s[1] }, h("div", { class: "bub" }, String(n + 1)), h("span", { class: "tail" }));
+      el.addEventListener("click", function (e) { e.stopPropagation(); if (o.tap) o.tap(p.i); });
+      pins[p.i] = el; box.appendChild(el); return { pos: p.pos, el: el };
+    });
+    if (P.hotel) { var he = h("div", { class: "dm-pin hotel", role: "img", "aria-label": "Your hotel, " + P.hotel.name }, h("div", { class: "bub" }, ic("bed")), h("span", { class: "tail" })); box.appendChild(he); items.push({ pos: P.hotel.pos, el: he }); }
+    box.appendChild(meEl); box.appendChild(scale);
+    function near(p) { var a = items[0] && items[0].pos; return a && kmBetween(a.lat, a.lng, p.lat, p.lng) < 25; }
+    function layout() {
+      var W = box.clientWidth || 390, H = box.clientHeight || 600, all = items.map(function (x) { return x.pos; });
+      if (me && near(me)) all.push(me);
+      if (!all.length) return;
+      var la = all.map(function (p) { return p.lat; }), ln = all.map(function (p) { return p.lng; });
+      var n0 = Math.max.apply(null, la), s0 = Math.min.apply(null, la), w0 = Math.min.apply(null, ln), e0 = Math.max.apply(null, ln), kx = Math.cos((n0 + s0) / 2 * Math.PI / 180);
+      var top = 96, bot = 190, side = 44, aw = Math.max(W - 2 * side, 60), ah = Math.max(H - top - bot, 60);
+      var sx = (e0 - w0) * kx, sy = n0 - s0, k = Math.min(sx ? aw / sx : 1e9, sy ? ah / sy : 1e9, 166500); /* at most 1.5 px a metre */
+      var ox = side + (aw - sx * k) / 2, oy = top + (ah - sy * k) / 2;
+      function at(p) { return { x: ox + (p.lng - w0) * kx * k, y: oy + (n0 - p.lat) * k }; }
+      items.forEach(function (x) { var q = at(x.pos); x.el.style.left = q.x + "px"; x.el.style.top = q.y + "px"; x.q = q; });
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      for (var j = 0; j + 1 < P.pts.length; j++) {
+        var a = items[j].q, b = items[j + 1].q, dx = b.x - a.x, dy = b.y - a.y, L = Math.sqrt(dx * dx + dy * dy); if (L < 30) continue;
+        var ln2 = document.createElementNS(NS, "line"); ln2.setAttribute("x1", a.x); ln2.setAttribute("y1", a.y - 30); ln2.setAttribute("x2", b.x); ln2.setAttribute("y2", b.y - 30); ln2.setAttribute("class", "dm-ln"); svg.appendChild(ln2);
+        var mx = a.x + dx * .55, my = a.y - 30 + dy * .55, ang = Math.atan2(dy, dx) * 180 / Math.PI, ar = document.createElementNS(NS, "path");
+        ar.setAttribute("d", "M-7,-6 L7,0 L-7,6 Z"); ar.setAttribute("class", "dm-ar"); ar.setAttribute("transform", "translate(" + mx + "," + my + ") rotate(" + ang + ")"); svg.appendChild(ar);
+      }
+      /* a scale bar: the longest round distance under 90 px */
+      var m = 90 / k * 111000, nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter(function (v) { return v <= m; }).pop() || 50;
+      scale.replaceChildren(document.createTextNode(nice >= 1000 ? nice / 1000 + " km" : nice + " m"), h("i", { style: "width:" + Math.round(nice / 111000 * k) + "px" }));
+      if (me) {
+        var q = at(me), inView = q.x > -20 && q.x < W + 20 && q.y > -20 && q.y < H + 20;
+        meEl.hidden = !inView; meEl.style.left = q.x + "px"; meEl.style.top = q.y + "px";
+        var r = Math.min(acc, 1500) / 111000 * k; accEl.hidden = !inView || r < 14; accEl.style.left = q.x + "px"; accEl.style.top = q.y + "px"; accEl.style.width = accEl.style.height = 2 * r + "px";
+      }
+    }
+    layout();
+    var ro = window.ResizeObserver ? new ResizeObserver(layout) : null; if (ro) ro.observe(box);
+    return { pins: pins, me: function (p, a) { me = p; acc = a || 0; layout(); }, far: function () { return me && !near(me) ? Math.round(kmBetween(items[0].pos.lat, items[0].pos.lng, me.lat, me.lng)) : 0; }, stop: function () { if (ro) ro.disconnect(); } };
+  }
 
   /* ---------- the pieces on screen ---------- */
   function guCss() {
@@ -1316,6 +1423,27 @@
       ".dm-pin.on{z-index:5}.dm-pin.on .bub{transform:scale(1.22);transform-origin:50% 100%}",
       ".dm-det{position:absolute;left:0;right:0;bottom:0;z-index:4;max-height:78%;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-radius:24px 24px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18);padding:8px 16px calc(18px + env(safe-area-inset-bottom,0px))}",
       ".dm-det[hidden]{display:none}",
+      ".gu-btn.alt{background:var(--fill);color:var(--ink)}",
+      ".gu-dir{text-decoration:none;background:#1A73E8}",
+      ".dm-plain{position:absolute;inset:0;z-index:1;overflow:hidden;background-color:color-mix(in srgb,#2F7FD8 5%,var(--bg));background-image:radial-gradient(color-mix(in srgb,var(--sec) 26%,transparent) 1px,transparent 1.3px);background-size:22px 22px}",
+      ".dm-plain[hidden]{display:none}",
+      ".dm-plain svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}",
+      ".dm-ln{stroke:#2F7FD8;stroke-width:3;stroke-opacity:.8;stroke-linecap:round}.dm-ar{fill:#2F7FD8}",
+      ".dm-plain .dm-pin{z-index:1}",
+      ".dm-scale{position:absolute;right:16px;top:96px;font:600 11px/1 -apple-system,system-ui,sans-serif;color:var(--sec);text-align:right}",
+      ".dm-scale i{display:block;height:5px;border:2px solid var(--sec);border-top:0;margin:4px 0 0 auto}",
+      ".dm-me{position:absolute;z-index:2;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;background:#1A73E8;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35);pointer-events:none}",
+      ".dm-me[hidden],.dm-acc[hidden]{display:none}",
+      "@media (prefers-reduced-motion:no-preference){.dm-me::after{content:\"\";position:absolute;inset:-9px;border-radius:50%;background:rgba(26,115,232,.25);animation:dmme 2.4s ease-out infinite}@keyframes dmme{from{transform:scale(.4);opacity:1}to{transform:scale(1.7);opacity:0}}}",
+      ".dm-acc{position:absolute;border-radius:50%;background:rgba(26,115,232,.12);border:1px solid rgba(26,115,232,.25);transform:translate(-50%,-50%);pointer-events:none}",
+      ".dm-tools{position:absolute;left:16px;right:16px;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;align-items:center;gap:10px;pointer-events:none}",
+      ".dm-tools>*{pointer-events:auto}",
+      ".dm-go{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:7px;padding:11px 15px;border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font:600 14px/1.1 -apple-system,system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.16)}",
+      ".dm-go[hidden]{display:none}",
+      ".dm-go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".dm-go .ic{width:17px;height:17px;flex:none;color:#1A73E8}",
+      ".dm-loc{margin-left:auto;flex:none;width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--card);color:var(--sec);display:grid;place-items:center;box-shadow:0 4px 16px rgba(0,0,0,.16);cursor:pointer}",
+      ".dm-loc .ic{width:20px;height:20px}.dm-loc.on{color:#1A73E8}.dm-loc.off{opacity:.5}",
       ".dm-det .grab{display:block;width:38px;height:5px;border-radius:3px;background:var(--ter);opacity:.7;margin:2px auto 10px}",
       "@media (prefers-reduced-motion:no-preference){.dm-det:not([hidden]){animation:dmup .28s cubic-bezier(.2,.9,.25,1)}@keyframes dmup{from{transform:translateY(40px);opacity:0}}}"
     ].join("\n");
@@ -1363,7 +1491,9 @@
         hrs ? h("span", null, ic("clock"), "On " + WD[pd(d.date).getDay()] + " " + fds(d.date) + ": " + hrs) : null,
         g.addr ? h("span", null, ic("pin"), g.addr) : null)));
     }
-    if (o.onMap) out.push(h("button", { type: "button", class: "gu-btn", onclick: o.onMap }, ic("pin"), "See it on the day map"));
+    var du = stopDir(d, i, inf, g);
+    if (du) out.push(h("a", { class: "gu-btn gu-dir", href: du, target: "_blank", rel: "noopener" }, ic("route"), "Directions in Google Maps"));
+    if (o.onMap) out.push(h("button", { type: "button", class: "gu-btn alt", onclick: o.onMap }, ic("pin"), "See it on the day map"));
     if (o.go) {
       var pv = d.stops[i - 1], nx = d.stops[i + 1];
       out.push(h("div", { class: "gu-nav" },
@@ -1534,7 +1664,7 @@
         var bd = new C.LatLngBounds(); all.forEach(function (p) { bd.extend(p.pos); });
         map.fitBounds(bd, o.still ? { top: 46, bottom: 10, left: 30, right: 30 } : { top: 70, bottom: 130, left: 40, right: 40 });
       } else if (all.length === 1 && !(keep && keep.map)) map.setZoom(15);
-      return { map: map, pins: pins };
+      return { map: map, pins: pins, lib: { M: M, C: C } };
     });
   }
   function dayMapCard(d) {
@@ -1558,18 +1688,66 @@
   function openDayMap(iso, focus) {
     guCss();
     var days = planDays().filter(function (x) { return x.ch === "japan"; }), dlg = h("dialog", { class: "docview daymap", "aria-label": "Day map", "data-ch": "japan" });
-    function close() { dlg.close(); dlg.remove(); }
+    var keep = {}, CUR = {}, LOC = { pos: null, acc: 0, id: null, err: 0, want: false };
+    /* your live location: asked for once, followed only while the day map is open */
+    var meBtn = h("button", { type: "button", class: "dm-loc", "aria-label": "Show where I am", onclick: function () { LOC.want = true; if (LOC.pos) goMe(); else if (LOC.err === 1) locOff(); else locStart(); } }, ic("locate"));
+    function locOff() { LOC.want = false; toast("Location is off for this app. You can turn it on in the iPhone's Settings, under Privacy & Security, Location Services."); }
+    function locStart() {
+      if (LOC.id !== null || !navigator.geolocation) { if (!navigator.geolocation && LOC.want) toast("This phone can't share its location here."); return; }
+      LOC.id = navigator.geolocation.watchPosition(function (p) {
+        LOC.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; LOC.acc = p.coords.accuracy || 0; LOC.err = 0;
+        showMe(); if (LOC.want) goMe();
+      }, function (e) {
+        LOC.err = (e && e.code) || 2; meBtn.classList.toggle("off", LOC.err === 1);
+        if (LOC.err === 1) { locStop(); if (LOC.want) locOff(); }
+        else if (LOC.want && !LOC.pos) { LOC.want = false; toast("Can't find where you are just now. Try again outside or near a window."); }
+      }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    }
+    function locStop() { if (LOC.id !== null && navigator.geolocation) navigator.geolocation.clearWatch(LOC.id); LOC.id = null; }
+    function showMe() {
+      var V = CUR.V; if (!LOC.pos || !V) return;
+      meBtn.classList.add("on");
+      if (V.plain) V.plain.me(LOC.pos, LOC.acc);
+      if (V.map && V.lib) {
+        var ll = new V.lib.C.LatLng(LOC.pos.lat, LOC.pos.lng), r = Math.min(LOC.acc, 1500);
+        if (!keep.me) {
+          var Pin = pinCls(V.lib.M);
+          keep.me = new Pin(ll, h("div", { class: "dm-me", role: "img", "aria-label": "You are here" }), true);
+          keep.acc = new V.lib.M.Circle({ clickable: false, strokeColor: "#1A73E8", strokeOpacity: .25, strokeWeight: 1, fillColor: "#1A73E8", fillOpacity: .12, center: ll, radius: r });
+        } else { keep.me.pos = ll; if (keep.me.getProjection()) keep.me.draw(); keep.acc.setCenter(ll); keep.acc.setRadius(r); }
+        if (keep.me.getMap() !== V.map) { keep.me.setMap(V.map); keep.acc.setMap(V.map); }
+      }
+    }
+    function goMe() {
+      var V = CUR.V; LOC.want = false; if (!LOC.pos || !V) return;
+      if (V.map) { V.map.panTo(LOC.pos); if (V.map.getZoom() < 15) V.map.setZoom(16); }
+      else if (V.plain && V.plain.far()) toast("You're about " + V.plain.far() + " km from this day's stops.");
+    }
+    function onUp() { if (CUR.V && CUR.V.plain && CUR.d) draw(CUR.d); }
+    function close() { locStop(); window.removeEventListener("online", onUp); dlg.close(); dlg.remove(); }
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
     dlg._close = close;
     document.body.appendChild(dlg);
-    var keep = {};
+    window.addEventListener("online", onUp);
     function draw(d, focusI) {
       var idx = days.indexOf(d), stamp = {};
       dlg._stamp = stamp;
+      if (CUR.V && CUR.V.plain) CUR.V.plain.stop();
       (keep.ov || []).forEach(function (x) { if (x.setMap) x.setMap(null); }); keep.ov = [];
       var mapEl = keep.el || (keep.el = h("div", { class: "dm-map", "data-noswipe": "" })), msg = h("p", { class: "dm-msg" }, "Finding the places on the map…");
+      var plainEl = h("div", { class: "dm-plain", "data-noswipe": "", hidden: true });
       var cards = h("div", { class: "dm-cards", "data-noswipe": "" }), det = h("div", { class: "dm-det", hidden: true, role: "dialog", "aria-label": "Stop details" });
-      var V = { pins: {}, map: null, on: -1, nums: {}, G: guGet("wt-pg", stopsKey(d)), pos: {} };
+      var V = { pins: {}, map: null, on: -1, nums: {}, G: guGet("wt-pg", stopsKey(d)), pos: {}, gs: {} };
+      CUR.V = V; CUR.d = d;
+      var goTx = h("span"), go = h("a", { class: "dm-go", target: "_blank", rel: "noopener", hidden: true }, ic("route"), goTx);
+      /* the Directions button goes to the stop you picked, or else the day's first place */
+      function setGo() {
+        var i = V.on;
+        if (i < 0) for (var j = 0; j < d.stops.length; j++) if (isPlace(d, j, infoAt(V.G, j))) { i = j; break; }
+        var u = i >= 0 ? stopDir(d, i, infoAt(V.G, i), V.gs[i]) : "";
+        go.hidden = !u; if (!u) return;
+        go.href = u; goTx.textContent = "Directions to " + d.stops[i][1]; go.setAttribute("aria-label", "Directions in Google Maps to " + d.stops[i][1]);
+      }
       function cardFor(i) {
         var s = d.stops[i], k = PLAN_K[s[3]] || "#2F7FD8", ph = h("span", { class: "ph" }), t = h("span", { class: "t" }), sm = h("small");
         stopMedia(d, i).then(function (m) {
@@ -1592,6 +1770,7 @@
           if (V.nums[i]) { if (!no) c._ph.appendChild(no = h("span", { class: "no" })); no.textContent = String(V.nums[i]); } else if (no) no.remove();
           c.classList.toggle("on", V.on === i);
         });
+        setGo();
       }
       function showDet(i) {
         var mp = stopMedia(d, i), M = mp.done;
@@ -1606,39 +1785,60 @@
         cards.querySelectorAll(".dm-c").forEach(function (c) { c.classList.toggle("on", +c.dataset.i === i); });
         var c = cards.querySelector('.dm-c[data-i="' + i + '"]'); if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
         if (V.map && V.pos[i]) V.map.panTo(V.pos[i]);
+        setGo();
         if (open) showDet(i);
       }
       function closeDet() { det.hidden = true; }
       pullAway(det, closeDet, function () { return det.scrollTop <= 0; });
+      function takePts(P) { V.ready = true; P.pts.forEach(function (p, n) { V.nums[p.i] = n + 1; V.pos[p.i] = p.pos; V.gs[p.i] = p.g; }); fillCards(); }
+      /* no signal, or Google not answering: the saved pins on a plain map, so the order of the day and your blue dot still work */
+      function plainNow(why) {
+        var P = savedPoints(d, V.G);
+        if (!P.pts.length && !P.hotel) return false;
+        takePts(P);
+        plainEl.hidden = false; msg.hidden = false; msg.textContent = why;
+        V.plain = plainMap(plainEl, d, P, { tap: function (i) { focusOn(i, true); } }); V.pins = V.plain.pins;
+        showMe();
+        if (focusI !== undefined) focusOn(focusI, true);
+        return true;
+      }
       var nav = h("div", { class: "dm-nav" },
         h("button", { type: "button", disabled: idx <= 0, onclick: function () { draw(days[idx - 1]); } }, "‹ " + (idx > 0 ? fds(days[idx - 1].date) : "")),
         h("span", null, d.title),
         h("button", { type: "button", disabled: idx < 0 || idx >= days.length - 1, onclick: function () { draw(days[idx + 1]); } }, (idx >= 0 && idx < days.length - 1 ? fds(days[idx + 1].date) : "") + " ›"));
       dlg.replaceChildren();
       put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done x-btn", onclick: close }, "Done"), h("b", null, "Day map · " + d.city + ", " + fds(d.date)), h("span", { class: "dv-sp" })),
-        nav, h("div", { class: "dm-body" }, mapEl, msg, cards, det)]);
+        nav, h("div", { class: "dm-body" }, mapEl, plainEl, msg, h("div", { class: "dm-tools" }, go, meBtn), cards, det)]);
       fillCards();
+      locStart();
       if (!V.G) stopsGuide(d).then(function (G) { if (dlg._stamp !== stamp) return; V.G = G; fillCards(); }, function () { /* the cards keep the plan's own words */ });
+      if (!navigator.onLine) {
+        if (!plainNow("No signal, so the map background is missing. The pins, their order and your blue dot still work.")) {
+          msg.textContent = "No signal, and this day's places weren't saved on the phone yet. The cards below still open each stop.";
+          if (focusI !== undefined) focusOn(focusI, true);
+        }
+        return;
+      }
       dayPoints(d).then(function (P) {
         if (dlg._stamp !== stamp) return;
-        V.G = P.G || V.G; V.ready = true;
-        P.pts.forEach(function (p, n) { V.nums[p.i] = n + 1; V.pos[p.i] = p.pos; });
-        fillCards();
+        V.G = P.G || V.G; takePts(P);
         if (!P.pts.length && !P.hotel) { msg.textContent = "None of this day's stops is one place on the map. The cards below still open each stop."; return; }
         return drawDayMap(mapEl, d, P, { keep: keep, live: function () { return dlg._stamp === stamp; }, tap: function (i) { focusOn(i, true); } }).then(function (r) {
-          if (dlg._stamp !== stamp) return;
-          V.map = r.map; V.pins = r.pins; msg.hidden = true;
+          if (dlg._stamp !== stamp || !r) return;
+          V.map = r.map; V.pins = r.pins; V.lib = r.lib; msg.hidden = true;
           r.map.addListener("click", closeDet);
+          showMe();
           if (focusI !== undefined) focusOn(focusI, true);
         });
       }).catch(function (e) {
         if (dlg._stamp !== stamp) return;
-        msg.textContent = guErrText(e) + " Tap a card below for each stop.";
         if (!e || (e.code !== "offline" && e.code !== "nokey")) gReport("daymap", e && e.code ? { detail: e.code + ": " + str(e.detail || GU.gErr) } : e);
+        if (plainNow(e && e.code === "offline" ? "No signal, so the map background is missing. The pins, their order and your blue dot still work." : "The Google map didn't load, so here are the saved pins on a plain map.")) return;
+        msg.textContent = guErrText(e) + " Tap a card below for each stop.";
         if (focusI !== undefined) focusOn(focusI, true);
       });
     }
-    var d0 = planDay(iso); if (!d0) { dlg.remove(); return; }
+    var d0 = planDay(iso); if (!d0) { close(); return; }
     draw(d0, focus);
     dlg.showModal();
   }
@@ -5312,6 +5512,8 @@
     var out = [], days = wxDays(), wxOk = days.length && days.filter(wxOf).length;
     if (days.length) out.push([!!wxOk, wxOk ? "Weather saved " + agoText(Math.min.apply(null, Object.keys(WX.by).map(function (c) { return WX.by[c].at; }))) : "No weather saved yet"]);
     out.push([!!FX.rates, FX.rates ? "Exchange rates saved " + agoText(FX.at) : "No exchange rates saved yet"]);
+    var ad = aheadDays();
+    if (ad.length) { var aok = aheadOk(), nm = ad.length > 1 ? "Today's and tomorrow's" : "Today's"; out.push([aok, aok ? nm + " stops, pictures and map pins saved " + agoText(AHEAD.done.at) : nm + " stops and pictures save by themselves when there's signal"]); }
     var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
     if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Tools > Taxi cards"]);
     return out;

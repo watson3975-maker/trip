@@ -43,6 +43,8 @@
 	<string>Face ID opens your trip profile without typing the password.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The microphone lets you ask the trip guide a question by talking.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location shows as a blue dot on the day map while it's open.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Speech recognition turns your spoken question into text for the trip guide.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

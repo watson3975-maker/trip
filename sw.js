@@ -2,9 +2,18 @@
 // phone's copy straight away; a few seconds later all of them are fetched again together, so the next opening
 // is current. Update checks (no-store) always ask the network and never change the saved copy on their own.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-1ebea995d1-25871da390af';
+const CACHE = 'eoytrip-91175b2a01-25871da390af';
 const FILES = 'eoytrip-files';
-const SHELL = ['./', 'index.html', 'shell.js?v=1ebea995d1', 'app.js?v=1ebea995d1', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
+// Wikipedia pictures of the trip's stops and places, kept so they show without signal (newest 700)
+const PICS = 'eoytrip-pics';
+const PIC_HOST = /(^|\.)upload\.wikimedia\.org$/;
+let trimAt = 0;
+function trimPics(c) {
+  if (Date.now() - trimAt < 60000) return;
+  trimAt = Date.now();
+  c.keys().then((ks) => Promise.all(ks.slice(0, Math.max(0, ks.length - 700)).map((k) => c.delete(k)))).catch(() => {});
+}
+const SHELL = ['./', 'index.html', 'shell.js?v=91175b2a01', 'app.js?v=91175b2a01', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const GROUP = ['./', 'index.html', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const V = CACHE.split('-')[1];
@@ -60,10 +69,18 @@ self.addEventListener('install', (e) => {
     .catch((err) => caches.delete(CACHE).then(() => { throw err; })));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== FILES).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== FILES && k !== PICS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
+  if (e.request.method === 'GET' && PIC_HOST.test(u.hostname)) {
+    // a saved picture shows at once, signal or not; a new one is saved the first time it loads
+    e.respondWith(caches.open(PICS).then((c) => c.match(u.href).then((m) => m || fetch(e.request).then((r) => {
+      if (r.ok || r.type === 'opaque') { const cp = r.clone(); c.put(u.href, cp).then(() => trimPics(c)).catch(() => {}); }
+      return r;
+    }))).catch(() => fetch(e.request)));
+    return;
+  }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.includes('/_blob/')) {
     e.respondWith(caches.open(FILES).then((c) => c.match(u.href)).then((m) => m || new Response('Not found', { status: 404 })));
