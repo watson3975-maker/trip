@@ -1986,6 +1986,47 @@ body[data-view] { --blue: var(--tabc); --accent: var(--tabc); --blue-bg: color-m
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 16px 34px -14px rgba(0, 0, 0, .6); }
 .lock-prof .av-sam, .lock-card.choose .lock-prof .av-sam { background: linear-gradient(150deg, rgba(255, 214, 180, .3), rgba(255, 214, 180, .08)); color: #fff; }
 
+/* ---------- A TOUCH MORE COLOUR, Dec 14 2026 (Bob: "a bit more color, but not too aggressively, still needs to look
+   classy"). Still no banners. Each tab's own colour now tints the page behind the cards, the top of every card, the
+   chosen tab, the add button, the shortcut tiles and the big cards on Today and Money, always mixed down with slate
+   or the card colour so it stays soft. ---------- */
+body::before, body[data-view="today"]::before {
+  background: radial-gradient(120% 46% at 50% -8%, color-mix(in srgb, var(--tabc) 24%, transparent), transparent 74%),
+    radial-gradient(90% 40% at 100% 104%, color-mix(in srgb, var(--tabc) 10%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tabc) 5%, #F6F5F1) 0%, #F2F1EC 100%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body::before {
+  background: radial-gradient(120% 46% at 50% -8%, color-mix(in srgb, var(--tabc) 22%, transparent), transparent 74%),
+    radial-gradient(90% 40% at 100% 104%, color-mix(in srgb, var(--tabc) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tabc) 6%, #0D0E11) 0%, #0A0B0D 100%); } }
+:root[data-theme="dark"] body::before {
+  background: radial-gradient(120% 46% at 50% -8%, color-mix(in srgb, var(--tabc) 22%, transparent), transparent 74%),
+    radial-gradient(90% 40% at 100% 104%, color-mix(in srgb, var(--tabc) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tabc) 6%, #0D0E11) 0%, #0A0B0D 100%); }
+/* cards pick up a breath of the tab's colour at the top and on their edge */
+.list, .tg-b, .month, .widget, .mapcard, .scrub, .legcard, .seg, .gseg {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tabc) 5%, var(--card-rich)) 0%, var(--card-rich) 70%);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--tabc) 14%, var(--hair)), var(--card-shadow); }
+/* the title gets a short line in the tab's colour under it */
+.lt h1 { position: relative; }
+.lt h1::after { content: ""; display: block; width: 26px; height: 3px; margin-top: 6px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--tabc), color-mix(in srgb, var(--tabc) 30%, transparent)); }
+/* the add button takes the tab's colour (the chosen tab's glass pill already does) */
+.top .nb.add { background: linear-gradient(160deg, color-mix(in srgb, var(--tabc) 88%, #fff), var(--tabc)); color: #fff;
+  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--tabc) 70%, transparent); }
+/* shortcut tiles: a fuller tint with a gentle sheen */
+.tg-i { background: linear-gradient(150deg, color-mix(in srgb, var(--tc) 22%, var(--card-rich)), color-mix(in srgb, var(--tc) 12%, var(--card-rich))); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tg-i { background: linear-gradient(150deg, color-mix(in srgb, var(--tc) 34%, var(--card-rich)), color-mix(in srgb, var(--tc) 20%, var(--card-rich))); } }
+:root[data-theme="dark"] .tg-i { background: linear-gradient(150deg, color-mix(in srgb, var(--tc) 34%, var(--card-rich)), color-mix(in srgb, var(--tc) 20%, var(--card-rich))); }
+/* Today's cards carry a little more of the place's colour, still deep and calm */
+.hero { background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--c2, var(--c)) 38%, transparent), transparent 60%),
+    linear-gradient(155deg, color-mix(in srgb, var(--c) 48%, #2B323D) 0%, color-mix(in srgb, var(--c) 30%, #161A22) 100%); }
+.now { background: radial-gradient(110% 90% at 100% 0%, color-mix(in srgb, var(--c2, var(--c)) 30%, transparent), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, var(--c, #2A8F96) 44%, #2A3240) 0%, color-mix(in srgb, var(--c, #2A8F96) 28%, #171C25) 100%); }
+/* the shared costs card in deep bronze, the Money tab's colour */
+.splitc, .splitc.glass-hero { background: radial-gradient(110% 90% at 100% 0%, rgba(232, 196, 130, .2), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, #95712F 46%, #22262B) 0%, color-mix(in srgb, #95712F 24%, #14171A) 100%); }
+.splitc .sp-bal.plus b, .splitc.t-plus .sp-v { color: #F0D49A; }
+
 /* the profile screen shows a small white plane, not the app icon */
 .lock-card img.lock-mark { width: 64px; height: 64px; padding: 18px; box-sizing: border-box; border-radius: 50%;
   background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22), 0 14px 34px rgba(0, 0, 0, .3); }
@@ -2041,7 +2082,7 @@ html.booting, html.booting body { background: #0D1A2B; }
 .lock { background: radial-gradient(130% 55% at 50% 115%, rgba(255, 158, 104, .26), transparent 62%), radial-gradient(80% 45% at 92% -6%, rgba(96, 168, 220, .2), transparent 62%),
   linear-gradient(180deg, #0B1625 0%, #0F1F36 52%, #1A2B45 100%); }
 </style>
-<link rel="preload" href="app.js?v=b3d7555ed8" as="script">
+<link rel="preload" href="app.js?v=22e22e9ba8" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2055,6 +2096,6 @@ html.booting, html.booting body { background: #0D1A2B; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=b3d7555ed8"></script>
+<script src="shell.js?v=22e22e9ba8"></script>
 </body>
 </html>
