@@ -19,8 +19,8 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   that starts the app is kept until the page has loaded). `App.entitlements` has `aps-environment`.
   This is done in Swift in the existing files rather than with `@capacitor/push-notifications`: that plugin would need
   vendoring into `ios/vendor/` and takes over the notification delegate that the local reminders already use, so taps
-  and in-app banners for both would clash. `App-NoWidget.xcodeproj` has no entitlements file, so a build from it has
-  no pushes (the Flight changes banner on Today still works).
+  and in-app banners for both would clash. `App-NoWidget.xcodeproj` signs with `App-NoWidget.entitlements`,
+  which has `aps-environment` only (no App Group), so a build without the widget gets pushes too.
 - **Phrases out loud (Dec 15):** the page's read-aloud buttons (phrases, interpreter, Show staff) send `say`
   ({text, lang, rate, id} or {stop}) to `CapacitorView.swift`. `Speaker` reads it with AVSpeechSynthesizer under a
   `.playback` / `.spokenAudio` sound session with `.duckOthers`, so it plays with the silent switch on, at full media
