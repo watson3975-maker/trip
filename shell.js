@@ -967,9 +967,11 @@
     var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
     if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
     content.push({ type: "text", text: String(o.text) });
-    return claudeCall({ model: MODEL, max_tokens: o.max || 3000,
+    var body = { model: MODEL, max_tokens: o.max || 3000,
       output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
-      messages: [{ role: "user", content: content }] }).then(function (r) {
+      messages: [{ role: "user", content: content }] };
+    if (o.system) body.system = String(o.system); // 2.20: the interpreter keeps its instructions apart from the words it translates
+    return claudeCall(body).then(function (r) {
       return r.text().then(function (t) {
         if (!r.ok) throw callFailed(r, t);
         var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
