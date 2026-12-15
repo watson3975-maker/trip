@@ -4,6 +4,7 @@ import WebKit
 import Capacitor
 import UserNotifications
 import WidgetKit
+import AVFoundation
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -30,6 +31,9 @@ class TripBridgeViewController: CAPBridgeViewController {
         Push.shared.owner = self
         // tells the page this build may open the camera (Info.plist has NSCameraUsageDescription); builds before Dec 13 crash on it
         content?.add(TripMessages(owner: self), name: "camera")
+        // phrases (Dec 15): the page asks the phone to read a phrase out loud, even with the phone on silent
+        content?.add(TripMessages(owner: self), name: "say")
+        Speaker.shared.owner = self
         // the build number, for the small version label in the top left corner
         let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").filter { $0.isNumber || $0 == "." }
         content?.addUserScript(WKUserScript(source: "window.__nativeBuild = \"\(build)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -88,6 +92,9 @@ private class TripMessages: NSObject, WKScriptMessageHandler {
         case "remind":
             guard let body = message.body as? [String: Any] else { return }
             Reminders.shared.apply(body) { [weak self] state in self?.owner?.reportReminders(state) }
+        case "say":
+            guard let body = message.body as? [String: Any] else { return }
+            Speaker.shared.handle(body)
         case "push":
             guard let body = message.body as? [String: Any] else { return }
             Push.shared.apply(on: (body["on"] as? Bool) == true)
@@ -195,5 +202,74 @@ final class Push {
 
     private func run(_ js: String) {
         DispatchQueue.main.async { [weak self] in self?.owner?.webView?.evaluateJavaScript(js, completionHandler: nil) }
+    }
+}
+
+/// Phrases (Dec 15): reads a phrase out loud with the phone's own voices. The sound session is "playback", so it
+/// plays even with the silent switch on, at the full media volume; other sound (music, podcasts) only dips while it
+/// talks and comes back after. Built-in AI answers never come here: only the page's read-aloud buttons send "say".
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+    static let shared = Speaker()
+    weak var owner: TripBridgeViewController?
+    private let synth = AVSpeechSynthesizer()
+    private var ids: [ObjectIdentifier: String] = [:]
+
+    override init() {
+        super.init()
+        synth.delegate = self
+    }
+
+    func handle(_ body: [String: Any]) {
+        if (body["stop"] as? Bool) == true {
+            synth.stopSpeaking(at: .immediate)
+            release()
+            return
+        }
+        guard let text = body["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let lang = (body["lang"] as? String) ?? "en-US"
+        let id = ((body["id"] as? String) ?? "").filter { $0.isNumber }
+        let rate = (body["rate"] as? NSNumber)?.floatValue ?? 1
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        let u = AVSpeechUtterance(string: String(text.prefix(1000)))
+        u.voice = voice(for: lang)
+        u.rate = min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * rate))
+        u.volume = 1
+        ids[ObjectIdentifier(u)] = id // set on the main thread, like every other use of ids
+        synth.speak(u)
+    }
+
+    /// the best voice the phone has for the language: premium, then enhanced, then the standard one
+    private func voice(for lang: String) -> AVSpeechSynthesisVoice? {
+        let code = lang.replacingOccurrences(of: "_", with: "-")
+        let short = String(code.prefix(2)).lowercased()
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        let exact = all.filter { $0.language.lowercased() == code.lowercased() }
+        let pool = exact.isEmpty ? all.filter { $0.language.lowercased().hasPrefix(short) } : exact
+        let best = pool.max { $0.quality.rawValue < $1.quality.rawValue }
+        return best ?? AVSpeechSynthesisVoice(language: code)
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { done(utterance) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { done(utterance) }
+
+    private func done(_ u: AVSpeechUtterance) {
+        let key = ObjectIdentifier(u)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let id = self.ids.removeValue(forKey: key) ?? ""
+            if !id.isEmpty { self.owner?.webView?.evaluateJavaScript("window.__sayDone && window.__sayDone(\(id))", completionHandler: nil) }
+            // give the music back once nothing else is waiting to be read
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self = self, !self.synth.isSpeaking else { return }
+                self.release()
+            }
+        }
+    }
+
+    private func release() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

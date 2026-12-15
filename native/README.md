@@ -21,6 +21,11 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   vendoring into `ios/vendor/` and takes over the notification delegate that the local reminders already use, so taps
   and in-app banners for both would clash. `App-NoWidget.xcodeproj` has no entitlements file, so a build from it has
   no pushes (the Flight changes banner on Today still works).
+- **Phrases out loud (Dec 15):** the page's read-aloud buttons (phrases, interpreter, Show staff) send `say`
+  ({text, lang, rate, id} or {stop}) to `CapacitorView.swift`. `Speaker` reads it with AVSpeechSynthesizer under a
+  `.playback` / `.spokenAudio` sound session with `.duckOthers`, so it plays with the silent switch on, at full media
+  volume, and music only dips while it talks. It calls `window.__sayDone(id)` when done. Builds before Dec 15 fall back
+  to the web voice. Built-in AI answers are never read aloud.
 - **Widget:** `TripWidget/` is a WidgetKit extension (home screen small and medium, lock screen). The page writes a
   short summary to the App Group `group.com.contracapital.eoytrip`, and the widget reads it from there.
   If Xcode can't set up the App Group, `testflight.sh` builds `App-NoWidget.xcodeproj` instead (same app, no widget).

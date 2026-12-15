@@ -5864,13 +5864,38 @@
       ["Help", "Help!", "助けて！", "tasukete!"], ["Help", "Please call the police", "警察を呼んでください", "keisatsu o yonde kudasai"],
       ["Help", "Please call an ambulance", "救急車を呼んでください", "kyūkyūsha o yonde kudasai"]] }
   };
+  // Reads a phrase out loud. The iPhone app (builds from Dec 15 on) speaks it natively: loud, at full media volume,
+  // and even with the phone on silent, and music only dips while it talks. Older builds and the browser use the web
+  // voice, which asks the phone for "playback" sound (that also ignores silent where the phone supports it).
+  var SAY = { n: 0, btn: null };
+  function sayEnd(id) {
+    if (id != null && id !== SAY.n) return;
+    if (SAY.btn) { SAY.btn.classList.remove("on"); SAY.btn = null; }
+    try { if (navigator.audioSession && !SAY.native) navigator.audioSession.type = "auto"; } catch (e) { /* not on this phone */ }
+  }
+  window.__sayDone = function (id) { sayEnd(+id); };
+  function sayStop() {
+    var n = nativeH("say");
+    if (n) { try { n.postMessage({ stop: true }); } catch (e) { /* ignore */ } }
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    sayEnd();
+  }
   function sayIt(text, lang, btn) {
-    if (!window.speechSynthesis) { toast("This phone can't read aloud here."); return; }
+    sayEnd();
+    var id = ++SAY.n, n = nativeH("say");
+    if (btn) { btn.classList.add("on"); SAY.btn = btn; }
+    if (n) {
+      SAY.native = true;
+      try { n.postMessage({ text: String(text).slice(0, 1000), lang: lang, rate: 0.82, id: String(id) }); return; } catch (e) { SAY.native = false; }
+    }
+    SAY.native = false;
+    if (!window.speechSynthesis) { sayEnd(); toast("This phone can't read aloud here."); return; }
     speechSynthesis.cancel();
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* not on this phone */ }
     var u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices().filter(function (v) { return v.lang.replace("_", "-").indexOf(lang.slice(0, 2)) === 0; });
-    u.lang = lang; u.rate = 0.82;
+    u.lang = lang; u.rate = 0.82; u.volume = 1;
     if (vs.length) u.voice = vs.filter(function (v) { return v.localService; })[0] || vs[0];
-    if (btn) { btn.classList.add("on"); u.onend = u.onerror = function () { btn.classList.remove("on"); }; }
+    u.onend = u.onerror = function () { sayEnd(id); };
     speechSynthesis.speak(u);
   }
   function phrasesBody() {
@@ -6038,7 +6063,7 @@
     var t = ivBox(side);
     if (!SR) { ivNote("Voice isn't available here. Type instead, or use the mic on your keyboard."); if (t) t.focus(); return; }
     if (IV.rec) ivMicEnd();
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    sayStop();
     if (t) t.blur();
     var v = t ? t.value.replace(/\s+$/, "") : "";
     IV.side = side; IV.base = v ? v + " " : ""; IV.text = ""; IV.heard = false; IV.t0 = Date.now(); IV.restarts = 0; IV.listening = true;
@@ -6097,7 +6122,7 @@
     if (IV.side === side && (IV.listening || IV.rec)) ivMicEnd(); // send exactly what is in the box, no late words
     var v = t.value; if (!v.trim()) return;
     // iPhone only reads aloud after a tap has started a voice: start a silent one now, so the translation can be read
-    if (window.speechSynthesis && !IV.ttsOk) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); IV.ttsOk = true; } catch (e) { /* ignore */ } }
+    if (window.speechSynthesis && !IV.ttsOk && !nativeH("say")) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); IV.ttsOk = true; } catch (e) { /* ignore */ } }
     t.value = ""; ivFoot(side); t.blur();
     ivSend(side, v);
   }
@@ -6118,7 +6143,7 @@
         h("button", { type: "button", class: "iv-send", "aria-label": me ? "Send" : L.send, onclick: function () { ivSendSide(side); } }, ic("send"))));
   }
   function ivClose() {
-    ivMicEnd(); if (window.speechSynthesis) speechSynthesis.cancel();
+    ivMicEnd(); sayStop();
     var d = IV.dlg; IV.dlg = null; IV.side = null;
     if (d) { d.close(); d.remove(); }
   }
@@ -6142,7 +6167,7 @@
           } }, ic("flip")),
           h("button", { type: "button", class: "iv-ib", "aria-label": "Clear the conversation", onclick: function () {
             if (!IV.hist.length) return;
-            var was = IV.hist; IV.hist = []; ivSave(); ivDraw(); if (window.speechSynthesis) speechSynthesis.cancel();
+            var was = IV.hist; IV.hist = []; ivSave(); ivDraw(); sayStop();
             ivNote("Conversation cleared", function () { IV.hist = was.concat(IV.hist); ivSave(); ivDraw(); });
           } }, ic("trash")))),
       h("div", { class: "iv-bar" }, h("span", null, "English"), ic("right"), sel),
@@ -6451,7 +6476,7 @@
     var i = Math.max(0, Math.min(k || 0, list0.length - 1)), p = list0[i];
     var old = $("#taxi"); if (old) { old.close(); old.remove(); }
     var dlg = h("dialog", { class: "taxi sc-staff", id: "taxi", "aria-label": "Show staff" });
-    function close() { if (window.speechSynthesis) speechSynthesis.cancel(); dlg.close(); dlg.remove(); }
+    function close() { sayStop(); dlg.close(); dlg.remove(); }
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
     var say = p.local + (dish && dish.local ? " " + dish.local : "");
     var body = h("div", { class: "taxi-b" },
