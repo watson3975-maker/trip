@@ -1497,6 +1497,7 @@
     var du = stopDir(d, i, inf, g);
     if (du) out.push(h("a", { class: "gu-btn gu-dir", href: du, target: "_blank", rel: "noopener" }, ic("route"), "Directions in Google Maps"));
     if (o.onMap) out.push(h("button", { type: "button", class: "gu-btn alt", onclick: o.onMap }, ic("pin"), "See it on the day map"));
+    if (window.TW && TW.ready) out.push(TW.favButton(d, i));
     if (o.go) {
       var pv = d.stops[i - 1], nx = d.stops[i + 1];
       out.push(h("div", { class: "gu-nav" },
@@ -4351,6 +4352,7 @@
   /* ---------- going back: the top layer closes first, then the screen you came from ---------- */
   function topLayer() {
     var zv = document.querySelector("dialog.zv[open]"); if (zv) return { el: zv, close: zv._close, kind: "zv" };
+    var tw = document.querySelector("dialog.tw[open]"); if (tw) return { el: tw, close: tw._close, kind: "zv" }; // Trip Wrapped handles its own swipes
     var tx = document.querySelector("dialog.taxi[open]"); if (tx) return { el: tx, close: tx._close || function () { tx.close(); tx.remove(); }, kind: "taxi" };
     var dv = document.querySelectorAll("dialog.docview[open]");
     if (dv.length) { var d = dv[dv.length - 1]; return { el: d, close: d._close || function () { d.close(); d.remove(); }, kind: "doc" }; }
@@ -6615,7 +6617,8 @@
       t("camera", "Scan receipt", function () { scanReceiptNow(); }),
       t("phone", "Emergency", function () { go("info/emergency"); }),
       t("plane", "Flight status", function () { go("info/flightkey"); }),
-      t("wifi", "Offline check", function () { go("info/offline-i"); }));
+      t("wifi", "Offline check", function () { go("info/offline-i"); }),
+      window.TW && TW.ready ? t("gift", "Trip Wrapped", function () { TW.open(); }) : null);
   }
   function scanReceiptNow() { S.mTab = "split"; remember(); openSplit(); }
   var viewInfo0 = VIEWFN.info;
@@ -6782,7 +6785,7 @@
     return null;
   }
   VIEWFN.today = function () {
-    var k = viewToday(), ib = inboxCard(), extra = [nextFlightCard(), offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
+    var k = viewToday(), ib = inboxCard(), extra = [window.TW && TW.ready ? TW.todayCard() : null, nextFlightCard(), offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
     if (k[1] && k[1].classList && k[1].classList.contains("now")) at = 2;
     if (ib) extra.unshift(ib);
     var fab = faBanner(); if (fab) extra.unshift(fab); // 2.19: flight changes since the last look
@@ -6791,6 +6794,18 @@
     setTimeout(widgetSync, 800);
     return k;
   };
+
+  /* 2.21: Trip Wrapped (wrapped.js) reads the trip through this window. It only reads: nothing here changes the trip,
+     and it asks no server. Everything it gets is already on the phone. */
+  if (window.TW && TW.init) try {
+    TW.init({ T: T, PR: PR, ME: ME, OTHER: OTHER, MEID: MEID, OTID: OTID, ICONS: ICONS, PLACES: PLACES, LEGS: LEGS, EXTRA_STOPS: EXTRA_STOPS, VISITED: VISITED, CALM: CALM,
+      h: h, ic: ic, toast: toast, shareFile: shareFile, paint: function () { if (S.view === "today" || S.view === "info") paint(); },
+      items: items, item: item, chapter: chapter, segments: segments, stops: stops, totalNights: totalNights, chapterNights: chapterNights, phaseNow: phaseNow,
+      today: today, pd: pd, toIso: toIso, addDays: addDays, gap: gap, fd: fd, fds: fds, span: span, plural: plural, num: num, str: str, kmBetween: kmBetween,
+      planDays: planDays, stopsKey: stopsKey, infoAt: infoAt, isPlace: isPlace, guGet: guGet, stopMedia: stopMedia,
+      spAll: spAll, spOwn: spOwn, spBals: spBals, balWords: balWords, spAmt: spAmt, curDig: curDig, spends: spends, totals: totals, storedRate: storedRate,
+      rcGetLocal: rcGetLocal, openStop: openStop, mapLoad: mapLoad });
+  } catch (e) { console.error(e); }
 
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return { filter: S.filter }; });

@@ -2,7 +2,7 @@
 import fs from "fs";
 const dir = process.argv[2] || new URL("..", import.meta.url).pathname;
 const html = fs.readFileSync(dir + "/index.html", "utf8");
-const js = fs.readFileSync(dir + "/app.js", "utf8") + fs.readFileSync(dir + "/shell.js", "utf8");
+const js = fs.readFileSync(dir + "/app.js", "utf8") + fs.readFileSync(dir + "/shell.js", "utf8") + (fs.existsSync(dir + "/wrapped.js") ? fs.readFileSync(dir + "/wrapped.js", "utf8") : "");
 const css = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join("\n");
 // CSS that app.js puts in by itself (plan and guide styles): every string inside st.textContent = [ ... ].join
 const injected = [...js.matchAll(/st\.textContent = \[([\s\S]*?)\]\.join\("\\n"\)/g)].map(m => [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => x[1]).join("\n")).join("\n");
