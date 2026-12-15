@@ -1218,6 +1218,7 @@
     },
     changes: changes,
     version: function () { return verName(CFG); },
+    profile: function () { return PROFILE; }, // 2.19: flight alerts are switched on or off per profile
     versionLine: verLine,
     testKey: testKey,
     update: hardUpdate,

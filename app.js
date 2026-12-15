@@ -5891,6 +5891,12 @@
   function fsNo(no) { var m = /([A-Z0-9]{2})\s*0*(\d{1,4})/i.exec(str(no).replace(/\s+/g, "")); return m ? (m[1] + m[2]).toUpperCase() : null; }
   function fsTime(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime); var s = t && (t.local || t.utc); var m = /T?(\d{2}:\d{2})/.exec(str(s).split(" ")[1] || str(s)); return m ? m[1] : ""; }
   function fsUtc(x) { var t = x && (x.revisedTime || x.predictedTime || x.runwayTime || x.scheduledTime), u = t && t.utc; var d = u ? new Date(str(u).replace(" ", "T").replace(/Z?$/, "Z")) : null; return d && !isNaN(d) ? d.getTime() : 0; }
+  function fsParse(j) {
+    var f = (Array.isArray(j) ? j : []).filter(function (x) { return x && x.departure; })[0];
+    return f ? { at: Date.now(), status: str(f.status), dep: fsTime(f.departure), sched: fsTime({ scheduledTime: f.departure.scheduledTime }), term: str(f.departure.terminal), gate: str(f.departure.gate),
+      desk: str(f.departure.checkInDesk), dUtc: fsUtc(f.departure), aUtc: fsUtc(f.arrival),
+      from: str(f.departure.airport && f.departure.airport.iata), to: str(f.arrival && f.arrival.airport && f.arrival.airport.iata), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
+  }
   function fsLoad(no, iso, box, leg) {
     var key = fsKey(), cacheId = no + "|" + iso, hit = FS.by[cacheId];
     if (hit && Date.now() - hit.at < 4 * 60000) { box.replaceChildren(fsView(hit, false, leg)); return; }
@@ -5917,10 +5923,7 @@
           });
         })
         .then(function (j) {
-          var f = (Array.isArray(j) ? j : []).filter(function (x) { return x && x.departure; })[0];
-          var o = f ? { at: Date.now(), status: str(f.status), dep: fsTime(f.departure), sched: fsTime({ scheduledTime: f.departure.scheduledTime }), term: str(f.departure.terminal), gate: str(f.departure.gate),
-            desk: str(f.departure.checkInDesk), dUtc: fsUtc(f.departure), aUtc: fsUtc(f.arrival),
-            from: str(f.departure.airport && f.departure.airport.iata), to: str(f.arrival && f.arrival.airport && f.arrival.airport.iata), arr: fsTime(f.arrival), arrSched: fsTime({ scheduledTime: f.arrival && f.arrival.scheduledTime }), belt: str(f.arrival && f.arrival.baggageBelt), aTerm: str(f.arrival && f.arrival.terminal) } : { at: Date.now(), none: true };
+          var o = fsParse(j);
           FS.by[cacheId] = o; lsSet("wt-fs", FS.by); box.replaceChildren(fsView(o, false, leg));
         }).catch(function (e) {
           var c = e && e.code;
@@ -6261,7 +6264,7 @@
         var hrs = tk.checkinHours || CHECKIN_H[d.it.carrier] || 24, at = d.at.getTime() - hrs * 3600e3;
         out.push({ id: "ci-" + d.it.id, at: at, title: "Check in opens: " + (d.no || d.it.title), body: d.it.carrier + ", " + d.from + " to " + d.to + ", leaves " + fd(toIso(d.at)) + " at " + d.dep + "." });
       }
-      if (RM.leave) {
+      if (RM.leave && !(d.kind === "flight" && faNudges())) { // 2.19: the server's nudge knows about delays
         var lead = d.kind === "train" ? 60 : d.intl ? 180 : 120;
         out.push({ id: "go-" + d.it.id + "-" + (d.i || 0), at: d.at.getTime() - lead * 60000, title: (d.kind === "train" ? "Leave for the station" : "Leave for the airport") + " soon",
           body: (d.no ? d.no + " " : "") + "leaves " + d.from + " at " + d.dep + ". " + (d.kind === "train" ? "About an hour to go." : d.intl ? "About three hours to go." : "About two hours to go.") });
@@ -6362,11 +6365,144 @@
       keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt and menu scan", keys(h), "claudekey") : null,
       dis("plane", "trip", "Flight status", FS.key ? "Using your own key on this phone" : "Built in: gates, delays, bag belts", fsKeyForm(), "flightkey"),
       dis("pin", "trip", "Google Maps", "Built in: day maps for Japan", mapsSettings(), "mapskey"),
+      dis("plane", "trip", "Flight alerts", faSt().on ? (faSt().token ? "On, with notifications" : "On") : "Off", faSettings(), "alerts"),
       dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),
       aboutDis()].filter(Boolean)), "settings");
     // k: Tools title, Emergency, Insurance (when there is one), Travel info
     return [k[0], toolsGrid(), road].concat(k.slice(1), [settings]);
   };
+
+  /* ---------- 2.19 flight alerts: the trip's server watches each coming flight and pushes changes to the iPhone app ----------
+     The phone tells the server only which flights to watch (number and date) and which profile it is, with its push
+     token in the iPhone app (functions flight_alerts_register and flight_alerts_pull, supabase/flight_alerts.sql).
+     The server job (function flight-alerts) sends gate, terminal and time changes, cancellations, "boarding in ~40 min"
+     and "leave for the airport". Without pushes (in the browser, or before the job runs) the same changes show as a
+     banner on Today when the app opens or comes back: from the server's list, and from this phone's own look at the
+     live status. A tap on a push or a banner line opens that flight's ticket. Switch: Tools, Settings, Flight alerts. */
+  function faProf() { var p = window.TRIPAPP && TRIPAPP.profile ? TRIPAPP.profile() : ""; return /^[a-z0-9_-]{1,24}$/.test(p) ? p : "main"; }
+  var FA = null;
+  function faSt() { if (!FA || FA.p !== faProf()) { FA = lsGet("wt-fa-" + faProf(), { on: true }); FA.p = faProf(); FA.feed = FA.feed || []; FA.look = FA.look || {}; } return FA; }
+  function faSave() { var st = faSt(); st.feed = st.feed.slice(-30); lsSet("wt-fa-" + st.p, st); }
+  /* the flights to watch: every flight leg still to come (or left in the last 3 hours), as number and date only */
+  function faFlights() {
+    var now = Date.now(), seen = {}, out = [];
+    departures().forEach(function (d) {
+      var no = d.kind === "flight" && fsNo(d.no), date = d.leg && (d.leg.date || d.it.date), k = no + "|" + date;
+      if (!no || !/^\d{4}-\d{2}-\d{2}$/.test(str(date)) || d.at.getTime() < now - 3 * 3600e3 || seen[k] || out.length >= 40) return;
+      seen[k] = 1; out.push({ no: no, date: date, at: d.at.getTime(), it: d.it });
+    });
+    return out;
+  }
+  function faRegister(force) {
+    var c = supaCfg(), st = faSt(); if (!c || !navigator.onLine) return;
+    var fl = st.on ? faFlights().map(function (f) { return { no: f.no, date: f.date }; }) : [], sig = JSON.stringify([st.on, st.token || null, fl]);
+    if (!force && sig === st.sig && Date.now() - (st.regAt || 0) < 6 * 3600e3) return;
+    supaRpc(c, "flight_alerts_register", { p_key: c.key, p_profile: st.p, p_on: !!st.on, p_token: st.token || null, p_flights: fl }).then(function (r) {
+      var job = r && r.job_at ? Date.parse(r.job_at) : 0;
+      st.sig = sig; st.regAt = Date.now(); st.watching = r ? r.watching : 0; st.live = !!job && Date.now() - job < 3600e3; st.err = null; faSave(); remindSync();
+    }, function (e) { st.err = e && e.setup ? "setup" : "net"; faSave(); });
+  }
+  /* the server's alerts since the last one this phone has */
+  function faPull() {
+    var c = supaCfg(), st = faSt(); if (!c || !st.on || !navigator.onLine) return;
+    supaRpc(c, "flight_alerts_pull", { p_key: c.key, p_profile: st.p, p_since: st.since || 0 }).then(function (rows) {
+      var n = 0;
+      (rows || []).forEach(function (r) {
+        if (!r || !r.no || st.feed.some(function (x) { return x.id === "s" + r.id; })) return;
+        st.since = Math.max(st.since || 0, +r.id || 0);
+        var k = str(r.no) + "|" + str(r.date);
+        st.feed = st.feed.filter(function (x) { return !(x.src === "l" && x.k === k && x.kind === r.kind); }); // the server's words win over this phone's own
+        st.feed.push({ id: "s" + r.id, src: "s", k: k, kind: str(r.kind), title: str(r.title).slice(0, 120), body: str(r.body).slice(0, 400), at: Date.parse(r.at) || Date.now() }); n++;
+      });
+      if (n) { faSave(); quietPaint("today"); }
+    }, function () { /* offline or not set up: the banner keeps what it has */ });
+  }
+  /* this phone's own look: what changed in the live status since the last look (works without the server job) */
+  function faSnap(o) { return o && !o.none ? { gate: str(o.gate), term: str(o.term), dep: str(o.dep), sched: str(o.sched), cx: /cancel/i.test(str(o.status)) } : null; }
+  function faMins(a, b) { var x = a.split(":"), y = b.split(":"), d = (x[0] * 60 + +x[1]) - (y[0] * 60 + +y[1]); return d < -720 ? d + 1440 : d > 720 ? d - 1440 : d; }
+  function faLocal() {
+    var st = faSt(), n = 0; if (!st.on) return;
+    faFlights().forEach(function (f) {
+      var k = f.no + "|" + f.date, o = faSnap(FS.by[k]), was = st.look[k];
+      if (!o) return;
+      function add(kind, title, body) {
+        if (st.feed.some(function (x) { return x.k === k && x.kind === kind && Date.now() - x.at < 3 * 3600e3 && (x.src === "s" || x.title === title); })) return;
+        st.feed.push({ id: "l" + Date.now() + kind, src: "l", k: k, kind: kind, title: title, body: body, at: Date.now() }); n++;
+      }
+      if (was) {
+        if (o.cx && !was.cx) add("cancel", f.no + " is cancelled", "The airline has cancelled " + f.no + ". Open the booking for the airline's contacts and rebooking.");
+        else if (!o.cx) {
+          if (o.term && was.term && o.term !== was.term) add("term", f.no + ": terminal change", f.no + " now leaves from terminal " + o.term + " (was " + was.term + ").");
+          if (o.gate && was.gate && o.gate !== was.gate) add("gate", f.no + ": gate change to " + o.gate, f.no + " now boards at gate " + o.gate + " (was " + was.gate + ").");
+          if (o.dep && was.dep && /:/.test(o.dep + was.dep) && Math.abs(faMins(o.dep, was.dep)) >= 10) {
+            var late = o.sched ? faMins(o.dep, o.sched) : faMins(o.dep, was.dep);
+            add("time", late >= 5 ? f.no + " delayed " + fsDur(late) : late <= -5 ? f.no + " leaves " + fsDur(-late) + " earlier" : f.no + " is back on time", f.no + " now leaves at " + o.dep + " instead of " + was.dep + ".");
+          }
+        }
+      }
+      // keep a gate or terminal that has gone missing from the feed, so its return is no news
+      st.look[k] = { gate: o.gate || (was && was.gate) || "", term: o.term || (was && was.term) || "", dep: o.dep || (was && was.dep) || "", cx: o.cx };
+    });
+    faSave(); if (n) quietPaint("today");
+  }
+  /* on opening and coming back: a fresh status for the flights leaving within a day (from the trip server's shared
+     cache, which the alert job keeps warm), then the comparison; at most two lookups */
+  function faCheck() {
+    var st = faSt(); if (!st.on) return;
+    var now = Date.now(), want = faFlights().filter(function (f) { return f.at - now < 26 * 3600e3 && f.at > now - 3600e3; }).slice(0, 2);
+    if (!want.length || FS.key || !navigator.onLine) { faLocal(); return; }
+    tool("trip").then(function (tp) {
+      if (!tp || !tp.on()) { faLocal(); return; }
+      return Promise.all(want.map(function (f) {
+        var k = f.no + "|" + f.date, hit = FS.by[k];
+        if (hit && now - hit.at < 8 * 60000) return null;
+        return tp.post("flight", "flight-status", { no: f.no, date: f.date }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+          if (j) { FS.by[k] = fsParse(j); lsSet("wt-fs", FS.by); }
+        }).catch(function () { /* the banner works with what it has */ });
+      })).then(faLocal);
+    });
+  }
+  function faFind(k) { var f = faFlights().filter(function (x) { return x.no + "|" + x.date === k; })[0]; if (f) return f.it;
+    var p = k.split("|"); return items().filter(function (it) { return it.kind === "flight" && (it.legs || []).some(function (l) { return fsNo(l.no) === p[0] && (l.date || it.date) === p[1]; }); })[0] || null; }
+  function faOpen(k) {
+    var it = faFind(k); if (!it) return;
+    (function when(n) { if (S.opening && n < 40) { setTimeout(function () { when(n + 1); }, 250); return; } openTicket(it); })(0);
+  }
+  /* the banner on Today: changes not yet cleared, for flights that haven't long left */
+  function faBanner() {
+    var st = faSt(), now = Date.now(); if (!st.on) return null;
+    var live = {}; faFlights().forEach(function (f) { live[f.no + "|" + f.date] = 1; });
+    var feed = st.feed.filter(function (x) { return !x.gone && live[x.k] && now - x.at < 36 * 3600e3; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 4);
+    if (!feed.length) return null;
+    var icon = { gate: "ticket", term: "pin", time: "clock", cancel: "alert", board: "ticket", leave: "plane" };
+    return group("Flight changes", rlink("Clear", null, function () { feed.forEach(function (x) { x.gone = 1; }); faSave(); paint(); }), list(feed.map(function (x) {
+      return cell({ lead: tile(icon[x.kind] || "plane", (activeChapter() || {}).id || "trip"), title: x.title, sub: x.body + " · " + agoText(x.at), cls: "fa-row" + (x.kind === "cancel" ? " fa-bad" : x.kind === "time" ? " fa-late" : ""),
+        onclick: function () { faOpen(x.k); } });
+    })), "flightalerts");
+  }
+  function faNative(on) { var hnd = nativeH("push"); if (hnd) try { hnd.postMessage({ on: !!on }); } catch (e) { /* older build */ } }
+  /* the iPhone app: the push token, a tap on an alert, an alert that came in while the app was open */
+  window.__pushToken = function (tok, state) { var st = faSt(); st.perm = state || ""; if (tok && /^[0-9a-f]{32,200}$/.test(tok)) st.token = tok; faSave(); faRegister(true); if (S.view === "info") quietPaint("info"); };
+  window.__pushOpen = function (x) { if (!x || !x.no) return; faOpen(str(x.no) + "|" + str(x.date)); faPull(); };
+  window.__pushSeen = function () { faPull(); };
+  /* local "leave for the airport" reminders give way to the server's, which know about delays */
+  function faNudges() { var st = faSt(); return !!(st.on && st.token && st.perm === "granted" && st.live); }
+  function faSettings() {
+    var st = faSt(), app = !!nativeH("push"), name = ME || "this profile";
+    var push = !app ? "Notifications need the newest iPhone app build from TestFlight. Here, changes show on Today when you open the app." :
+      st.perm === "denied" ? "Notifications are off for the trip app in iPhone Settings. Changes still show on Today." :
+      st.token ? "Notifications on this iPhone are on." : "Waiting for the iPhone to allow notifications.";
+    var srv = st.err === "setup" ? "The trip server isn't set up for alerts yet (supabase/flight_alerts.sql). Changes this phone sees still show on Today." :
+      !st.regAt ? "Not linked with the trip server yet." : (st.watching ? "The trip server watches " + plural(st.watching, "flight", "flights") + " for " + name + "." : "No flights to watch.") +
+      (st.live ? "" : " Its alert job hasn't run lately, so for now changes show when you open the app.");
+    return h("div", null, list([
+      h("label", { class: "cell rm-row" }, h("span", null, h("span", { class: "tt" }, "Flight alerts for " + name), h("span", { class: "st" }, "Gate, terminal and time changes, cancellations, boarding in ~40 min, when to leave")),
+        h("input", { type: "checkbox", class: "tgl", checked: !!st.on, onchange: function () { st.on = this.checked; if (!st.on) st.feed = []; faSave(); faNative(st.on); faRegister(true); remindSync(true); quietPaint("info"); } }))]),
+      st.on ? h("p", { class: "gf", style: "margin:6px 2px 0" }, push + " " + srv) : h("p", { class: "gf", style: "margin:6px 2px 0" }, "Off for " + name + ". The server stops watching " + name + "'s flights."));
+  }
+  function faWake() { faRegister(); faPull(); faCheck(); }
+  setTimeout(function () { faNative(faSt().on); faWake(); }, 3000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(faWake, 1200); });
 
   function flightGroup(it, fs) { return group("Next flight", rlink("Booking", null, function () { openItem(it.id); }), fs, "flight"); }
   /* Today shows the live status of a flight leaving within the next two days (or one that left yesterday) */
@@ -6379,6 +6515,7 @@
     var k = viewToday(), ib = inboxCard(), extra = [nextFlightCard(), offlineCard(), weatherCard()].filter(Boolean), at = Math.min(1, k.length);
     if (k[1] && k[1].classList && k[1].classList.contains("now")) at = 2;
     if (ib) extra.unshift(ib);
+    var fab = faBanner(); if (fab) extra.unshift(fab); // 2.19: flight changes since the last look
     k.splice.apply(k, [at, 0].concat(extra));
     k.splice.apply(k, [Math.min(1, k.length), 0].concat(noteCards())); // a day note comes first, right under the big header
     setTimeout(widgetSync, 800);
