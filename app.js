@@ -3170,6 +3170,33 @@
   var M = { world: null, loading: null, t: null, playing: false, raf: 0, sel: null, zoom: null, proj: null, tr: null, focus: "all" };
 
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  function mapWorld(topo) {
+    var o = topo.objects.countries;
+    return { countries: topojson.feature(topo, o).features, borders: topojson.mesh(topo, o, function (a, b) { return a !== b; }), coast: topojson.mesh(topo, o, function (a, b) { return a === b; }) };
+  }
+  /* a lighter copy of the world map (each border line thinned once, shared edges kept), so moving around the whole world stays smooth */
+  function mapLite(topo) {
+    var t = topo.transform, tol = 0.16;
+    function thin(pts) {
+      if (pts.length < 4) return pts;
+      var keep = new Uint8Array(pts.length), st = [[0, pts.length - 1]];
+      keep[0] = keep[pts.length - 1] = 1;
+      while (st.length) {
+        var s = st.pop(), a = pts[s[0]], b = pts[s[1]], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, best = 0, bi = -1;
+        for (var i = s[0] + 1; i < s[1]; i++) {
+          var p = pts[i], u = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+          var d = Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy);
+          if (d > best) { best = d; bi = i; }
+        }
+        if (best > tol) { keep[bi] = 1; st.push([s[0], bi], [bi, s[1]]); }
+      }
+      return pts.filter(function (p, i) { return keep[i]; });
+    }
+    return { type: "Topology", objects: topo.objects, arcs: topo.arcs.map(function (arc) {
+      var x = 0, y = 0;
+      return thin(t ? arc.map(function (p) { x += p[0]; y += p[1]; return [x * t.scale[0] + t.translate[0], y * t.scale[1] + t.translate[1]]; }) : arc);
+    }) };
+  }
   function mapLoad() {
     if (M.world) return Promise.resolve(M.world);
     if (!M.loading) M.loading = (window.d3 ? Promise.resolve() : loadScript("d3.min.js"))
@@ -3177,7 +3204,7 @@
       .then(function () { return fetch("countries-50m.json"); })
       .then(function (r) { if (!r.ok) throw new Error("map data"); return r.json(); })
       .then(function (topo) {
-        M.world = { countries: topojson.feature(topo, topo.objects.countries).features, borders: topojson.mesh(topo, topo.objects.countries, function (a, b) { return a !== b; }) };
+        M.world = { hi: mapWorld(topo), lo: mapWorld(mapLite(topo)) };
         return M.world;
       });
     return M.loading;
@@ -3249,76 +3276,132 @@
     M.proj = proj;
     var path = d3.geoPath(proj);
     var svg = d3.select(box).insert("svg", ":first-child").attr("class", "mapsvg").attr("width", W).attr("height", H).attr("role", "img").attr("aria-label", "World map of the trip");
-    var gz = svg.append("g");
+    var gz = svg.append("g").attr("class", "m-base");
     gz.append("path").attr("class", "m-sea").attr("d", path({ type: "Sphere" }));
     gz.append("path").attr("class", "m-grat").attr("d", path(d3.geoGraticule10()));
-    gz.append("g").selectAll("path").data(w.countries).join("path")
-      .attr("class", function (d) { return "m-land" + (VISITED[d.id] ? " v" : ""); })
-      .attr("data-ch", function (d) { return VISITED[d.id] || null; })
-      .attr("d", path);
-    gz.append("path").attr("class", "m-border").attr("d", path(w.borders));
-    var routes = gz.append("g");
+    /* two copies of the land: a light one for the world and region views, the full one once you zoom in close */
+    ["lo", "hi"].forEach(function (lod) {
+      var g = gz.append("g").attr("class", "m-lod " + lod), wd = w[lod];
+      g.append("g").selectAll("path").data(wd.countries).join("path")
+        .attr("class", function (d) { return "m-land" + (VISITED[d.id] ? " v" : ""); })
+        .attr("data-ch", function (d) { return VISITED[d.id] || null; })
+        .attr("d", path);
+      g.append("path").attr("class", "m-border").attr("d", path(wd.borders));
+      g.append("path").attr("class", "m-coast").attr("d", path(wd.coast));
+    });
+    var routes = gz.append("g").attr("class", "m-routes");
     LEGS.forEach(function (lg, i) {
-      var it = item(lg.id), line = { type: "LineString", coordinates: lg.pts.map(function (c) { return PLACES[c].slice(0, 2); }) };
+      var it = item(lg.id), d = path({ type: "LineString", coordinates: lg.pts.map(function (c) { return PLACES[c].slice(0, 2); }) });
       var cls = "m-route " + lg.mode + (it && needsAction(it) ? " tobook" : "");
-      routes.append("path").attr("class", "m-hit").attr("d", path(line)).on("click", function (e) { e.stopPropagation(); mapSelect({ leg: i }); });
-      routes.append("path").attr("class", cls).attr("data-ch", lg.ch).attr("data-leg", i).attr("d", path(line)).style("pointer-events", "none");
+      routes.append("path").attr("class", "m-case").attr("data-ch", lg.ch).attr("d", d);
+      routes.append("path").attr("class", "m-hit").attr("d", d).on("click", function (e) { e.stopPropagation(); mapSelect({ leg: i }); });
+      routes.append("path").attr("class", cls).attr("data-ch", lg.ch).attr("data-leg", i).attr("d", d).style("pointer-events", "none");
     });
     var over = svg.append("g").attr("class", "m-over");
     M.over = over;
     var stops = stopList();
+    stops.forEach(function (d) { d._r = d.minor ? 3.5 : d.home ? 7 : 5.5 + Math.sqrt(d.n) * 1.5; });
     M.stops = stops;
     var mk = over.selectAll("g.m-stop").data(stops).join("g").attr("class", function (d) { return "m-stop" + (d.minor ? " minor" : "") + (d.home ? " home" : ""); })
       .attr("data-ch", function (d) { return d.ch; }).attr("tabindex", function (d) { return d.minor ? null : 0; }).attr("role", "button")
       .attr("aria-label", function (d) { return d.label + ", " + d.sub; })
       .on("click", function (e, d) { e.stopPropagation(); mapSelect({ stop: stops.indexOf(d) }); })
       .on("keydown", function (e, d) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mapSelect({ stop: stops.indexOf(d) }); } });
-    mk.append("circle").attr("class", "dot").attr("r", function (d) { return d.minor ? 3.5 : d.home ? 7 : 5.5 + Math.sqrt(d.n) * 1.5; });
+    mk.filter(function (d) { return !d.minor; }).append("circle").attr("class", "sh").attr("cy", 1.4).attr("r", function (d) { return d._r + 2; });
+    mk.append("circle").attr("class", "dot").attr("r", function (d) { return d._r; });
     mk.filter(function (d) { return d.n > 1; }).append("text").attr("class", "nn").attr("dy", "0.35em").text(function (d) { return d.n; });
     mk.append("text").attr("class", "lab").attr("dy", "0.35em").text(function (d) { return d.label; });
     var you = over.append("g").attr("class", "m-you");
-    you.append("circle").attr("class", "halo").attr("r", 16);
-    you.append("circle").attr("class", "core").attr("r", 7);
+    you.append("circle").attr("class", "halo").attr("r", 15);
+    you.append("circle").attr("class", "sh").attr("cy", 1.2).attr("r", 8.5);
+    you.append("circle").attr("class", "core").attr("r", 6.5);
     M.you = you;
-    M.zoom = d3.zoom().scaleExtent([1, 60]).translateExtent([[-W, -H], [2 * W, 2 * H]]).on("zoom", function (e) {
-      M.tr = e.transform; M.lastTr = e.transform; M.lastW = W; gz.attr("transform", e.transform); mapPlace();
-    });
-    svg.call(M.zoom).on("dblclick.zoom", null).on("click", function () { mapSelect(null); });
-    M.tr = d3.zoomIdentity; M.svg = svg; M.W = W; M.H = H;
+    var raf = 0, glide = null, gliding = false, vel = null;
+    function paint() {
+      raf = 0;
+      gz.attr("transform", M.tr);
+      var hi = M.tr.k >= 3;
+      if (hi !== M.hi) { M.hi = hi; svg.classed("hi", hi); }
+      mapPlace();
+    }
+    function stopGlide() { if (glide) { glide.stop(); glide = null; } }
+    M.zoom = d3.zoom().scaleExtent([0.6, 60]).translateExtent([[-W, -H], [2 * W, 2 * H]])
+      .on("start", function (e) { if (!gliding) stopGlide(); vel = null; })
+      .on("zoom", function (e) {
+        var now = performance.now(), t = e.transform;
+        /* how fast a finger drag moves, so the map can keep sliding a little after you let go */
+        if (e.sourceEvent && M.tr && t.k === M.tr.k) {
+          var dt = vel ? Math.max(1, now - vel.at) : 16, vx = (t.x - M.tr.x) / dt, vy = (t.y - M.tr.y) / dt;
+          vel = vel ? { x: vel.x * 0.35 + vx * 0.65, y: vel.y * 0.35 + vy * 0.65, at: now } : { x: vx, y: vy, at: now };
+        } else if (e.sourceEvent) vel = null;
+        M.tr = t; M.lastTr = t; M.lastW = W;
+        if (!raf) raf = requestAnimationFrame(paint);
+      })
+      .on("end", function (e) {
+        var v = vel; vel = null;
+        if (!e.sourceEvent || !v || performance.now() - v.at > 70 || mapStill() || Math.hypot(v.x, v.y) < 0.2) return;
+        var last = performance.now();
+        glide = d3.timer(function () {
+          var now = performance.now(), dt = Math.min(34, now - last), f = Math.pow(0.93, dt / 16);
+          last = now; v.x *= f; v.y *= f;
+          if (Math.hypot(v.x, v.y) < 0.015) { stopGlide(); return; }
+          gliding = true; svg.call(M.zoom.translateBy, v.x * dt / M.tr.k, v.y * dt / M.tr.k); gliding = false;
+        });
+      });
+    svg.call(M.zoom)
+      .on("dblclick.zoom", function (e) {
+        var ev = e.changedTouches ? e.changedTouches[0] : e, p = d3.pointer(ev, this);
+        stopGlide(); svg.interrupt().transition().duration(mapStill() ? 0 : 420).ease(d3.easeCubicOut).call(M.zoom.scaleBy, 2.2, p);
+      })
+      .on("click", function () { mapSelect(null); });
+    M.tr = d3.zoomIdentity; M.svg = svg; M.W = W; M.H = H; M.hi = null;
     var l = $("#maploading"); if (l) l.remove();
     if (M.lastTr && M.lastW === W) svg.call(M.zoom.transform, M.lastTr); else mapFit(M.focus, false);
+    if (raf) { cancelAnimationFrame(raf); paint(); }
+    mapFocusCls(M.focus);
     mapPlaceYou();
     if (M.sel) mapSelect(M.sel); else mapCardDefault();
-    var ro = new ResizeObserver(function () { if (Math.abs(box.clientWidth - M.W) > 40) { svg.remove(); mapDraw(box, w); ro.disconnect(); } });
+    var ro = new ResizeObserver(function () { if (Math.abs(box.clientWidth - M.W) > 40) { stopGlide(); svg.remove(); mapDraw(box, w); ro.disconnect(); } });
     ro.observe(box);
   }
+  function mapStill() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function mapXY(c) { var p = M.proj(c); return M.tr.apply(p); }
+  /* pins first (a small pin that sits on a bigger one waits until you zoom in), then each name where it covers no pin, no other name and no button */
   function mapPlace() {
     if (!M.over) return;
-    var k = M.tr.k, boxes = [];
+    var k = M.tr.k, boxes = [], dots = [], show = {};
     var order = M.stops.map(function (d, i) { return i; }).sort(function (a, b) { var A = M.stops[a], B = M.stops[b]; return (B.home ? 99 : B.minor ? -1 : B.n) - (A.home ? 99 : A.minor ? -1 : A.n); });
-    var show = {};
     order.forEach(function (i) {
       var d = M.stops[i], p = mapXY(PLACES[d.code].slice(0, 2));
       d._p = p;
       if (d.minor && k < 3.2) { show[i] = "hide"; return; }
-      var w = d.label.length * 7.4 + 6, r = d.minor ? 4 : 9;
-      var opts = [["r", p[0] + r + 4, p[1] - 9], ["l", p[0] - r - 4 - w, p[1] - 9], ["b", p[0] - w / 2, p[1] + r + 2], ["t", p[0] - w / 2, p[1] - r - 20]];
+      if (!d.home && dots.some(function (o) { return Math.hypot(o[0] - p[0], o[1] - p[1]) < (o[2] + d._r) * 0.85; })) { show[i] = "hide"; return; }
+      dots.push([p[0], p[1], d._r]);
+      boxes.push([p[0] - d._r - 1, p[1] - d._r - 1, p[0] + d._r + 1, p[1] + d._r + 1]);
+      show[i] = "none";
+    });
+    if (M.you) { var y = mapXY(posAt(M.t)); boxes.push([y[0] - 9, y[1] - 9, y[0] + 9, y[1] + 9]); }
+    boxes.push([M.W - 66, 0, M.W, 160], [0, 0, 214, 46]);
+    order.forEach(function (i) {
+      if (show[i] === "hide") return;
+      var d = M.stops[i], p = d._p, w = d.label.length * 7.1 + 4, r = d._r;
+      var opts = [["r", p[0] + r + 4, p[1] - 8], ["l", p[0] - r - 4 - w, p[1] - 8], ["b", p[0] - w / 2, p[1] + r + 2], ["t", p[0] - w / 2, p[1] - r - 18],
+        ["tr", p[0] + r * 0.6, p[1] - r - 16], ["br", p[0] + r * 0.6, p[1] + r], ["tl", p[0] - r * 0.6 - w, p[1] - r - 16], ["bl", p[0] - r * 0.6 - w, p[1] + r]];
       for (var j = 0; j < opts.length; j++) {
-        var b = [opts[j][1], opts[j][2], opts[j][1] + w, opts[j][2] + 18];
+        var b = [opts[j][1], opts[j][2], opts[j][1] + w, opts[j][2] + 16];
         if (b[0] < 4 || b[2] > M.W - 4 || b[1] < 4 || b[3] > M.H - 4) continue;
         if (!boxes.some(function (o) { return b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]; })) { boxes.push(b); show[i] = opts[j][0]; return; }
       }
-      show[i] = "none";
     });
     M.over.selectAll("g.m-stop").each(function (d, i) {
-      var g = d3.select(this), s = show[i];
+      var g = d3.select(this), s = show[i], r = d._r, t = g.select("text.lab");
       g.attr("transform", "translate(" + d._p[0] + "," + d._p[1] + ")").style("display", s === "hide" ? "none" : null);
-      var r = d.minor ? 4 : 9, t = g.select("text.lab");
+      if (s === "hide") return;
+      var right = s === "r" || s === "tr" || s === "br", left = s === "l" || s === "tl" || s === "bl";
       t.style("display", s === "none" ? "none" : null)
-        .attr("text-anchor", s === "l" ? "end" : s === "r" ? "start" : "middle")
-        .attr("x", s === "r" ? r + 5 : s === "l" ? -r - 5 : 0)
-        .attr("y", s === "b" ? r + 11 : s === "t" ? -r - 11 : 0);
+        .attr("text-anchor", left ? "end" : right ? "start" : "middle")
+        .attr("x", s === "r" ? r + 5 : s === "l" ? -r - 5 : s === "tr" || s === "br" ? r * 0.6 + 1 : s === "tl" || s === "bl" ? -r * 0.6 - 1 : 0)
+        .attr("y", s === "b" ? r + 10 : s === "t" ? -r - 10 : s === "tr" || s === "tl" ? -r - 8 : s === "br" || s === "bl" ? r + 8 : 0);
     });
     mapPlaceYou(true);
   }
@@ -3340,28 +3423,53 @@
     if (d1) d1.textContent = "Day " + (w.day + 1) + ", " + fd(w.iso);
     if (d2) d2.textContent = w.text;
   }
+  /* the places a region chip zooms to: its own stops, and the airports and stations close to them (not the long flight in) */
+  function mapCodes(id) {
+    if (id === "all") return Object.keys(PLACES);
+    var mine = M.stops.filter(function (s) { return s.ch === id && !s.home; }).map(function (s) { return s.code; });
+    LEGS.forEach(function (l) {
+      if (l.ch !== id) return;
+      l.pts.forEach(function (c) { if (mine.indexOf(c) < 0 && mine.some(function (m) { return d3.geoDistance(PLACES[m].slice(0, 2), PLACES[c].slice(0, 2)) * 6371 < 600; })) mine.push(c); });
+    });
+    return mine.length ? mine : Object.keys(PLACES);
+  }
+  /* the view that shows those places inside the free part of the map (not under the buttons or the key) */
+  function mapFitT(id) {
+    var xy = mapCodes(id).map(function (c) { return M.proj(PLACES[c].slice(0, 2)); });
+    var x0 = d3.min(xy, function (p) { return p[0]; }), x1 = d3.max(xy, function (p) { return p[0]; }), y0 = d3.min(xy, function (p) { return p[1]; }), y1 = d3.max(xy, function (p) { return p[1]; });
+    var I = { l: 26, t: 56, r: 68, b: 30 }, iw = M.W - I.l - I.r, ih = M.H - I.t - I.b, all = id === "all";
+    var dx = Math.max(x1 - x0, all ? 1 : 9), dy = Math.max(y1 - y0, all ? 1 : 9);
+    var k = Math.min(36, iw / dx, ih / dy) * (all ? 0.94 : 0.78);
+    return d3.zoomIdentity.translate(I.l + iw / 2, I.t + ih / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+  }
+  /* glide to a view: the bigger the jump, the longer the move, always easing in and out */
+  function mapFly(t, slow) {
+    if (!M.svg) return;
+    if (mapStill()) { M.svg.interrupt().call(M.zoom.transform, t); return; }
+    var a = M.tr, va = [(M.W / 2 - a.x) / a.k, (M.H / 2 - a.y) / a.k, M.W / a.k], vb = [(M.W / 2 - t.x) / t.k, (M.H / 2 - t.y) / t.k, M.W / t.k];
+    var ms = Math.max(slow ? 700 : 450, Math.min(1500, d3.interpolateZoom(va, vb).duration * 0.6));
+    M.svg.interrupt().transition().duration(ms).ease(d3.easeCubicInOut).call(M.zoom.transform, t);
+  }
+  /* the region you picked stays bright, the rest of the trip goes quiet */
+  function mapFocusCls(id) {
+    if (!M.svg) return;
+    var all = id === "all";
+    M.svg.selectAll(".m-route,.m-case").classed("far", function () { return !all && this.getAttribute("data-ch") !== id; });
+    M.svg.selectAll(".m-land.v").classed("cur", function () { return !all && this.getAttribute("data-ch") === id; });
+    if (M.over) M.over.selectAll("g.m-stop").classed("far", function (d) { return !all && !d.home && d.ch !== id; });
+  }
   function mapFit(id, animate) {
     if (!M.svg) return;
-    var codes;
-    if (id === "all") codes = Object.keys(PLACES);
-    else codes = M.stops.filter(function (s) { return s.ch === id; }).map(function (s) { return s.code; }).concat(LEGS.filter(function (l) { return l.ch === id; }).reduce(function (a, l) { return a.concat(l.pts); }, []).filter(function (c) { return c !== "DOH" && c !== "AUH" && c !== "SYD" && c !== "ZRH" || id === "europe"; }));
-    if (id === "korea") codes = ["SEL", "ICN", "GMP"];
-    if (id === "vietnam") codes = ["HAN", "SGN"];
-    if (id === "bali") codes = ["DPS"];
-    var xy = codes.map(function (c) { return M.proj(PLACES[c].slice(0, 2)); });
-    var x0 = d3.min(xy, function (p) { return p[0]; }), x1 = d3.max(xy, function (p) { return p[0]; }), y0 = d3.min(xy, function (p) { return p[1]; }), y1 = d3.max(xy, function (p) { return p[1]; });
-    var pad = id === "all" ? 0 : 60, dx = Math.max(x1 - x0, id === "all" ? 1 : 40), dy = Math.max(y1 - y0, id === "all" ? 1 : 40);
-    var k = id === "all" ? 1 : Math.min(40, 0.8 / Math.max((dx + pad) / M.W, (dy + pad) / M.H));
-    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    var t = id === "all" ? d3.zoomIdentity : d3.zoomIdentity.translate(M.W / 2, M.H / 2).scale(k).translate(-cx, -cy);
-    (animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? M.svg.transition().duration(750) : M.svg).call(M.zoom.transform, t);
+    mapFocusCls(id);
+    var t = mapFitT(id);
+    if (animate) mapFly(t, true); else M.svg.interrupt().call(M.zoom.transform, t);
   }
-  function mapZoomBy(f) { if (M.svg) M.svg.transition().duration(300).call(M.zoom.scaleBy, f); }
+  function mapZoomBy(f) { if (M.svg) M.svg.interrupt().transition().duration(mapStill() ? 0 : 340).ease(d3.easeCubicOut).call(M.zoom.scaleBy, f); }
   function mapFocusYou() {
     if (!M.svg) return;
     M.t = mapToday(); mapPlaceYou();
-    var p = M.proj(posAt(M.t)), k = Math.max(M.tr.k, 5);
-    M.svg.transition().duration(700).call(M.zoom.transform, d3.zoomIdentity.translate(M.W / 2, M.H / 2).scale(k).translate(-p[0], -p[1]));
+    var p = M.proj(posAt(M.t)), k = Math.max(M.tr.k, 6);
+    mapFly(d3.zoomIdentity.translate(M.W / 2, M.H / 2).scale(k).translate(-p[0], -p[1]), true);
   }
   function stopPlay() { if (!M.playing) return; M.playing = false; cancelAnimationFrame(M.raf); var b = $("#map-play"); if (b) b.replaceChildren(ic("playi")); }
   function togglePlay() {
