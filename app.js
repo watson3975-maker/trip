@@ -2861,7 +2861,7 @@
   function drawSheet() {
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
-    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : itemSheet(item(S.sheet.id));
+    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : t === "scan" ? scanSheet() : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
@@ -3535,7 +3535,7 @@
     "money: costs. Anchors: total, due (still to book), budget (daily spending budget per stop), log (spending log), converter (currency converter), country (cost by country), sam (what Sam owes), paid",
     "plan: day by day plan for Seoul and Japan, 11 to 23 Dec (Sam's plan). Anchors: day, timeline, notes",
     "packing: Philipp's packing list (only in his profile). Anchors: plan, now, docs, wear, clothes, cold, warm, wash, meds, tech, fly, pack, shop, safe (keeping the suitcase safe)",
-    "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude, built in, optional own key), flightkey (live flight status, built in, optional own key), reminders, about"
+    "info: the Tools tab. Anchors: shortcuts, phrases, taxi (taxi cards), scans (menu and sign camera: photos of menus, signs and ticket machines read in English, kept offline), offline-i (offline check), emergency, insurance, theft (if something is stolen), limits (what the policy pays), bags, passports, zones (time zones), tips (money and local tips), claudekey (Claude, built in, optional own key), flightkey (live flight status, built in, optional own key), reminders, about"
   ];
   try { var saved = JSON.parse(localStorage.getItem("eoy-guide") || "[]"); if (Array.isArray(saved)) G.turns = saved.slice(-12); } catch (e) { /* storage blocked */ }
   function keepTurns() { try { localStorage.setItem("eoy-guide", JSON.stringify(G.turns.slice(-12).map(function (t) { if (!t.full) return t; var o = {}; for (var k in t) if (k !== "full") o[k] = t[k]; return o; }))); } catch (e) { /* ignore */ } }
@@ -4055,10 +4055,11 @@
   /* Photos go to Claude as pictures with the question. Only the last two questions with photos send them again,
      so a long chat stays light; older ones get a one line note. Photos are never kept on the phone in full. */
   function msgContent(t, hist) {
+    var own = t; // the turn as kept in the chat: a question about something open still sends its photos (2.18)
     if (t.role === "user" && t.about) t = Object.assign({}, t, { content: "(Open in the app while I ask, so here, this and it mean this: " + t.about + ")\n\n" + t.content });
     if (t.role !== "user" || !t.pics) return t.content;
     var withFull = hist.filter(function (x) { return x.full && x.full.length; }).slice(-2);
-    if (t.full && withFull.indexOf(t) >= 0) {
+    if (t.full && withFull.indexOf(own) >= 0) {
       var c = t.full.map(function (d) { var m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(d); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean);
       c.push({ type: "text", text: t.content }); return c;
     }
@@ -6008,6 +6009,7 @@
     return h("div", { class: "now-tools" },
       st ? h("button", { type: "button", onclick: function () { openTaxi(st); } }, ic("taxi"), "Taxi card") : null,
       ph ? h("button", { type: "button", onclick: function () { S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); } }, ic("bubble"), "Phrases") : null,
+      ph ? h("button", { type: "button", onclick: function () { openScan(null); } }, ic("lens"), "Read a menu") : null,
       h("button", { type: "button", onclick: function () { scanReceiptNow(); } }, ic("camera"), "Scan receipt"));
   }
   function tkExtra(it) {
@@ -6027,6 +6029,224 @@
         schema: { type: "object", additionalProperties: false, required: ["total", "currency", "what", "type", "date"],
           properties: { total: { type: "number" }, currency: { type: "string" }, what: { type: "string" }, type: { type: "string", enum: cats }, date: { type: "string", description: "YYYY-MM-DD or empty" } } } });
     });
+  }
+
+  /* ---------- menu and sign camera (2.18): a photo of a menu, sign, ticket machine, label or notice, read by Claude
+     in plain English through the same path as the receipt scan (the trip's server, no key on the phone). Each read
+     is kept on this phone (wt-scans), so it can be opened again without signal. ---------- */
+  ICONS.lens = '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 9.5h8M8 12.5h8M8 15.5h5"/>';
+  // what a dish may hold: the label, and how loud the chip is (warn: red, care: amber, hot, good: green, plain)
+  var SC_FLAG = { pork: ["Pork", "warn"], shellfish: ["Shellfish", "warn"], nuts: ["Nuts", "warn"], peanuts: ["Peanuts", "warn"], raw: ["Raw", "warn"],
+    offal: ["Offal", "care"], fish: ["Fish", "care"], egg: ["Egg", "care"], dairy: ["Dairy", "care"], gluten: ["Wheat", "care"], alcohol: ["Alcohol", "care"],
+    beef: ["Beef", "plain"], chicken: ["Chicken", "plain"], spicy: ["Spicy", "hot"], vegetarian: ["Vegetarian", "good"] };
+  var SC_KIND = { menu: "Menu", sign: "Sign", machine: "Ticket machine", label: "Label", ticket: "Ticket", notice: "Notice", other: "Photo" };
+  var SC_SPEAK = { ja: "ja-JP", ko: "ko-KR", zh: "zh-CN", vi: "vi-VN", en: "en-US" };
+  // when Claude gives no phrase to show: "this one, please" in the local language
+  var SC_THIS = { ja: ["これをください。", "kore o kudasai", "This one, please."], ko: ["이거 주세요.", "igeo juseyo", "This one, please."],
+    zh: ["我要这个。", "wǒ yào zhège", "This one, please."], vi: ["Cho tôi món này.", "", "This one, please."] };
+  var SC = { list: lsGet("wt-scans", []), full: {} };
+  if (!Array.isArray(SC.list)) SC.list = [];
+  SC.list.forEach(function (s) { if (s.state === "reading") s.state = "error"; }); // the app was closed while it read
+  /* newest first, at most 10; the 5 newest keep a readable copy of the photo, the rest a thumbnail.
+     When the phone's storage is full, older photos go first, then the oldest reads. */
+  function scSave() {
+    SC.list = SC.list.slice(0, 10);
+    SC.list.forEach(function (s, i) { if (i >= 5) delete s.img; });
+    for (var n = 0; n < 16; n++) {
+      try { localStorage.setItem("wt-scans", JSON.stringify(SC.list)); return true; } catch (e) {
+        var old = null; SC.list.forEach(function (s, i) { if (s.img && i > 0) old = s; });
+        if (old) delete old.img; else if (SC.list.length > 1) SC.list.pop(); else { delete SC.list[0].img; delete SC.list[0].thumb; }
+      }
+    }
+    return false;
+  }
+  function scGet(id) { return SC.list.filter(function (s) { return s.id === id; })[0] || null; }
+  /* where we are right now: the city of today's plan, else where we sleep tonight, and the country */
+  function scanWhere() {
+    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ch = activeChapter(), pdy = null;
+    try { pdy = planDay(P.iso); } catch (e) { /* no plan */ }
+    var city = (pdy && pdy.city) || (seg && seg.ch !== "air" ? seg.label : "");
+    return { country: ch ? ch.name : "", city: str(city), ch: ch ? ch.id : "trip" };
+  }
+  /* the trip context the guide uses (tripContext), cut down to today and the days around it, so the answer knows
+     the country and city without sending the whole trip with every photo */
+  function scanContext() {
+    var tc = {}; try { tc = JSON.parse(tripContext()); } catch (e) { /* use what we have */ }
+    var P = phaseNow(), lo = toIso(addDays(P.now, -1)), hi = toIso(addDays(P.now, 2));
+    return JSON.stringify({ rightNow: scanWhere(), today: tc.today, trip: tc.trip,
+      nightsAround: (tc.nights || []).filter(function (n) { return n.to >= P.iso && n.from <= hi; }),
+      bookingsAround: (tc.bookings || []).filter(function (b) { return b.date && b.date <= hi && (b.end || b.date) >= lo; })
+        .map(function (b) { return { title: b.title, kind: b.kind, country: b.country, date: b.date, end: b.end, place: b.place, time: b.time }; }) });
+  }
+  var SC_SCHEMA = { type: "object", additionalProperties: false,
+    required: ["kind", "title", "lang", "summary", "currency", "steps", "dishes", "notes", "staff", "followups", "unclear"],
+    properties: {
+      kind: { type: "string", enum: Object.keys(SC_KIND) },
+      title: { type: "string" }, lang: { type: "string", enum: ["ja", "ko", "zh", "vi", "en", "other"] },
+      summary: { type: "string" }, currency: { type: "string" },
+      steps: { type: "array", items: { type: "string" } },
+      dishes: { type: "array", items: { type: "object", additionalProperties: false, required: ["local", "en", "what", "price", "flags"],
+        properties: { local: { type: "string" }, en: { type: "string" }, what: { type: "string" }, price: { type: "number" },
+          flags: { type: "array", items: { type: "string", enum: Object.keys(SC_FLAG) } } } } },
+      notes: { type: "array", items: { type: "string" } },
+      staff: { type: "array", items: { type: "object", additionalProperties: false, required: ["local", "roman", "en"],
+        properties: { local: { type: "string" }, roman: { type: "string" }, en: { type: "string" } } } },
+      followups: { type: "array", items: { type: "string" } },
+      unclear: { type: "boolean" } } };
+  function readScan(dataUrl) {
+    var w = scanWhere();
+    return tool("askjson").then(function (ask) {
+      if (!ask) throw { code: "no_key" };
+      return ask({ image: dataUrl, max: 6000, schema: SC_SCHEMA, text: [
+        "Two English speaking travellers took this photo on their trip" + (w.city || w.country ? ", right now in " + [w.city, w.country].filter(Boolean).join(", ") : "") + ". It is a menu, a sign, a notice, a ticket or vending machine, a label or packet, a ticket, or something else with writing on it. Read it for them in plain, simple English, for a tired tourist.",
+        "kind: what the photo is. title: under 40 characters, like \"Ramen shop menu\" or \"Ticket machine at Namba\". lang: the language of the writing.",
+        "summary: one or two short sentences, what this is and the one thing that matters most.",
+        "Menu, food label or price list: put every dish or drink you can read in dishes, in the order shown, at most 40. local is the name exactly as written, en a short English name, what one short line on what it is (main ingredients, how it is made). price is the number shown in the local currency, 0 when there is none. flags: mark what the dish normally holds: pork (also lard, ham, bacon, pork broth like tonkotsu), beef, chicken, fish (also dashi and fish sauce), shellfish (prawn, shrimp, crab, clam, oyster, squid, octopus), nuts, peanuts, egg, dairy, gluten (wheat, noodles, breading), raw (raw fish, raw egg, raw meat), offal, spicy, alcohol, vegetarian. When it is likely but not certain, still mark it.",
+        "Sign, notice, machine or ticket: steps says what to do, in order, short and concrete, and where on the photo, like \"Press the 3rd button in the top row for a large\" or \"Put the money in first, then press the button\". For a food ticket machine also list its buttons as dishes. Otherwise leave dishes empty.",
+        "currency: the ISO code of prices in the photo (JPY, KRW and so on), empty when there are none.",
+        "notes: up to four short extra things worth knowing (cash only, tax not included, last order, what set or teishoku means here).",
+        "staff: one to three short phrases to show staff, in the language of the photo (else the language where they are), with roman letters and English. Fit them to this photo, like \"Does this have pork in it?\", \"One of number 2, please\" or \"Where do I pay?\".",
+        "followups: two or three short questions they may want to ask next about this photo, under 45 characters each.",
+        "unclear: true when most of it is too small, blurred or cut off to read; then say so in summary. Never invent dishes, prices or steps you cannot see.",
+        "Never use dashes as punctuation.",
+        "", "TRIP CONTEXT (JSON):", scanContext()].join("\n") });
+    });
+  }
+  function scClean(j) {
+    function s(x, n) { return str(x).replace(/\s+/g, " ").trim().slice(0, n); }
+    function arr(a, n) { return Array.isArray(a) ? a.slice(0, n) : []; }
+    return { kind: SC_KIND[j.kind] ? j.kind : "other", title: s(j.title, 60) || "Photo", lang: s(j.lang, 6), summary: s(j.summary, 500), currency: s(j.currency, 3).toUpperCase(),
+      steps: arr(j.steps, 10).map(function (x) { return s(x, 200); }).filter(Boolean),
+      dishes: arr(j.dishes, 40).map(function (d) { return { local: s(d.local, 80), en: s(d.en, 80), what: s(d.what, 200), price: Math.max(0, num(d.price, 0)), flags: arr(d.flags, 10).filter(function (f) { return SC_FLAG[f]; }) }; }).filter(function (d) { return d.local || d.en; }),
+      notes: arr(j.notes, 4).map(function (x) { return s(x, 200); }).filter(Boolean),
+      staff: arr(j.staff, 3).map(function (p) { return { local: s(p.local, 120), roman: s(p.roman, 160), en: s(p.en, 120) }; }).filter(function (p) { return p.local; }),
+      followups: arr(j.followups, 3).map(function (x) { return s(x, 60); }).filter(Boolean), unclear: !!j.unclear };
+  }
+  /* the price as written, and about how much in A$ when the rate is known */
+  function scPrice(n, c) {
+    if (!(n > 0)) return "";
+    var loc = c ? spAmt(n, c) : String(n);
+    if (!c || c === "AUD") return loc;
+    var r = fxRate(c); if (!r || r === 1) return loc;
+    var a = n / r; return loc + " · about A$" + (a < 10 ? a.toFixed(2).replace(/\.00$/, "") : Math.round(a));
+  }
+  /* one photo in: kept on this phone at once, then read; the sheet shows it reading */
+  function scanFile(f) {
+    if (!f) return;
+    Promise.all([picShrink(f, 1568, .8), picShrink(f, 1100, .62)]).then(function (x) {
+      var w = scanWhere(), sc = { id: "sc" + Date.now().toString(36), at: Date.now(), place: w.city || w.country, ch: w.ch, img: x[1].d, thumb: x[0].t, state: "reading" };
+      SC.full[sc.id] = x[0].d; // the sharper copy stays in memory only, for this read and for Ask more
+      SC.list.unshift(sc); scSave(); openScan(sc.id); scanRead(sc);
+    }).catch(function () { toast("That photo couldn't be read. Try a JPEG or a screenshot."); });
+  }
+  function scanRead(sc) {
+    var pic = SC.full[sc.id] || sc.img;
+    if (!pic) { sc.state = "error"; sc.err = "The photo isn't kept on this phone any more. Take it again."; scRedraw(sc); return; }
+    if (!navigator.onLine) { sc.state = "error"; sc.err = "No internet right now. The photo is kept here: tap Read it when you have signal."; scSave(); scRedraw(sc); return; }
+    sc.state = "reading"; sc.err = ""; scRedraw(sc);
+    readScan(pic).then(function (j) {
+      sc.r = scClean(j || {}); sc.state = "done"; sc.title = sc.r.title; scSave(); scRedraw(sc);
+      if (!scOpen(sc)) toast("Read: " + sc.title + ". It's in Tools, Menu & signs.");
+    }).catch(function (e) {
+      sc.state = "error"; sc.err = e && e.code === "no_key" ? aiFail(e) : aiFail(e) + " The photo is kept here."; scSave(); scRedraw(sc);
+    });
+  }
+  function scOpen(sc) { return !!(S.sheet && S.sheet.t === "scan" && S.sheet.id === sc.id && $("#sheet").open); }
+  function scRedraw(sc) { if (S.sheet && S.sheet.t === "scan" && (!sc || S.sheet.id === sc.id || !S.sheet.id) && $("#sheet").open) { var d = $("#sheet"), y = d.scrollTop; drawSheet(); d.scrollTop = y; } if (S.view === "info") quietPaint("info"); }
+  function openScan(id) { S.sheet = { t: "scan", id: id || null }; showSheet(); }
+  function scDel(sc) { SC.list = SC.list.filter(function (s) { return s !== sc; }); delete SC.full[sc.id]; scSave(); openScan(null); toast("Removed"); }
+  /* Ask more: the guide opens with this photo attached and what was read as the thing you are asking about.
+     Closing the guide comes back to this read. */
+  function scanAsk(sc, q) {
+    if (!$("#guide")) { toast("The trip guide isn't ready yet."); return; }
+    var r = sc.r || {}, pic = SC.full[sc.id] || sc.img;
+    var said = [r.summary, r.steps && r.steps.length ? "Steps: " + r.steps.join(" ") : "",
+      r.dishes && r.dishes.length ? "Dishes: " + r.dishes.slice(0, 25).map(function (d) { return d.en + (d.local ? " (" + d.local + ")" : "") + (d.price ? " " + d.price + " " + r.currency : ""); }).join("; ") : ""].filter(Boolean).join(" ");
+    closeSheet();
+    G.about = { label: str(sc.title || "Photo").slice(0, 40), text: "The photo I just read with the menu and sign camera" + (sc.place ? " in " + sc.place : "") + " (" + (SC_KIND[r.kind] || "photo").toLowerCase() + ": " + str(sc.title) + "). It came out as: " + said.slice(0, 1500) };
+    G.back = { t: "scan", id: sc.id };
+    G.pend = pic ? [{ d: pic, t: sc.thumb || pic }] : []; drawPend();
+    guideOpen(true);
+    if (q) ask(q);
+  }
+  /* Show staff: big words to point at, white like the taxi card; pull down to close */
+  function staffCard(sc, k, dish) {
+    var r = (sc && sc.r) || {}, ch = activeChapter(), lang = SC_THIS[r.lang] ? r.lang : ch && ch.id === "japan" ? "ja" : ch && ch.id === "korea" ? "ko" : r.lang || "ja";
+    var list0 = dish ? [{ local: (SC_THIS[lang] || SC_THIS.ja)[0], roman: (SC_THIS[lang] || SC_THIS.ja)[1], en: (SC_THIS[lang] || SC_THIS.ja)[2] }] : (r.staff && r.staff.length ? r.staff : []);
+    if (!list0.length) { var ph = SC_THIS[lang] || SC_THIS.ja; list0 = [{ local: ph[0], roman: ph[1], en: ph[2] }]; }
+    var i = Math.max(0, Math.min(k || 0, list0.length - 1)), p = list0[i];
+    var old = $("#taxi"); if (old) { old.close(); old.remove(); }
+    var dlg = h("dialog", { class: "taxi sc-staff", id: "taxi", "aria-label": "Show staff" });
+    function close() { if (window.speechSynthesis) speechSynthesis.cancel(); dlg.close(); dlg.remove(); }
+    dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    var say = p.local + (dish && dish.local ? " " + dish.local : "");
+    var body = h("div", { class: "taxi-b" },
+      h("p", { class: "taxi-say", lang: lang }, p.local),
+      dish ? h("p", { class: "taxi-name", lang: lang }, dish.local || dish.en) : null,
+      h("p", { class: "taxi-en" }, [p.roman, p.en + (dish ? " " + (dish.en || "") : "")].filter(Boolean).join(" · ")),
+      h("div", { class: "taxi-acts" },
+        h("button", { class: "btn sm", type: "button", onclick: function (e) { sayIt(say, SC_SPEAK[lang] || "ja-JP", e.currentTarget); } }, ic("speaker"), "Say it"),
+        list0.length > 1 ? h("button", { class: "btn sm soft", type: "button", onclick: function () { staffCard(sc, (i + 1) % list0.length, dish); } }, ic("right"), "Next phrase") : null));
+    put(dlg, [h("div", { class: "taxi-h" }, h("span", { class: "grab", "aria-hidden": "true" }), h("button", { type: "button", class: "dv-done x-btn", onclick: close }, "Done"), h("span", null, "Show staff"), h("span", { class: "dv-sp" })), body]);
+    dlg._close = close;
+    document.body.appendChild(dlg); dlg.showModal();
+  }
+  function scPickers() {
+    var cam = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: function () { scanFile(this.files && this.files[0]); this.value = ""; } });
+    var lib = h("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { scanFile(this.files && this.files[0]); this.value = ""; } });
+    // iPhone builds without the camera permission close the moment the camera opens: those use the library (photoPick)
+    var noCam = nativeH("launch") && !nativeH("camera");
+    return { cam: function () { photoPick(noCam ? lib : cam); }, lib: function () { photoPick(lib); }, els: [cam, lib] };
+  }
+  function scRecent(skip) {
+    var rows = SC.list.filter(function (s) { return s.id !== skip; });
+    if (!rows.length) return null;
+    return h("div", { class: "sc-recent" }, h("p", { class: "sc-sub" }, "Recent, kept on this phone"), list(rows.map(function (s) {
+      return h("button", { type: "button", class: "cell sc-row", onclick: function () { openScan(s.id); } },
+        s.thumb ? h("img", { class: "sc-th", src: s.thumb, alt: "" }) : h("span", { class: "sc-th" }, ic("lens")),
+        h("span", null, h("span", { class: "tt" }, s.state === "done" ? str(s.title) : s.state === "reading" ? "Reading…" : "Not read yet"),
+          h("span", { class: "st" }, [SC_KIND[s.r && s.r.kind] && s.r.kind !== "other" ? SC_KIND[s.r.kind] : "", s.place, agoText(s.at)].filter(Boolean).join(", "))), chev());
+    })));
+  }
+  function scanSheet() {
+    var sc = S.sheet.id ? scGet(S.sheet.id) : null, pk = scPickers(), w = scanWhere();
+    var head = shead("lens", (sc && sc.ch) || w.ch, sc && sc.state === "done" ? str(sc.title) : "Menu & signs",
+      sc ? [sc.r && SC_KIND[sc.r.kind] && sc.r.kind !== "other" ? SC_KIND[sc.r.kind] : "", sc.place, agoText(sc.at)].filter(Boolean).join(", ") : "Menus, signs, ticket machines and labels, read in plain English");
+    if (!sc) return [head,
+      h("div", { class: "sc-start" },
+        h("button", { type: "button", class: "btn sc-go", onclick: pk.cam }, ic("camera"), "Take a photo"),
+        h("button", { type: "button", class: "btn soft sc-go", onclick: pk.lib }, ic("doc"), "Choose from Photos"),
+        h("p", { class: "sc-hint" }, "Fill the frame and keep it straight. Claude reads it with " + (w.city || w.country || "where you are") + " in mind: each dish in English with a rough price and what's in it, or what a sign says and what to press.")),
+      scRecent(null), pk.els];
+    var r = sc.r, pic = sc.img || SC.full[sc.id] || sc.thumb;
+    var photo = pic ? h("button", { type: "button", class: "sc-photo" + (sc.state === "reading" ? " busy" : ""), "aria-label": "Open the photo", onclick: function () { zoomViewer([{ src: SC.full[sc.id] || pic, alt: "Photo" }], 0, str(sc.title) || "Photo"); } }, h("img", { src: pic, alt: "" }), sc.state === "reading" ? h("span", { class: "sc-scan", "aria-hidden": "true" }) : null) : null;
+    var out = [head, photo];
+    if (sc.state === "reading") out.push(h("div", { class: "sc-wait", "aria-live": "polite" }, h("p", null, h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Claude is reading it…"), h("div", { class: "fs-sk w1" }), h("div", { class: "fs-sk w2" }), h("div", { class: "fs-sk w3" })));
+    else if (sc.state !== "done" || !r) out.push(h("div", { class: "sc-err" }, h("p", null, sc.err || "This photo hasn't been read yet."),
+      h("div", { class: "sc-acts" }, h("button", { type: "button", class: "btn sm", onclick: function () { scanRead(sc); } }, ic("refresh"), "Read it"),
+        h("button", { type: "button", class: "btn sm soft", onclick: function () { scDel(sc); } }, ic("trash"), "Remove"))));
+    else {
+      out.push(h("p", { class: "sc-sum" + (r.unclear ? " unclear" : "") }, r.unclear ? ic("alert") : null, r.summary));
+      if (r.steps.length) out.push(h("ol", { class: "sc-steps" }, r.steps.map(function (s) { return h("li", null, s); })));
+      if (r.dishes.length) out.push(h("div", { class: "sc-dishes" }, h("p", { class: "sc-sub" }, r.kind === "machine" ? "Buttons" : "On the menu", h("em", null, "Tap one to show staff")), list(r.dishes.map(function (d) {
+        var pr = scPrice(d.price, r.currency);
+        return h("button", { type: "button", class: "sc-dish", onclick: function () { staffCard(sc, 0, d); } },
+          h("span", { class: "sc-dt" }, h("b", null, d.en || d.local), pr ? h("span", { class: "sc-pr" }, pr) : null),
+          d.local && d.local !== d.en ? h("span", { class: "sc-loc", lang: r.lang }, d.local) : null,
+          d.what ? h("span", { class: "sc-what" }, d.what) : null,
+          d.flags.length ? h("span", { class: "sc-flags" }, d.flags.map(function (f) { return h("i", { class: "sc-flag f-" + SC_FLAG[f][1] }, SC_FLAG[f][0]); })) : null);
+      }))));
+      if (r.notes.length) out.push(h("ul", { class: "sc-notes" }, r.notes.map(function (n) { return h("li", null, ic("info"), h("span", null, n)); })));
+      out.push(h("div", { class: "sc-acts" },
+        h("button", { type: "button", class: "btn sm", onclick: function () { scanAsk(sc); } }, ic("spark"), "Ask more"),
+        h("button", { type: "button", class: "btn sm soft", onclick: function () { staffCard(sc, 0); } }, ic("bubble"), "Show staff"),
+        h("button", { type: "button", class: "btn sm soft", onclick: pk.cam }, ic("camera"), "New photo")));
+      if (r.followups.length) out.push(h("div", { class: "sc-fu" }, r.followups.map(function (q) { return h("button", { type: "button", onclick: function () { scanAsk(sc, q); } }, q); })));
+      out.push(h("p", { class: "sc-foot" }, "Read by Claude from the photo, so check anything that matters, like allergies, with staff. Kept on this phone for offline use. ",
+        h("button", { type: "button", class: "link danger", onclick: function () { scDel(sc); } }, "Remove")));
+    }
+    out.push(scRecent(sc.id), pk.els);
+    return out.filter(Boolean);
   }
 
   /* ---------- the iPhone app: reminders and the widget (only in the TestFlight app with the native part) ---------- */
@@ -6115,6 +6335,8 @@
     var st = stayTonight(), ch = activeChapter(), ph = ch && (ch.id === "korea" || ch.id === "japan");
     function t(icon, label, fn) { return h("button", { type: "button", class: "tg-b", "data-tc": icon, onclick: fn }, h("span", { class: "tg-i" }, ic(icon)), h("span", null, label)); }
     return h("div", { class: "tools-grid", "data-anchor": "shortcuts" },
+      h("button", { type: "button", class: "tg-b tg-wide", "data-tc": "lens", onclick: function () { openScan(null); } }, h("span", { class: "tg-i" }, ic("lens")),
+        h("span", null, h("b", null, "Menu & signs"), h("small", null, "Point the camera at a menu, sign or ticket machine")), chev()),
       t("taxi", "Taxi card", function () { if (st) openTaxi(st); else go("info/taxi"); }),
       t("bubble", "Phrases", function () { if (ph) S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); }),
       t("camera", "Scan receipt", function () { scanReceiptNow(); }),
@@ -6132,10 +6354,12 @@
         var t = taxiFor(it);
         return h("button", { type: "button", class: "cell", onclick: function () { openTaxi(it); } }, h("span", null, h("span", { class: "tt" }, it.title), h("span", { class: "st" }, t ? (t.src === "ai" ? "Written by Claude" : "Saved") + ", works offline" : "Not added yet")), chev());
       })), "taxi") : null,
+      dis("lens", "trip", "Menu & signs", SC.list.length ? SC.list.length + (SC.list.length === 1 ? " photo" : " photos") + " read, kept for offline" : "Menus, signs and machines read by Claude",
+        h("div", null, scRecent(null) || h("p", { class: "gf", style: "margin:4px 2px" }, "Nothing read yet."), h("button", { class: "btn sm", type: "button", onclick: function () { openScan(null); } }, ic("camera"), "Read a photo")), "scans"),
       dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
     var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
     var settings = group("Settings", null, list([
-      keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt scan", keys(h), "claudekey") : null,
+      keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt and menu scan", keys(h), "claudekey") : null,
       dis("plane", "trip", "Flight status", FS.key ? "Using your own key on this phone" : "Built in: gates, delays, bag belts", fsKeyForm(), "flightkey"),
       dis("pin", "trip", "Google Maps", "Built in: day maps for Japan", mapsSettings(), "mapskey"),
       dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Check in, leaving time, morning summary", remindSettings(), "reminders"),
