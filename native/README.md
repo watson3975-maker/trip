@@ -12,6 +12,15 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   of it (the page posts `launch`), so the logo never blinks out between the launch screen and the page.
 - **Reminders:** the page sends its list (check in, leave for the airport, 8am summary) to `CapacitorView.swift`,
   which sets local notifications on the phone. Nothing leaves the phone.
+- **Flight alerts (2.19):** pushes from the trip's server (`backend/README.md`, section 5). The page sends `push`
+  ({on}) to `CapacitorView.swift`, which asks iOS for permission and registers for remote notifications;
+  `AppDelegate.swift` hands the device token back to the page (`window.__pushToken`), which sends it to the server with
+  the flights to watch. A tap on an alert calls `window.__pushOpen({no, date})` and the page opens that ticket (a tap
+  that starts the app is kept until the page has loaded). `App.entitlements` has `aps-environment`.
+  This is done in Swift in the existing files rather than with `@capacitor/push-notifications`: that plugin would need
+  vendoring into `ios/vendor/` and takes over the notification delegate that the local reminders already use, so taps
+  and in-app banners for both would clash. `App-NoWidget.xcodeproj` has no entitlements file, so a build from it has
+  no pushes (the Flight changes banner on Today still works).
 - **Widget:** `TripWidget/` is a WidgetKit extension (home screen small and medium, lock screen). The page writes a
   short summary to the App Group `group.com.contracapital.eoytrip`, and the widget reads it from there.
   If Xcode can't set up the App Group, `testflight.sh` builds `App-NoWidget.xcodeproj` instead (same app, no widget).

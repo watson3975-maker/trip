@@ -25,6 +25,9 @@ class TripBridgeViewController: CAPBridgeViewController {
         content?.add(LaunchMessages(owner: self), name: "launch")
         content?.add(TripMessages(owner: self), name: "remind")
         content?.add(TripMessages(owner: self), name: "widget")
+        // flight alerts (2.19): the page turns pushes on or off and gets this phone's push token back
+        content?.add(TripMessages(owner: self), name: "push")
+        Push.shared.owner = self
         // tells the page this build may open the camera (Info.plist has NSCameraUsageDescription); builds before Dec 13 crash on it
         content?.add(TripMessages(owner: self), name: "camera")
         // the build number, for the small version label in the top left corner
@@ -75,8 +78,8 @@ private class LaunchMessages: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// The page sends two kinds of message: "remind" (the list of reminders to set on this phone) and
-/// "widget" (a short summary for the home screen and lock screen widget).
+/// The page sends three kinds of message: "remind" (the list of reminders to set on this phone),
+/// "widget" (a short summary for the home screen and lock screen widget) and "push" (flight alerts on or off).
 private class TripMessages: NSObject, WKScriptMessageHandler {
     weak var owner: TripBridgeViewController?
     init(owner: TripBridgeViewController) { self.owner = owner }
@@ -85,6 +88,9 @@ private class TripMessages: NSObject, WKScriptMessageHandler {
         case "remind":
             guard let body = message.body as? [String: Any] else { return }
             Reminders.shared.apply(body) { [weak self] state in self?.owner?.reportReminders(state) }
+        case "push":
+            guard let body = message.body as? [String: Any] else { return }
+            Push.shared.apply(on: (body["on"] as? Bool) == true)
         case "widget":
             guard JSONSerialization.isValidJSONObject(message.body),
                   let data = try? JSONSerialization.data(withJSONObject: message.body) else { return }
@@ -127,9 +133,67 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    // show a reminder even while the app is open
+    // show a reminder or a flight alert even while the app is open (a flight alert also updates the banner on Today)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if let trip = notification.request.content.userInfo["trip"] as? [String: Any] { Push.shared.arrived(trip) }
         completionHandler([.banner, .sound, .list])
+    }
+
+    // a tap on a flight alert opens that flight's ticket; a tap on a reminder just opens the app
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let trip = response.notification.request.content.userInfo["trip"] as? [String: Any] { Push.shared.open(trip) }
+        completionHandler()
+    }
+}
+
+/// Flight alerts (2.19): pushes from the trip's server (the flight-alerts function) when a gate, terminal or time
+/// changes, a flight is cancelled, boarding is near, or it is time to leave. The page asks for them with the "push"
+/// message; the push token goes back to the page, which registers it with the server together with the flights to
+/// watch. A tap on an alert hands {no, date} to the page, which opens that flight's ticket.
+final class Push {
+    static let shared = Push()
+    weak var owner: TripBridgeViewController?
+    private var pendingOpen: [String: Any]?
+
+    func apply(on: Bool) {
+        if let trip = pendingOpen { open(trip) } // a tap that started the app, now that the page is ready
+        guard on else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            DispatchQueue.main.async {
+                if granted { UIApplication.shared.registerForRemoteNotifications() } else { self.tellToken(nil, "denied") }
+            }
+        }
+    }
+
+    func gotToken(_ data: Data) { tellToken(data.map { String(format: "%02x", $0) }.joined(), "granted") }
+    func failed(_ error: Error) { tellToken(nil, "error") }
+
+    private func tellToken(_ token: String?, _ state: String) {
+        let t = token.map { "'\($0)'" } ?? "null"
+        run("window.__pushToken && window.__pushToken(\(t), '\(state)')")
+    }
+
+    func open(_ trip: [String: Any]) {
+        pendingOpen = trip
+        guard let js = call("__pushOpen", trip) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.owner?.webView?.evaluateJavaScript(js) { result, _ in
+                if (result as? Bool) == true { self?.pendingOpen = nil } // otherwise kept until the page has loaded
+            }
+        }
+    }
+
+    func arrived(_ trip: [String: Any]) { if let js = call("__pushSeen", trip) { run(js) } }
+
+    private func call(_ fn: String, _ trip: [String: Any]) -> String? {
+        let plain = ["no", "date", "kind"].reduce(into: [String: String]()) { $0[$1] = trip[$1] as? String }
+        guard let data = try? JSONSerialization.data(withJSONObject: plain), let arg = String(data: data, encoding: .utf8) else { return nil }
+        return "window.\(fn) ? (window.\(fn)(\(arg)), true) : false"
+    }
+
+    private func run(_ js: String) {
+        DispatchQueue.main.async { [weak self] in self?.owner?.webView?.evaluateJavaScript(js, completionHandler: nil) }
     }
 }

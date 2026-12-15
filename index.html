@@ -2174,6 +2174,13 @@ dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .0
     linear-gradient(155deg, color-mix(in srgb, var(--c) 48%, #2B323D) 0%, color-mix(in srgb, var(--c) 30%, #161A22) 100%);
   box-shadow: 0 18px 40px -22px rgba(16, 20, 28, .55); }
 .pl-chips[data-ch] button[aria-pressed=true], .pl-strip[data-ch] .pl-d[aria-pressed=true], .pfeat[data-ch] .pl-d[aria-pressed=true] { background: color-mix(in srgb, var(--c) 62%, #1E222A); color: #fff; }
+/* ---------- 2.19: flight changes on Today (a cancellation in red, a new time in orange), tap a line for the ticket ---------- */
+.cell.fa-row { align-items: flex-start; }
+.cell.fa-row .st { line-height: 1.4; margin-top: 3px; }
+.cell.fa-row.fa-bad .tile { background: var(--red); }
+.cell.fa-row.fa-bad .tt { color: var(--red); }
+.cell.fa-row.fa-late .tile { background: var(--orange); }
+
 /* ---------- 2.17: the top bar is real glass, see-through and blurred, fading out softly at the bottom instead of a hard line ---------- */
 @media (max-width: 959px) {
   .top { padding-bottom: 22px; margin-bottom: -22px; pointer-events: none; box-shadow: none !important; transition: background-color .3s ease; }
@@ -2221,7 +2228,7 @@ dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .0
   box-shadow: 0 8px 22px -14px rgba(10, 16, 28, .35), inset 0 0 0 .5px color-mix(in srgb, var(--ink) 9%, transparent); }
 .maplegend span::before { width: 14px; }
 </style>
-<link rel="preload" href="app.js?v=b02c1e4d93" as="script">
+<link rel="preload" href="app.js?v=713915764f" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2235,6 +2242,6 @@ dialog.taxi { --accent: #2B2D33; --blue: #2B2D33; --blue-bg: rgba(43, 45, 51, .0
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="shell.js?v=b02c1e4d93"></script>
+<script src="shell.js?v=713915764f"></script>
 </body>
 </html>

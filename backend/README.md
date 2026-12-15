@@ -90,6 +90,93 @@ Check it in Tools, Settings, Google Maps, Check the map. Without the key, stop a
 still work, with photos from Wikipedia. Place answers are kept on each phone for 3 weeks, so a
 day is looked up once.
 
+## 5. Flight alerts (2.19, pushes to the iPhone app)
+
+The server watches every coming flight and pushes to the iPhone app when the gate or terminal changes, the
+departure time moves (it says by how much) or the flight is cancelled, "Boarding in ~40 min, gate X", and a
+"leave for the airport" nudge 3 hours before an international flight (2 before a domestic one). A tap on an alert
+opens that flight's ticket. The same changes show as a **Flight changes** banner on Today whenever the app is
+opened, so it still helps before pushes are set up and in the browser. Each profile has its own switch in
+**Tools > Settings > Flight alerts** (on by default).
+
+A phone sends the server only what it needs: flight number and date of each flight to watch, the profile
+(`main` or `sam`) and, in the iPhone app, its push token. Nothing else leaves the encrypted trip file.
+
+### What runs where
+
+- `supabase/flight_alerts.sql`: tables `push_devices`, `flight_watch`, `flight_track` (last status seen and what was
+  last told, so an alert fires only on a change and never twice), `flight_alert_log` (for the banner) and
+  `flight_alert_job`, plus the two functions the phones call, `flight_alerts_register` and `flight_alerts_pull`.
+- `supabase/functions/flight-alerts/`: the job. `logic.ts` decides what is news, `job.ts` runs one round,
+  `apns.ts` sends to Apple, `index.ts` wires it to the database.
+- `supabase/flight_alerts_cron.sql`: pg_cron calls the job every 10 minutes.
+
+How often the flight service is asked (one lookup serves both phones, and shares flight-status's 4 minute cache):
+every 10 minutes from 24 hours before departure until it leaves, every 6 hours one to two days out, never earlier,
+and never again once it has left or is cancelled. About 145 lookups for each flight, capped at 300 a day for the
+whole trip (`WATCH_PER_DAY`). These are counted apart from the phones' own flight-status lookups.
+
+### Setup, once
+
+1. **Apple push key.** On developer.apple.com, **Certificates, IDs & Profiles > Keys > +**, name it "Trip push",
+   tick **Apple Push Notifications service (APNs)**, Continue, Register, and **Download** the `AuthKey_XXXXXXXXXX.p8`
+   file (it can be downloaded only once). Note the **Key ID** (10 characters) and your **Team ID** (top right, or
+   Membership details). Keep the file out of this repo.
+2. **Tables.** In Supabase **SQL Editor**, run `supabase/flight_alerts.sql` (after `schema.sql` and `proxy.sql`,
+   which already ran). Safe to run again.
+3. **Secrets.** In Supabase **Edge Functions > Secrets** (or with the CLI below), add:
+   - `APNS_KEY`: the whole text of the `.p8` file, including the BEGIN and END lines
+   - `APNS_KEY_ID`: the Key ID
+   - `APNS_TEAM_ID`: the Team ID
+   - `ALERTS_CRON_SECRET`: any long random text, for example from `openssl rand -hex 32`
+   - `AERODATABOX_KEY` is already there for flight-status and is used again.
+
+   Optional: `APNS_TOPIC` (default `com.contracapital.eoytrip`), `APNS_SANDBOX=1` (try Apple's sandbox first, only
+   for an app installed straight from Xcode), `WATCH_PER_DAY` (default 300), `WATCH_PER_MONTH` (default 0, no
+   limit), `WATCH_NEAR_MIN` (default 10), `WATCH_FAR_HOURS` (default 6).
+
+   With the CLI, from this `backend` folder:
+   ```
+   supabase secrets set APNS_KEY="$(cat ~/Downloads/AuthKey_XXXXXXXXXX.p8)" APNS_KEY_ID=XXXXXXXXXX APNS_TEAM_ID=YYYYYYYYYY
+   supabase secrets set ALERTS_CRON_SECRET="$(openssl rand -hex 32)"
+   ```
+4. **Deploy** the function with JWT verification off (it checks `ALERTS_CRON_SECRET` itself):
+   ```
+   supabase functions deploy flight-alerts --no-verify-jwt
+   ```
+   Or in the browser: **Edge Functions > Deploy a new function > Via editor**, name it `flight-alerts`, add the four
+   files `index.ts`, `job.ts`, `logic.ts` and `apns.ts` from `supabase/functions/flight-alerts/` (not the
+   `.test.ts` files), deploy, then turn **Enforce JWT verification** off.
+5. **Schedule it.** In the SQL Editor, store the function's address and the same secret text in Vault, once:
+   ```
+   select vault.create_secret('https://ftlqfttgxlspsjipcttj.supabase.co/functions/v1/flight-alerts', 'flight_alerts_url');
+   select vault.create_secret('<the ALERTS_CRON_SECRET text>', 'flight_alerts_secret');
+   ```
+   then run `supabase/flight_alerts_cron.sql`. It turns on pg_cron and pg_net (also under **Database >
+   Extensions**) and calls the job every 10 minutes. Check it under **Integrations > Cron**; stop it with
+   `select cron.unschedule('flight-alerts');`.
+6. **iPhone app.** A new TestFlight build is needed for pushes (see `native/README.md`): open the app, allow
+   notifications, and **Tools > Settings > Flight alerts** shows "Notifications on this iPhone are on".
+7. **Test.** Send a test push to every phone with alerts on:
+   ```
+   curl -X POST https://ftlqfttgxlspsjipcttj.supabase.co/functions/v1/flight-alerts \
+     -H "x-alerts-secret: <the ALERTS_CRON_SECRET text>" -H "content-type: application/json" -d '{"test": true}'
+   ```
+   The answer lists each phone with `ok: true`, or Apple's reason. A run without `test` does one round and reports
+   how many flights it looked at and what it sent; the function's **Logs** show any errors.
+
+Until the APNs secrets are set, the job still runs and logs changes, so the banner on Today works; it sends no
+pushes. While the job is running and pushes work, the phone's own "leave for the airport" reminders for flights
+step aside for the server's, which know about delays.
+
+### Tests
+
+The decision logic (what is news, when to look again), one job round and the APNs token have tests:
+```
+node --test backend/supabase/functions/flight-alerts/*.test.ts
+```
+(Node 22.18 or newer; `deno test backend/supabase/functions/flight-alerts/` works too.)
+
 ## For whoever builds the app
 
 These features were added straight to `app.js` and `index.html` in this repo in December 2026.
