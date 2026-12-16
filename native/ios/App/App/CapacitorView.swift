@@ -5,6 +5,7 @@ import Capacitor
 import UserNotifications
 import WidgetKit
 import AVFoundation
+import Speech
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -34,6 +35,11 @@ class TripBridgeViewController: CAPBridgeViewController {
         // phrases (Dec 15): the page asks the phone to read a phrase out loud, even with the phone on silent
         content?.add(TripMessages(owner: self), name: "say")
         Speaker.shared.owner = self
+        // trip guide (Dec 16): the iPhone's own dictation, which knows the trip's place names, instead of the web one
+        content?.add(TripMessages(owner: self), name: "dictate")
+        Dictation.shared.owner = self
+        // trip guide (Dec 16): no bar with up, down and a tick above the keyboard
+        webView?.hideFormAccessoryBar()
         // the build number, for the small version label in the top left corner
         let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").filter { $0.isNumber || $0 == "." }
         content?.addUserScript(WKUserScript(source: "window.__nativeBuild = \"\(build)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -92,6 +98,9 @@ private class TripMessages: NSObject, WKScriptMessageHandler {
         case "remind":
             guard let body = message.body as? [String: Any] else { return }
             Reminders.shared.apply(body) { [weak self] state in self?.owner?.reportReminders(state) }
+        case "dictate":
+            guard let body = message.body as? [String: Any] else { return }
+            Dictation.shared.handle(body)
         case "say":
             guard let body = message.body as? [String: Any] else { return }
             Speaker.shared.handle(body)
@@ -219,6 +228,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
+    /// stops reading at once, for example when the mic starts
+    func quiet() { if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
+
     func handle(_ body: [String: Any]) {
         if (body["stop"] as? Bool) == true {
             synth.stopSpeaking(at: .immediate)
@@ -271,5 +283,177 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     private func release() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+extension WKWebView {
+    /// Hides the bar with up, down and a tick that iOS puts above the keyboard for web forms (as Capacitor's
+    /// keyboard plugin does): the web view's content view gets a subclass whose inputAccessoryView is nil.
+    func hideFormAccessoryBar() {
+        guard let content = scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+              let base: AnyClass = object_getClass(content) else { return }
+        let name = NSStringFromClass(base) + "_TripNoBar"
+        var noBar: AnyClass? = NSClassFromString(name)
+        if noBar == nil {
+            let sel = #selector(getter: UIResponder.inputAccessoryView)
+            guard let method = class_getInstanceMethod(UIView.self, sel),
+                  let made = objc_allocateClassPair(base, name, 0) else { return }
+            let none: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+            class_addMethod(made, sel, imp_implementationWithBlock(none), method_getTypeEncoding(method))
+            objc_registerClassPair(made)
+            noBar = made
+        }
+        if let cls = noBar { object_setClass(content, cls) }
+    }
+}
+
+/// Trip guide voice typing (Dec 16): the iPhone's own speech recognition (the same engine as keyboard dictation),
+/// with the trip's place, hotel and restaurant names as hints, punctuation added, and one smooth session for as
+/// long as the mic is on (iOS ends a round after about a minute; the next round starts at once and the words so
+/// far are kept). The page sends "dictate" {start, lang, words} / {stop} / {cancel}; words go back through
+/// window.__dictate(text, final), and window.__dictateEnd(reason) says it ended ("" or denied, unavailable, error).
+final class Dictation: NSObject {
+    static let shared = Dictation()
+    weak var owner: TripBridgeViewController?
+    private let engine = AVAudioEngine()
+    private let lock = NSLock()
+    private var current: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var recognizer: SFSpeechRecognizer?
+    private var words: [String] = []
+    private var done = ""   // words from earlier rounds
+    private var live = ""   // words of this round so far
+    private var on = false  // the mic is on
+    private var run = 0     // results from an older round or session are ignored
+    private var quickEnds = 0
+    private var roundStart = Date()
+
+    /// the request the microphone feeds; read on the audio thread, so behind a lock
+    private var request: SFSpeechAudioBufferRecognitionRequest? {
+        get { lock.lock(); defer { lock.unlock() }; return current }
+        set { lock.lock(); current = newValue; lock.unlock() }
+    }
+
+    func handle(_ body: [String: Any]) {
+        if (body["cancel"] as? Bool) == true { finish(tellPage: false); return }
+        if (body["stop"] as? Bool) == true { stop(); return }
+        guard (body["start"] as? Bool) == true else { return }
+        let lang = (body["lang"] as? String) ?? "en-AU"
+        words = ((body["words"] as? [String]) ?? []).prefix(150).map { String($0.prefix(60)) }
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard status == .authorized else { self.tellEnd("denied"); return }
+                AVAudioSession.sharedInstance().requestRecordPermission { ok in
+                    DispatchQueue.main.async { ok ? self.begin(lang) : self.tellEnd("denied") }
+                }
+            }
+        }
+    }
+
+    private func begin(_ lang: String) {
+        finish(tellPage: false)
+        Speaker.shared.quiet()
+        guard let r = SFSpeechRecognizer(locale: Locale(identifier: lang)) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+              r.isAvailable else { tellEnd("unavailable"); return }
+        recognizer = r
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch { tellEnd("error"); return }
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { finish(tellPage: false); tellEnd("error"); return }
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+            self?.request?.append(buffer)
+        }
+        engine.prepare()
+        do { try engine.start() } catch { finish(tellPage: false); tellEnd("error"); return }
+        done = ""; live = ""; quickEnds = 0; on = true
+        round()
+    }
+
+    private func round() {
+        guard on, let r = recognizer else { return }
+        run += 1
+        let me = run
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        req.taskHint = .dictation
+        req.contextualStrings = words
+        if #available(iOS 16, *) { req.addsPunctuation = true }
+        request = req
+        roundStart = Date()
+        task = r.recognitionTask(with: req) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self = self, me == self.run else { return }
+                if let result = result {
+                    self.live = result.bestTranscription.formattedString
+                    self.tell(final: false)
+                    if result.isFinal { self.roundOver() }
+                } else if error != nil {
+                    self.roundOver()
+                }
+            }
+        }
+    }
+
+    private func roundOver() {
+        let t = live.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { done = done.isEmpty ? t : done + " " + t }
+        live = ""
+        if on {
+            // a round that ends at once again and again (no speech, no network) stops the mic rather than looping
+            quickEnds = Date().timeIntervalSince(roundStart) < 1.5 && t.isEmpty ? quickEnds + 1 : 0
+            if quickEnds >= 3 { tell(final: true); finish(tellPage: true); return }
+            round()
+        } else {
+            tell(final: true)
+            finish(tellPage: true)
+        }
+    }
+
+    /// the mic button: no more sound goes in; the words already spoken still arrive, then it ends
+    private func stop() {
+        guard on else { return }
+        on = false
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        let me = run
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self, me == self.run, self.task != nil else { return }
+            let t = self.live.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { self.done = self.done.isEmpty ? t : self.done + " " + t }
+            self.live = ""
+            self.tell(final: true)
+            self.finish(tellPage: true)
+        }
+    }
+
+    private func finish(tellPage: Bool) {
+        let wasActive = task != nil || engine.isRunning
+        on = false
+        run += 1
+        task?.cancel()
+        task = nil
+        request?.endAudio()
+        request = nil
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        if wasActive { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        if tellPage { tellEnd("") }
+    }
+
+    private func tell(final: Bool) {
+        let text = [done, live.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: " ")
+        guard let data = try? JSONSerialization.data(withJSONObject: [text]), let arr = String(data: data, encoding: .utf8) else { return }
+        owner?.webView?.evaluateJavaScript("window.__dictate && window.__dictate(\(arr)[0], \(final))", completionHandler: nil)
+    }
+
+    private func tellEnd(_ reason: String) {
+        let safe = reason.filter { $0.isLetter }
+        owner?.webView?.evaluateJavaScript("window.__dictateEnd && window.__dictateEnd('\(safe)')", completionHandler: nil)
     }
 }

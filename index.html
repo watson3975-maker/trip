@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <script>try { var q = JSON.parse(sessionStorage.getItem("wt-quiet") || "null"); if (q && q.quiet && Date.now() - q.at < 20000) document.documentElement.className = "quiet"; } catch (e) {}</script>
-<style>html.booting, html.booting body { background: #0D1A2B; }</style>
+<style>html.booting, html.booting body { background: #0D1A2B; }/* 2.23: the trip guide with the keyboard open fills only the free part of the screen (fitGuide); no hint line or home bar space then */
+@media (max-width: 759px) {
+  .guide.kb .g-foot { display: none; }
+  .guide.kb .g-dock { padding-bottom: 8px; }
+  body.g-on { overscroll-behavior: none; }
+}
+.g-dock.tidying .g-foot { color: var(--sec); }
+</style>
 <style>html.quiet #boot { display: none; }</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>World Tour</title>
@@ -2475,7 +2482,7 @@ dialog.tw.calm .tw-card, dialog.tw.calm .tw-card.on { transform: none; transitio
 dialog.tw.calm .tw-card::before, dialog.tw.calm .tw-card.on .tw-in, dialog.tw.calm .tw-card.on .tw-title i, dialog.tw.calm .tw-card.on .tw-bar i, dialog.tw.calm .tw-card.on .tw-cats i { animation: none; }
 dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 </style>
-<link rel="preload" href="app.js?v=27f859fc95" as="script">
+<link rel="preload" href="app.js?v=7b3a89460e" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2489,7 +2496,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=27f859fc95"></script>
-<script src="shell.js?v=27f859fc95"></script>
+<script src="wrapped.js?v=7b3a89460e"></script>
+<script src="shell.js?v=7b3a89460e"></script>
 </body>
 </html>

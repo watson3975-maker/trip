@@ -26,6 +26,12 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   `.playback` / `.spokenAudio` sound session with `.duckOthers`, so it plays with the silent switch on, at full media
   volume, and music only dips while it talks. It calls `window.__sayDone(id)` when done. Builds before Dec 15 fall back
   to the web voice. Built-in AI answers are never read aloud.
+- **Trip guide voice typing and keyboard (Dec 16):** the page sends `dictate` ({start, lang, words} / {stop} /
+  {cancel}) to `CapacitorView.swift`. `Dictation` uses SFSpeechRecognizer (same engine as keyboard dictation) with the
+  trip's names as `contextualStrings`, punctuation on, one session for as long as the mic is on (a new round starts
+  when iOS ends one), and sends words back with `window.__dictate(text, final)` / `window.__dictateEnd(reason)`.
+  `hideFormAccessoryBar()` removes the up, down and tick bar above the keyboard. Builds before Dec 16 keep the web
+  recogniser; the page's Haiku word check after talking works in both.
 - **Widget:** `TripWidget/` is a WidgetKit extension (home screen small and medium, lock screen). The page writes a
   short summary to the App Group `group.com.contracapital.eoytrip`, and the widget reads it from there.
   If Xcode can't set up the App Group, `testflight.sh` builds `App-NoWidget.xcodeproj` instead (same app, no widget).
