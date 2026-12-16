@@ -967,14 +967,16 @@
     var content = [], m = o.image ? /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(o.image) : null;
     if (m) content.push({ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } });
     content.push({ type: "text", text: String(o.text) });
-    var body = { model: MODEL, max_tokens: o.max || 3000,
-      output_config: { effort: "low", format: { type: "json_schema", schema: o.schema } },
+    var body = { model: o.model || MODEL, max_tokens: o.max || 3000,
+      output_config: { effort: o.effort || "low", format: { type: "json_schema", schema: o.schema } },
       messages: [{ role: "user", content: content }] };
     if (o.system) body.system = String(o.system); // 2.20: the interpreter keeps its instructions apart from the words it translates
-    return claudeCall(body).then(function (r) {
+    // a bigger model thinks longer: the trip's server then keeps the line open, and an error comes inside the answer
+    return claudeCall(body, undefined, { hold: !!o.model }).then(function (r) {
       return r.text().then(function (t) {
         if (!r.ok) throw callFailed(r, t);
         var j = null; try { j = JSON.parse(t); } catch (e) { /* not json */ }
+        if (j && j.type === "error") throw callFailed({ status: j.status || 500, trip: r.trip }, t);
         if (!j || j.stop_reason === "refusal") throw fail("refused");
         var txt = (j.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("");
         try { return JSON.parse(txt); } catch (e) { throw fail("error"); }

@@ -946,12 +946,13 @@
   // every stop opens its details: what it is, what's there, pictures (Dec 14 2026)
   function planStop(s, i, d) {
     var k = PLAN_K[s[3]] || "var(--ter)", m = d ? stopMedia.peek(d, i) : null, src = m && m.pics && m.pics[0] ? m.pics[0].src : "";
+    var ws = d ? walkStart(guGet("wt-wlk", walkKey(d, i))) : "";
     var th = h("img", { class: "th", alt: "", hidden: !src || null, src: src || null }); th.onerror = function () { th.hidden = true; };
     return h("li", { class: "pl-s tap" + (s[3] === "optional" ? " opt" : ""), style: "--k:" + k, "data-i": String(i), role: "button", tabindex: "0", "aria-label": (s[0] ? s[0] + ", " : "") + s[1] + ", details",
       onclick: function () { if (d) openStop(d.date, i); }, onkeydown: function (e) { if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openStop(d.date, i); } } },
       h("span", { class: "t" }, s[0] || ""), h("i", { class: "dot" }),
       h("div", { class: "b" }, h("div", { class: "tt" }, s[1]), s[2] ? h("div", { class: "nt" }, s[2]) : null,
-        PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null),
+        h("div", { class: "wk", hidden: !ws || null }, ws), PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null),
       h("span", { class: "rt" }, th, ic("right", "gochev")));
   }
   /* Day by day: a small label under the top bar says which day you're on once its heading has scrolled away
@@ -1162,13 +1163,13 @@
   }
 
   /* Claude writes the words: one guide per stay, and one call per planned day for all its stops */
-  function askGuide(store, id, text, schema, max) {
+  function askGuide(store, id, text, schema, max, o) {
     var c = guGet(store, id); if (c) return Promise.resolve(c);
     if (!navigator.onLine) return Promise.reject({ code: "offline" });
     return guOnce("g:" + id, function () {
       return tool("askjson").then(function (ask) {
         if (!ask) throw { code: "no_key" };
-        return ask({ text: text, schema: schema, max: max });
+        return ask({ text: text, schema: schema, max: max, model: o && o.model, effort: o && o.effort });
       }).then(function (j) { guPut(store, id, j, 90 * GU_DAY); delete GU.err[id]; return j; });
     });
   }
@@ -1211,6 +1212,48 @@
         required: ["i", "place", "wiki", "line", "about", "there", "tips"], properties: {
           i: { type: "integer" }, place: { type: "string" }, wiki: { type: "string" }, line: { type: "string" }, about: { type: "string" },
           there: { type: "array", items: { type: "string" } }, tips: { type: "array", items: { type: "string" } } } } } } }, 5000);
+  }
+  /* Where to go (Dec 16 2026): "visit Pontocho" is an area, so which streets? For each stop, and for each stay's town: where to
+     start, the exact streets in walking order with what to look at, what to skip, and where wandering is good. One question per place. */
+  var WALK_SCHEMA = { type: "object", additionalProperties: false, required: ["main", "mins", "steps", "skip", "wander"], properties: {
+    main: { type: "string" }, mins: { type: "integer" },
+    steps: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "local", "how", "see", "q"], properties: {
+      name: { type: "string" }, local: { type: "string" }, how: { type: "string" }, see: { type: "string" }, q: { type: "string" } } } },
+    skip: { type: "string" }, wander: { type: "string" } } };
+  var WALK_ASK = "They don't want to end up in the wrong part, so be exact: name real streets, lanes, gates, bridges, corners and station exits, never just \"explore the area\". " +
+    "main: one sentence, the single best part, for someone who sees nothing else. " +
+    "steps: 3 to 5 spots in walking order, best parts first where the route allows, with no long doubling back. The first step is where to start. For each step: " +
+    "name: the street, lane or spot. local: its name in the local script as written on signs, or empty if signs use the same letters. " +
+    "how: one short sentence. For the first step, only the nearest station or big landmark and which side of it to be on, never a route from an earlier stop. " +
+    "For the others, how to get there from the step before: the street, the compass direction and roughly how many minutes. " +
+    "see: one or two sentences on what to look at, do or eat there. q: what to search on Google Maps, with the city. It must be a real named place there (a bridge, station, temple, theatre, shop, park or street), never a description like \"north entrance\". " +
+    "mins: minutes for the whole walk with time to look around. " +
+    "skip: one sentence on the nearby part or common mistake that isn't worth the time, or empty. " +
+    "wander: one sentence naming the streets right around here where wandering without a plan is rewarding, or empty. " +
+    "If you are unsure of a street name or an exit number, use a landmark you are sure of instead. " +
+    "Before answering, picture the map: check every north, south, east, west, left and right against where the river, station and main streets really are, and that the steps agree with each other. Leave a direction out rather than guess it. ";
+  function walkKey(d, i) { return "w:" + stopsKey(d) + ":" + i; }
+  /* rides, packing and bookings to make have nothing to walk */
+  function walkFits(d, i, inf) { var k = d.stops[i][3]; return k !== "travel" && k !== "todo" && isPlace(d, i, inf); }
+  function askWalk(key, text) { return askGuide("wt-wlk", key, text, WALK_SCHEMA, 8000, { model: "claude-opus-5-5", effort: "medium" }); }
+  function stopWalk(d, i, inf) {
+    var s = d.stops[i], c = chapter(d.ch), pv = d.stops[i - 1], nx = d.stops[i + 1], key = walkKey(d, i);
+    return askWalk(key, "A traveller has this stop in their plan in " + d.city + ", " + (c ? c.name : "") + ", on " + fd(d.date) + (s[0] ? " at " + s[0] : "") + ": \"" + s[1] + "\"" + (s[2] ? " (their note: " + s[2] + ")" : "") +
+      (inf && inf.place ? ". On the map it is: " + inf.place : "") + (pv ? ". Before it: " + pv[1] : "") + (nx ? ". After it: " + nx[1] : "") + ".\n\n" +
+      "Tell them exactly where to go and what to see first at this stop. " + WALK_ASK + GU_STYLE +
+      "Suit the time of day, and end in a handy place for the next stop. Stay within this stop, don't route through the other stops. For a big temple, park, market or museum, give the route inside it. " +
+      "If the stop is only a restaurant, cafe, shop, hotel, show or other single door with nothing to walk, return no steps and leave the rest empty, with mins 0.").then(function (W) { walkLine(d, i, W); return W; });
+  }
+  function destWalk(D) {
+    return askWalk("wd:" + destKey(D), "A traveller is staying in " + D.name + (D.place && D.place !== D.name ? " (" + D.place + ")" : "") + ", " + D.country + ", from " + fd(D.from) + " to " + fd(D.to) + ".\n\n" +
+      "Give them the one walk to do first there, through the parts that are most worth seeing. " + WALK_ASK + GU_STYLE + "If the stay covers several towns, use the main one and name it in main.");
+  }
+  function walkSteps(W) { return ((W && W.steps) || []).filter(function (x) { return str(x.name).trim(); }).slice(0, 5); }
+  /* the whole walk in Google Maps, in order. Phones take a start, an end and 3 places between, so 5 steps at most */
+  function walkUrl(W) {
+    var q = walkSteps(W).map(function (x) { return str(x.q).replace(/\|/g, " ").trim(); }).filter(function (x, j, a) { return x && x !== a[j - 1]; }), e = encodeURIComponent;
+    if (q.length < 2) return "";
+    return "https://www.google.com/maps/dir/?api=1&origin=" + e(q[0]) + "&destination=" + e(q[q.length - 1]) + (q.length > 2 ? "&waypoints=" + e(q.slice(1, -1).join("|")) : "") + "&travelmode=walking";
   }
   function infoAt(G, i) { return G && G.stops ? G.stops.filter(function (x) { return x.i === i; })[0] || null : null; }
 
@@ -1320,7 +1363,7 @@
   }
   var AHEAD = { done: lsGet("wt-ahead", null), busy: false };
   function aheadDays() { try { var t = today(); return [t, addDays(t, 1)].map(function (x) { return planDay(toIso(x)); }).filter(Boolean); } catch (e) { return []; } }
-  function aheadSig(ds) { return ds.map(function (d) { return stopsKey(d); }).join(","); }
+  function aheadSig(ds) { return "w," + ds.map(function (d) { return stopsKey(d); }).join(","); }
   function aheadOk() { var ds = aheadDays(); return !!(ds.length && AHEAD.done && AHEAD.done.sig === aheadSig(ds)); }
   /* the trip's service worker keeps every Wikipedia picture it fetches; this asks for the day's pictures so they are there before you need them */
   function picFetch(u) { return u ? fetch(u, { mode: "no-cors", credentials: "omit" }).then(function () { return true; }, function () { return false; }) : Promise.resolve(true); }
@@ -1344,6 +1387,12 @@
         }).then(function () {
           /* Japan days: each stop's spot on the map, for the day map's pins without signal */
           if (d.ch === "japan") return dayPoints(d).then(null, function () { miss++; });
+        }).then(function () {
+          /* where to go at each stop, one at a time so the trip's server isn't asked too much at once */
+          return pool(d.stops, 1, function (s, i) {
+            var inf = infoAt(G, i); if (!inf || !walkFits(d, i, inf)) return;
+            return stopWalk(d, i, inf).then(null, function (e) { if (!e || e.code !== "refused") miss++; });
+          });
         });
       }, function () { miss++; });
     }).then(function () {
@@ -1434,6 +1483,21 @@
       ".gu-sec ul{margin:0;padding-left:18px;font-size:15px;line-height:1.5}",
       ".gu-sec li+li{margin-top:4px}",
       ".gu-plan{background:color-mix(in srgb,var(--k,var(--accent)) 10%,var(--card))}",
+      /* Where to go: the walk, step by step */
+      ".gu-walk{background:var(--card);border-radius:18px;padding:13px 16px;margin:10px 0}.gu-walk[hidden]{display:none}",
+      ".wk-h{display:flex;align-items:center;gap:12px;margin:0 0 8px}",
+      ".wk-h h3{margin:0;font-size:18px;font-weight:700}",
+      ".wk-h span{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--sec);white-space:nowrap}.wk-h .ic{width:15px;height:15px}",
+      ".wk-main{margin:0 0 12px;font-size:15px;line-height:1.45}",
+      ".wk-l{list-style:none;margin:0;padding:0}",
+      ".wk-l li{position:relative;display:grid;grid-template-columns:26px 1fr;gap:12px;padding-bottom:15px}",
+      ".wk-l li:not(:last-child)::before{content:'';position:absolute;left:12px;top:26px;bottom:0;width:2px;background:color-mix(in srgb,#2F7FD8 35%,transparent)}",
+      ".wk-n{width:26px;height:26px;border-radius:50%;background:#2F7FD8;color:#fff;font:700 13px/26px -apple-system,system-ui,sans-serif;text-align:center}",
+      ".wk-t{display:block;color:var(--ink);text-decoration:none;font-size:15.5px;line-height:1.3;padding:3px 0}",
+      ".wk-t span{margin-left:7px;font-size:14px;color:var(--sec)}.wk-t .ic{width:14px;height:14px;margin-left:6px;color:#1A73E8;vertical-align:-2px}",
+      ".wk-l p{margin:2px 0 0;font-size:15px;line-height:1.45}.wk-l .wk-how{font-size:14px;color:var(--sec)}",
+      ".wk-x{margin:8px 0 0;font-size:14.5px;line-height:1.45}",
+      ".pl-s .wk{margin-top:3px;font-size:13px;font-weight:600;color:#2F7FD8}.pl-s .wk[hidden]{display:none}",
       ".gu-ex{display:grid;gap:9px}",
       ".gu-ex div{display:grid;grid-template-columns:92px 1fr;gap:10px;font-size:14.5px;line-height:1.45}",
       ".gu-ex b{font-weight:700}",
@@ -1551,6 +1615,42 @@
   function badPic(p) { if (p.place) guDrop("wt-plc", p.place); GU.media = {}; }
   function listSec(title, l) { return l && l.length ? h("div", { class: "gu-sec" }, h("h3", null, title), h("ul", null, l.map(function (x) { return h("li", null, x); }))) : null; }
   function textSec(title, t) { return t ? h("div", { class: "gu-sec" }, h("h3", null, title), h("p", null, t)) : null; }
+  /* "Where to go": fills itself in, so the sheet, the day map and the stay page can all use it. ask() gives the walk */
+  function walkCard(key, title, ask) {
+    var box = h("div", { class: "gu-walk", "data-walk": key });
+    function show(W) {
+      var st = walkSteps(W), u = walkUrl(W);
+      if (!st.length) { box.hidden = true; return; }
+      box.replaceChildren();
+      put(box, [h("div", { class: "wk-h" }, h("h3", null, title), W.mins > 0 ? h("span", null, ic("clock"), "About " + (W.mins < 100 ? W.mins + " min" : (Math.round(W.mins / 30) / 2) + " hours")) : null),
+        W.main ? h("p", { class: "wk-main" }, h("b", null, "Don't miss: "), W.main) : null,
+        h("ol", { class: "wk-l" }, st.map(function (x, j) {
+          return h("li", null, h("i", { class: "wk-n" }, String(j + 1)), h("div", null,
+            h("a", { class: "wk-t", target: "_blank", rel: "noopener", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(x.q || x.name) }, h("b", null, x.name), x.local && x.local !== x.name ? h("span", null, x.local) : null, ic("pin")),
+            x.how ? h("p", { class: "wk-how" }, (j ? "" : "Start here. ") + x.how) : null, x.see ? h("p", null, x.see) : null));
+        })),
+        u ? h("a", { class: "gu-btn gu-dir", href: u, target: "_blank", rel: "noopener" }, ic("route"), "Open this walk in Google Maps") : null,
+        W.skip ? h("p", { class: "wk-x" }, h("b", null, "Skip: "), W.skip) : null,
+        W.wander ? h("p", { class: "wk-x" }, h("b", null, "Good for wandering: "), W.wander) : null]);
+    }
+    function load() {
+      box.replaceChildren(h("div", { class: "wk-h" }, h("h3", null, title)), guSkel(3));
+      ask().then(show, function (e) { GU.err[key] = e; bad(e); });
+    }
+    function bad(e) {
+      box.replaceChildren(h("div", { class: "wk-h" }, h("h3", null, title)), h("p", { class: "wk-x" }, guErrText(e)),
+        h("button", { type: "button", class: "gu-btn alt", onclick: function () { delete GU.err[key]; load(); } }, ic("refresh"), "Try again"));
+    }
+    var W = guGet("wt-wlk", key);
+    if (W) show(W); else if (GU.err[key]) bad(GU.err[key]); else load();
+    return box;
+  }
+  /* the first spot of a walk, under its stop in Day by day, once the walk is on the phone */
+  function walkStart(W) { var a = walkSteps(W)[0]; return a ? "Start at " + a.name : ""; }
+  function walkLine(d, i, W) {
+    var el = document.querySelector('.pl-tl[data-date="' + d.date + '"] .pl-s[data-i="' + i + '"] .wk'), t = walkStart(W);
+    if (el && t) { el.textContent = t; el.hidden = false; }
+  }
   function redrawSheet(t, test) {
     var d = $("#sheet"); if (!S.sheet || S.sheet.t !== t || !test(S.sheet) || !d.open) return;
     var sc = d.scrollTop; drawSheet(); d.scrollTop = sc;
@@ -1563,6 +1663,7 @@
     out.push(h("div", { class: "gu-hd", style: "--k:" + k }, h("p", { class: "k" }, [s[0], d.city, fd(d.date)].filter(Boolean).join(" · ")), h("h2", null, s[1]),
       inf && inf.line ? h("p", { class: "ln" }, inf.line) : null, PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null));
     if (s[2]) out.push(h("div", { class: "gu-sec gu-plan", style: "--k:" + k }, h("h3", null, "From your plan"), h("p", null, s[2])));
+    if (inf && walkFits(d, i, inf)) out.push(walkCard(walkKey(d, i), "Where to go", function () { return stopWalk(d, i, inf); }));
     if (inf) {
       out.push(textSec("What it is", inf.about), listSec("What's there", inf.there), listSec("Good to know", inf.tips));
     } else if (err) out.push(h("p", { class: "gu-note" }, guErrText(err)));
@@ -1625,6 +1726,7 @@
     if (!G) out.push(GU.err[key] ? h("p", { class: "gu-note" }, guErrText(GU.err[key])) : h("div", { class: "gu-sec" }, guSkel(3)));
     else {
       out.push(textSec("In short", G.about));
+      out.push(walkCard("wd:" + key, "Where to go first", function () { return destWalk(D); }));
       if (G.there && G.there.length) {
         var hl = h("div", { class: "gu-sec" }, h("h3", null, "What's there"), G.there.map(function (x) {
           var th = h("img", { class: "th", alt: "", hidden: true }), more = h("p", { class: "more" }, x.what);
@@ -4008,6 +4110,7 @@
       var inf = infoAt(guGet("wt-pg", stopsKey(d)), s.i);
       return { label: cut(st[1], 40), text: "A stop in our plan: \"" + cut(st[1], 120) + "\", stop " + (s.i + 1) + " of " + d.stops.length + " on " + fd(d.date) + " " + d.date.slice(0, 4) + " in " + d.city + " (day: " + cut(d.title, 80) + ")" +
         (st[0] ? ", planned for " + cut(st[0], 30) : "") + (st[2] ? ". Our plan note: " + cut(st[2], 300) : "") + (inf && inf.about ? ". About it: " + cut(inf.about, 400) : "") +
+        (function (w) { return w.length ? ". The walk the app suggests here: " + w.map(function (x, j) { return (j + 1) + ". " + cut(x.name, 60); }).join("; ") : ""; })(walkSteps(guGet("wt-wlk", walkKey(d, s.i)))) +
         ". The stops before and after: " + d.stops.map(function (x, j) { return (j + 1) + ". " + cut(x[1], 50); }).join("; ") + "." };
     }
     if (s.t === "dest") {
@@ -5878,7 +5981,7 @@
     if (days.length) out.push([!!wxOk, wxOk ? "Weather saved " + agoText(Math.min.apply(null, Object.keys(WX.by).map(function (c) { return WX.by[c].at; }))) : "No weather saved yet"]);
     out.push([!!FX.rates, FX.rates ? "Exchange rates saved " + agoText(FX.at) : "No exchange rates saved yet"]);
     var ad = aheadDays();
-    if (ad.length) { var aok = aheadOk(), nm = ad.length > 1 ? "Today's and tomorrow's" : "Today's"; out.push([aok, aok ? nm + " stops, pictures and map pins saved " + agoText(AHEAD.done.at) : nm + " stops and pictures save by themselves when there's signal"]); }
+    if (ad.length) { var aok = aheadOk(), nm = ad.length > 1 ? "Today's and tomorrow's" : "Today's"; out.push([aok, aok ? nm + " stops, walks, pictures and map pins saved " + agoText(AHEAD.done.at) : nm + " stops and pictures save by themselves when there's signal"]); }
     var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
     if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Tools > Taxi cards"]);
     return out;
