@@ -553,7 +553,7 @@
 
   /* ---------- Today ---------- */
   function viewToday() {
-    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, left = [], right = [], sub;
+    var dln = null, P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, left = [], right = [], sub;
     var next = movesFrom(P.iso)[0];
     if (P.phase === "before") sub = plural(-P.day, "day", "days") + " until " + stops()[0].label + ", " + fd(T.start);
     else if (P.phase === "during") sub = "Day " + (P.day + 1) + " of " + (P.N + 1) + ", " + fd(P.iso);
@@ -592,9 +592,10 @@
         nowPlanEl(),
         ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null,
         nowTools(ch)));
+      dln = dayLineEl(); if (dln) out.push(dln);
     }
 
-    var pf = planFeature(P.iso || toIso(today())); if (pf) out.push(pf);
+    var pf = planFeature(P.iso || toIso(today()), !!dln); if (pf) out.push(pf);
 
     var all = todos(), open = all.filter(function (t) { return !t.done; }), soon = toIso(addDays(P.now, 14));
     var focus = open.filter(function (t) { return t.due && t.due <= soon; });
@@ -937,6 +938,144 @@
     var n = nowPlanEl(); if (n) el.replaceWith(n); else el.remove();
   }, 30000);
   function planDay(iso) { return planDays().filter(function (d) { return d.date === iso; })[0] || null; }
+  /* ---------- Today's whole day as a timeline with a live "now" line (Dec 16 2026, Bob: "automatically go down to that spot
+     where one is at when I open today ... with like a nice bar it shows where we are at, where we should be at right now").
+     Opening Today (and coming back to the app) fills the line down to the clock and glides the page to it. ---------- */
+  function dlCss() {
+    if (document.getElementById("dl-css")) return;
+    var st = document.createElement("style"); st.id = "dl-css";
+    st.textContent = [
+      ".dl{margin:14px 0 4px;border-radius:22px;background:var(--card);padding:16px 16px 8px;box-shadow:0 1px 2px rgba(0,0,0,.04)}",
+      ".dl{--nowc:#E4572E}",
+      ".dl-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 6px}",
+      ".dl-k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sec)}",
+      ".dl-t{font:600 13px/1.3 inherit;color:var(--sec);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}",
+      ".dl-wrap{position:relative}",
+      ".dl-rail,.dl-fill{position:absolute;left:61px;width:2px;border-radius:2px;top:0}",
+      ".dl-rail{bottom:0;background:var(--sep)}",
+      ".dl-fill{height:0;background:linear-gradient(to bottom,color-mix(in srgb,var(--nowc) 30%,transparent),var(--nowc));transition:height 1.1s cubic-bezier(.22,1,.36,1)}",
+      ".dl-list{list-style:none;margin:0;padding:0;position:relative}",
+      ".dl-s{display:grid;grid-template-columns:48px 14px 1fr;gap:0 12px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .5s ease}",
+      ".dl-s .t{font:600 14px/1.35 inherit;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink2,var(--ink))}",
+      ".dl-s .d{width:10px;height:10px;margin:4px 0 0 2px;border-radius:50%;background:var(--card);border:2px solid var(--k,var(--ter));box-sizing:border-box;position:relative;z-index:1;transition:background .4s ease,transform .4s ease}",
+      ".dl-s .n{min-width:0;font:600 15px/1.35 inherit}",
+      ".dl-s .n small{display:block;margin-top:1px;font-weight:500;font-size:12.5px;color:var(--sec)}",
+      ".dl-s.past{opacity:.42}",
+      ".dl-s.past .d{background:var(--k,var(--ter))}",
+      ".dl-s.cur .d{background:var(--nowc);border-color:var(--nowc);transform:scale(1.25)}",
+      ".dl-s.cur .t,.dl-s.cur .n{color:var(--nowc)}",
+      ".dl-s:active .n{opacity:.6}",
+      ".dl-now{position:absolute;left:40px;right:0;height:0;top:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .45s ease .55s}",
+      ".dl-now::before{content:'';position:absolute;left:28px;right:0;top:-1px;height:2px;border-radius:2px;background:linear-gradient(to right,var(--nowc),color-mix(in srgb,var(--nowc) 0%,transparent));transform-origin:left;transform:scaleX(0);transition:transform .8s cubic-bezier(.22,1,.36,1) .6s}",
+      ".dl-now i{position:absolute;left:17px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--nowc);box-shadow:0 0 0 3px color-mix(in srgb,var(--nowc) 22%,transparent)}",
+      ".dl-now b{position:absolute;right:0;top:-11px;font:700 11.5px/1 inherit;font-variant-numeric:tabular-nums;color:#fff;background:var(--nowc);padding:5px 8px;border-radius:999px;box-shadow:0 2px 8px color-mix(in srgb,var(--nowc) 35%,transparent);transform:translateY(4px);transition:transform .5s cubic-bezier(.22,1,.36,1) .7s}",
+      ".dl.on .dl-now{opacity:1}.dl.on .dl-now::before{transform:scaleX(1)}.dl.on .dl-now b{transform:none}",
+      "@media (prefers-reduced-motion:no-preference){.dl.on .dl-now i::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--nowc);animation:dlping 2.6s ease-out 1.3s infinite}@keyframes dlping{from{transform:scale(1);opacity:.55}to{transform:scale(2.8);opacity:0}}}",
+      ".dl-q .dl-fill,.dl-q .dl-now,.dl-q .dl-now::before,.dl-q .dl-now b,.dl-q .dl-s,.dl-q .dl-s .d{transition:none!important}",
+      "@media (prefers-reduced-motion:reduce){.dl-fill,.dl-now,.dl-now::before,.dl-now b,.dl-s{transition:none}}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+  function dlDay() {
+    var iso = toIso(today()), d = planDay(iso); if (!d || !d.stops || !d.stops.length) return null;
+    var c = chapter(d.ch), t = clock(c && c.tz ? c.tz : "Asia/Tokyo"); if (!t) return null;
+    return { d: d, t: t };
+  }
+  function dayLineEl() {
+    var x = dlDay(); if (!x) return null;
+    dlCss();
+    var d = x.d, last = "";
+    var rows = d.stops.map(function (s, i) {
+      var hm = hmN(s[0]); if (hm) last = hm;
+      return h("li", { class: "dl-s", "data-t": hm || last, "data-has": hm ? "1" : null, style: "--k:" + (PLAN_K[s[3]] || "var(--ter)"), role: "button", tabindex: "0",
+        "aria-label": (s[0] ? s[0] + ", " : "") + s[1] + ", details",
+        onclick: function () { openStop(d.date, i); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStop(d.date, i); } } },
+        h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), PLAN_TAG[s[3]] && s[3] !== "travel" ? h("small", null, PLAN_TAG[s[3]]) : null));
+    });
+    return h("section", { class: "dl", id: "dayline", "data-anchor": "dayline", "data-ch": d.ch },
+      h("div", { class: "dl-h" }, h("span", { class: "dl-k" }, "Today's plan"), h("span", { class: "dl-t" }, d.title || d.city || "")),
+      h("div", { class: "dl-wrap" }, h("i", { class: "dl-rail" }), h("i", { class: "dl-fill" }),
+        h("div", { class: "dl-now", "aria-hidden": "true" }, h("i"), h("b", null, x.t)),
+        h("ol", { class: "dl-list" }, rows)));
+  }
+  /* where the clock sits on the line, in px from the top of the list; marks the stops already behind you */
+  function dlPlace(sec) {
+    var x = dlDay(); if (!x || !sec) return null;
+    var nowM = hmMin(x.t), rows = Array.prototype.slice.call(sec.querySelectorAll(".dl-s")); if (!rows.length) return null;
+    var timed = rows.filter(function (r) { return r.getAttribute("data-has"); });
+    var cur = null, nxt = null;
+    timed.forEach(function (r) { if (hmMin(r.getAttribute("data-t")) <= nowM) cur = r; else if (!nxt) nxt = r; });
+    function dotY(r) { return r.offsetTop + 15; }
+    var y;
+    if (!cur) y = Math.max(4, dotY(nxt || rows[0]) - 16);
+    else if (!nxt) y = Math.min(dotY(rows[rows.length - 1]) + 22, sec.querySelector(".dl-list").offsetHeight - 2);
+    else {
+      var a = hmMin(cur.getAttribute("data-t")), b = hmMin(nxt.getAttribute("data-t")), f = b > a ? Math.min(1, Math.max(0, (nowM - a) / (b - a))) : 0;
+      y = dotY(cur) + (dotY(nxt) - dotY(cur)) * f;
+    }
+    var ci = cur ? rows.indexOf(cur) : -1, ni = nxt ? rows.indexOf(nxt) : rows.length;
+    rows.forEach(function (r, i) {
+      // the stop you're at stays bright, together with untimed lines that belong to it; earlier ones fade
+      var isCur = cur && i >= ci && i < ni, past = cur && i < ci;
+      if (r.classList.contains("cur") !== !!isCur) r.classList.toggle("cur", !!isCur);
+      if (r.classList.contains("past") !== !!past) r.classList.toggle("past", !!past);
+    });
+    var now = sec.querySelector(".dl-now"), fill = sec.querySelector(".dl-fill"), b2 = now.querySelector("b");
+    now.style.top = y.toFixed(1) + "px"; fill.style.height = y.toFixed(1) + "px"; if (b2.textContent !== x.t) b2.textContent = x.t;
+    return y;
+  }
+  /* the page glides to the now line: eased, cancelled by any touch, scroll wheel or key */
+  var DL = { raf: 0, stop: null, hiddenAt: 0, pending: 0 };
+  function dlGlide(to) {
+    var y0 = window.scrollY, dist = to - y0; if (Math.abs(dist) < 6) return;
+    if (CALM) { window.scrollTo(0, to); return; }
+    var dur = Math.max(650, Math.min(1300, 420 + Math.abs(dist) * .55)), t0 = 0;
+    function ease(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+    function stop() { cancelAnimationFrame(DL.raf); DL.raf = 0; ["touchstart", "wheel", "keydown", "mousedown"].forEach(function (e) { window.removeEventListener(e, stop, true); }); DL.stop = null; }
+    if (DL.stop) DL.stop();
+    ["touchstart", "wheel", "keydown", "mousedown"].forEach(function (e) { window.addEventListener(e, stop, { capture: true, passive: true }); });
+    DL.stop = stop;
+    DL.raf = requestAnimationFrame(function step(ts) {
+      if (!t0) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      window.scrollTo(0, y0 + dist * ease(p));
+      if (p < 1) DL.raf = requestAnimationFrame(step); else stop();
+    });
+  }
+  /* run on opening Today: the line fills down to now, the now bar draws in, and the page moves so it sits a bit above the middle */
+  /* a quiet redraw (new data, a plan change) puts the now line straight back, with no animation and no scrolling */
+  function dlSettle() {
+    if (DL.pending || S.view !== "today") return;
+    var sec = document.getElementById("dayline"); if (!sec || sec.classList.contains("on")) return;
+    sec.classList.add("dl-q"); dlPlace(sec); sec.classList.add("on"); void sec.offsetHeight;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sec.classList.remove("dl-q"); }); });
+  }
+  function dayLineIntro(wait) {
+    DL.pending = (DL.pending || 0) + 1;
+    setTimeout(function () {
+      DL.pending--;
+      if (S.view !== "today" || document.hidden || ($("#sheet") && $("#sheet").open)) return;
+      var sec = document.getElementById("dayline"); if (!sec) return;
+      var fill = sec.querySelector(".dl-fill");
+      sec.classList.remove("on"); fill.style.transition = "none"; fill.style.height = "0px"; void fill.offsetHeight; fill.style.transition = "";
+      requestAnimationFrame(function () {
+        var y = dlPlace(sec); if (y == null) return;
+        sec.classList.add("on");
+        var list = sec.querySelector(".dl-list"), abs = list.getBoundingClientRect().top + window.scrollY + y;
+        var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        dlGlide(Math.max(0, Math.min(max, abs - window.innerHeight * .42)));
+      });
+    }, wait == null ? 260 : wait);
+  }
+  setInterval(function () {
+    if (document.hidden || S.view !== "today") return;
+    var sec = document.getElementById("dayline"); if (sec && sec.classList.contains("on")) dlPlace(sec);
+  }, 30000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { DL.hiddenAt = Date.now(); return; }
+    // back in the app after a while: show where you are again
+    if (DL.hiddenAt && Date.now() - DL.hiddenAt > 45000 && S.view === "today") dayLineIntro(500);
+  });
   function planPick() {
     var days = planDays(); if (!days.length) return null;
     if (S.planDay && planDay(S.planDay)) return planDay(S.planDay);
@@ -1039,7 +1178,7 @@
     return out;
   }
   /* Day by day, up front: today's (or the first) planned day with its next stops and a strip of the days ahead. */
-  function planFeature(iso) {
+  function planFeature(iso, lined) {
     var days = planDays(); if (!days.length) return null;
     planCss();
     var d = planDay(iso), cur = d || (iso < days[0].date ? days[0] : days.filter(function (x) { return x.date > iso; })[0]);
@@ -1052,7 +1191,7 @@
       h("button", { class: "pf-top", type: "button", onclick: function () { open(cur.date); } },
         h("span", { class: "pf-k" }, ic("route"), d ? "Today in " + cur.city : (iso < days[0].date ? "Day by day starts " : "Next planned day, ") + fd(cur.date)),
         h("span", { class: "pf-t" }, cur.title),
-        h("span", { class: "pf-tl" }, stops.slice(0, 4).map(function (s) { return h("span", null, h("b", null, s[0] || "·"), h("span", null, s[1])); })),
+        d && lined ? null : h("span", { class: "pf-tl" }, stops.slice(0, 4).map(function (s) { return h("span", null, h("b", null, s[0] || "·"), h("span", null, s[1])); })),
         h("span", { class: "pf-go" }, d ? "Open today's plan" : "Open the day", ic("right"))),
       h("div", { class: "pl-strip pf-strip", role: "group", "aria-label": "Days" }, ahead.map(function (x) {
         var dt = pd(x.date);
@@ -4411,6 +4550,7 @@
         put(view, VIEWFN[S.view]());
         if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
       }
+      if (S.view === "today") requestAnimationFrame(dlSettle);
     }
     if (S.sheet) { if (typing(a) && $("#sheet").contains(a)) S.sheetDirty = true; else { S.sheetDirty = false; drawSheet(); } }
     drawNav();
@@ -4543,6 +4683,7 @@
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // no view transition here: snapshotting the whole page made every tab switch stutter on iPhone. A light fade instead.
     paint(true, true);
+    if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
     if (changed) {
       window.scrollTo(0, S.restoreY || 0);
       var view = $("#view");
