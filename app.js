@@ -589,6 +589,7 @@
         h("p", { class: "k" }, seg && seg.tz ? clock(seg.tz) + " here, " + clock("Australia/Sydney") + " in Sydney" : fd(P.iso)),
         h("p", { class: "city" }, seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS || "Going home")),
         h("p", { class: "s" }, stayIt ? stayIt.title + ", night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : (PR ? "Last day of the trip together." : "Flying home to Sydney.")),
+        nowPlanEl(),
         ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null,
         nowTools(ch)));
     }
@@ -854,7 +855,87 @@
     document.head.appendChild(st);
   }
   var PLAN_K = { booked: "var(--accent,#0F8A55)", food: "var(--orange,#FF9500)", sight: "#2F7FD8", travel: "#7A8B83", night: "#8E5BD8", optional: "var(--ter)", todo: "var(--red,#FF3B30)" };
-  function planDays() { return (T.plan && T.plan.days) || []; }
+  /* ---------- day plan changes on the road (Dec 16 2026, Bob arriving in Nara: "update the apps plan taking that into
+     consideration and also always show were we should be based on the time it is atm") ----------
+     A change to one day lives in Supabase (table plan_patch), never in this public code, so it reaches both phones without
+     rebuilding the trip vault. The vault's stops before "from" and from "to" on stay, the ones in between (and earlier ones
+     whose name matches "drop") go, and the new stops take their place. Saved on the phone, so it shows offline. */
+  var PPATCH = { map: {}, at: 0, v: 0 };
+  try { var pp0 = JSON.parse(localStorage.getItem("wt-plan") || "null"); if (pp0 && pp0.map && typeof pp0.map === "object") PPATCH.map = pp0.map; } catch (e) { /* ignore */ }
+  function ppPull(c) {
+    if (Date.now() - PPATCH.at < 120000) return;
+    PPATCH.at = Date.now();
+    supaRpc(c, "plan_patch_pull", { p_key: c.key }).then(function (rows) {
+      var next = {};
+      (rows || []).slice(0, 120).forEach(function (r) { if (r && /^\d{4}-\d{2}-\d{2}$/.test(str(r.day)) && r.patch && typeof r.patch === "object") next[r.day] = r.patch; });
+      if (JSON.stringify(next) === JSON.stringify(PPATCH.map)) return;
+      PPATCH.map = next; PPATCH.v++;
+      try { localStorage.setItem("wt-plan", JSON.stringify({ map: next })); } catch (e) { /* ignore */ }
+      if (!typing(document.activeElement) && (S.view === "today" || S.view === "trip" || S.view === "plan")) paint();
+    }, function () { PPATCH.at = 0; /* changes are optional */ });
+  }
+  function hmN(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(str(t).trim()); return m && +m[1] < 24 ? (m[1].length < 2 ? "0" : "") + m[1] + ":" + m[2] : ""; }
+  function hmMin(t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }
+  function ppApply(d, p) {
+    var from = hmN(p.from) || "00:00", to = hmN(p.to) || "24:00", re = null, before = [], after = [], phase = "b";
+    try { if (p.drop) re = new RegExp(String(p.drop).slice(0, 300), "i"); } catch (e) { re = null; }
+    var add = (Array.isArray(p.stops) ? p.stops : []).filter(function (x) { return Array.isArray(x) && typeof x[1] === "string" && x[1]; }).slice(0, 30)
+      .map(function (x) { return [hmN(x[0]) || str(x[0]).slice(0, 12), x[1].slice(0, 120), str(x[2]).slice(0, 600), PLAN_K[x[3]] ? x[3] : "sight"]; });
+    (d.stops || []).forEach(function (x) {
+      var t = hmN(x[0]);
+      if (t) phase = t < from ? "b" : t < to ? "in" : "a";
+      if (phase === "in" || (phase === "b" && re && re.test(str(x[1])))) return;
+      (phase === "a" ? after : before).push(x);
+    });
+    var o = {}, k; for (k in d) o[k] = d[k];
+    o.stops = before.concat(add, after); o.patched = true;
+    if (p.title) o.title = str(p.title).slice(0, 120);
+    return o;
+  }
+  var PDC = { v: -1, src: null, days: [] };
+  function planDays() {
+    var raw = (T.plan && T.plan.days) || [];
+    if (PDC.v === PPATCH.v && PDC.src === raw) return PDC.days;
+    PDC = { v: PPATCH.v, src: raw, days: raw.map(function (d) { var p = PPATCH.map[d.date]; try { return p ? ppApply(d, p) : d; } catch (e) { return d; } }) };
+    return PDC.days;
+  }
+  /* where you should be right now: the stop the clock is in, how long until the next one, and the way there */
+  function npCut(x, n) { x = str(x).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; }
+  function inTime(m) { m = Math.max(1, Math.round(m)); var hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + " h" + (mm ? " " + mm + " min" : "") : mm + " min"; }
+  function nowPlanEl() {
+    var iso = toIso(today()), d = planDay(iso); if (!d) return null;
+    var c = chapter(d.ch), t = clock(c && c.tz ? c.tz : "Asia/Tokyo"); if (!t) return null;
+    var timed = []; d.stops.forEach(function (x, i) { var hm = hmN(x[0]); if (hm) timed.push({ t: hm, i: i, s: x }); });
+    if (!timed.length) return null;
+    var cur = null, nxt = null; timed.forEach(function (x) { if (x.t <= t) cur = x; else if (!nxt) nxt = x; });
+    var nowM = hmMin(t), kids = [];
+    function row(lbl, date, x, sub, trail, live) {
+      return h("button", { type: "button", class: "np-row" + (live ? " live" : ""), "aria-label": lbl + ": " + x.s[1] + (sub ? ", " + sub : "") + ", details", onclick: function () { openStop(date, x.i); } },
+        h("span", { class: "np-l" }, lbl), h("span", { class: "np-m" }, h("b", null, npCut(x.s[1], 70)), sub ? h("small", null, sub) : null), trail ? h("span", { class: "np-t" }, trail) : null);
+    }
+    if (cur) {
+      kids.push(row("Now", d.date, cur, nxt ? "Until " + nxt.t : "Last stop on today's plan", cur.t, true));
+      if (nxt) { var a = hmMin(cur.t), b = hmMin(nxt.t), pc = b > a ? Math.min(100, Math.max(2, (nowM - a) / (b - a) * 100)) : 100; kids.push(h("div", { class: "np-bar", "aria-hidden": "true" }, h("i", { style: "width:" + pc.toFixed(1) + "%" }))); }
+    } else kids.push(h("p", { class: "np-free" }, "Free until " + nxt.t + "."));
+    if (nxt) kids.push(row("Next", d.date, nxt, "In " + inTime(hmMin(nxt.t) - nowM), nxt.t));
+    else {
+      var d2 = planDay(toIso(addDays(today(), 1))), f = null;
+      if (d2) d2.stops.some(function (x, i) { var hm = hmN(x[0]); if (hm) { f = { t: hm, i: i, s: x }; return true; } return false; });
+      if (f) kids.push(row("Tomorrow", d2.date, f, d2.city, f.t));
+    }
+    // directions to the next real place, not to a train or a walk
+    var go = null, u = "", from = nxt ? nxt.i : cur ? cur.i : 0;
+    for (var j = from; j < d.stops.length && !u; j++) if (d.stops[j][3] !== "travel") { u = stopDir(d, j); if (u) go = { i: j, s: d.stops[j] }; }
+    return h("div", { class: "np", id: "nowplan" },
+      h("p", { class: "np-h" }, h("span", null, "Where you should be"), h("span", { class: "np-c" }, t)),
+      kids,
+      u ? h("a", { class: "np-go", href: u, target: "_blank", rel: "noopener" }, ic("route"), h("span", null, "Directions to " + npCut(str(go.s[1]).replace(/^(check in at|walk back to|walk to|arrive at)\s+/i, ""), 40))) : null);
+  }
+  setInterval(function () {
+    if (document.hidden || S.view !== "today") return;
+    var el = document.getElementById("nowplan"); if (!el) return;
+    var n = nowPlanEl(); if (n) el.replaceWith(n); else el.remove();
+  }, 30000);
   function planDay(iso) { return planDays().filter(function (d) { return d.date === iso; })[0] || null; }
   function planPick() {
     var days = planDays(); if (!days.length) return null;
@@ -2163,7 +2244,7 @@
       if (ch === true) paint();
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
-      if (sb) { inboxPull(sb); notesPull(sb); tinfoPull(sb); rcUpload(sb); }
+      if (sb) { inboxPull(sb); notesPull(sb); tinfoPull(sb); ppPull(sb); rcUpload(sb); }
       SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
@@ -3558,6 +3639,7 @@
       today: { date: P.iso, weekday: WD[P.now.getDay()], phase: P.phase,
         dayOfTrip: P.phase === "during" ? P.day + 1 : null, sleepingTonight: seg ? (seg.ch === "air" ? "on a plane" : seg.label) : null },
       trip: { start: T.start, end: T.end, endNote: T.endNote, totalNights: P.N },
+      todaysPlan: (function () { var d = planDay(toIso(today())); if (!d) return undefined; var c = chapter(d.ch); return { city: d.city, title: d.title, timeNowThere: clock(c && c.tz ? c.tz : "Asia/Tokyo"), stops: d.stops.map(function (x) { return [x[0], x[1], x[2]].filter(Boolean).join(" | ").slice(0, 400); }) }; })(),
       nights: segments().map(function (s) { return { place: s.ch === "air" ? "Overnight flight" : s.label, from: s.from, to: s.to, nights: s.n, stayItem: s.item }; }),
       bookings: items().map(slim),
       tasks: todos().map(function (x) { return { id: x.id, text: x.text, due: x.due, done: x.done, who: x.who, note: x.note || undefined, booking: x.item }; }),
