@@ -968,34 +968,49 @@
     if (document.getElementById("dl-css")) return;
     var st = document.createElement("style"); st.id = "dl-css";
     st.textContent = [
-      ".dl{margin:14px 0 4px;border-radius:22px;background:var(--card);padding:16px 16px 8px;box-shadow:0 1px 2px rgba(0,0,0,.04)}",
-      ".dl{--nowc:#E4572E}",
-      ".dl-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 6px}",
-      ".dl-k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--sec)}",
-      ".dl-t{font:600 13px/1.3 inherit;color:var(--sec);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}",
+      /* 2.31: calmer, more refined. One font, clear time and title, soft tinted tags, quiet map buttons; the clock sits in the header so nothing covers a row */
+      ".dl{--nowc:#E4572E;margin:14px 0 4px;border-radius:24px;background:var(--card);padding:18px 16px 10px;box-shadow:0 1px 2px rgba(16,20,40,.04),0 8px 24px -12px rgba(16,20,40,.10)}",
+      ".dl-h{margin:0 2px 12px}",
+      ".dl-hl{display:flex;align-items:center;justify-content:space-between;gap:10px}",
+      ".dl-k{font:700 11.5px/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--sec)}",
+      ".dl-clk{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;background:color-mix(in srgb,var(--nowc) 11%,transparent);color:var(--nowc);font:700 12.5px/1 var(--font);font-variant-numeric:tabular-nums}",
+      ".dl-clk i{width:6px;height:6px;border-radius:50%;background:var(--nowc)}",
+      ".dl-t{display:block;margin-top:6px;font:650 19px/1.25 var(--font);letter-spacing:-.015em;color:var(--ink)}",
       ".dl-wrap{position:relative}",
-      ".dl-rail,.dl-fill{position:absolute;left:61px;width:2px;border-radius:2px;top:0}",
-      ".dl-rail{bottom:0;background:var(--sep)}",
-      ".dl-fill{height:0;background:linear-gradient(to bottom,color-mix(in srgb,var(--nowc) 30%,transparent),var(--nowc));transition:height 1.1s cubic-bezier(.22,1,.36,1)}",
+      ".dl-rail,.dl-fill{position:absolute;left:63px;width:2px;border-radius:2px;top:0}",
+      ".dl-rail{bottom:0;background:color-mix(in srgb,var(--ink) 9%,transparent)}",
+      ".dl-fill{height:0;background:linear-gradient(to bottom,color-mix(in srgb,var(--nowc) 25%,transparent),var(--nowc));transition:height 1.1s cubic-bezier(.22,1,.36,1)}",
       ".dl-list{list-style:none;margin:0;padding:0;position:relative}",
-      ".dl-s{display:grid;grid-template-columns:48px 14px 1fr auto;align-items:start;gap:0 12px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .5s ease}",
-      ".dl-s .t{font:600 14px/1.35 inherit;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink2,var(--ink))}",
-      ".dl-s .d{width:10px;height:10px;margin:4px 0 0 2px;border-radius:50%;background:var(--card);border:2px solid var(--k,var(--ter));box-sizing:border-box;position:relative;z-index:1;transition:background .4s ease,transform .4s ease}",
-      ".dl-s .n{min-width:0;font:600 15px/1.35 inherit}",
-      ".dl-s .n small{display:block;margin-top:1px;font-weight:500;font-size:12.5px;color:var(--sec)}",
-      ".dl-s.past{opacity:.42}",
-      ".dl-s.past .d{background:var(--k,var(--ter))}",
-      ".dl-s.cur .d{background:var(--nowc);border-color:var(--nowc);transform:scale(1.25)}",
-      ".dl-s.cur .t,.dl-s.cur .n{color:var(--nowc)}",
+      ".dl-s{display:grid;grid-template-columns:46px 12px minmax(0,1fr) auto;align-items:start;gap:0 12px;padding:11px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:16px;transition:background-color .4s ease}",
+      ".dl-s .t{font:600 13px/20px var(--font);font-variant-numeric:tabular-nums;text-align:right;color:var(--sec);letter-spacing:-.01em}",
+      ".dl-s .t::after{display:block;margin-top:1px;font:700 9.5px/1.2 var(--font);letter-spacing:.07em;text-transform:uppercase}",
+      ".dl-s .d{width:10px;height:10px;margin:5px 1px 0;border-radius:50%;background:var(--k,var(--ter));box-shadow:0 0 0 3px var(--card);box-sizing:border-box;position:relative;z-index:1;transition:background .4s ease,transform .4s ease}",
+      ".dl-s .n{min-width:0;font:600 15.5px/20px var(--font);letter-spacing:-.012em;color:var(--ink)}",
+      ".dl-s .n small{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;font:600 11px/1.4 var(--font);letter-spacing:.01em;color:color-mix(in srgb,var(--k,var(--sec)) 72%,var(--ink));background:color-mix(in srgb,var(--k,var(--ter)) 13%,transparent)}",
+      ".dl .dl-s .gm{width:28px;height:28px;margin-top:-4px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:none}",
+      ".dl .dl-s .gm svg{width:15px;height:15px}",
+      /* behind you: greyed text, not a washed out row */
+      ".dl-s.past .t{color:var(--ter)}",
+      ".dl-s.past .n{color:var(--sec);font-weight:500}",
+      ".dl-s.past .n small{color:var(--ter);background:color-mix(in srgb,var(--ink) 5%,transparent)}",
+      ".dl-s.past .d{background:color-mix(in srgb,var(--k,var(--ter)) 45%,var(--card))}",
+      ".dl .dl-s.past .gm{filter:grayscale(1);opacity:.55}",
+      /* where you are now: a soft tinted row, NOW under its time */
+      ".dl-s.cur{background:color-mix(in srgb,var(--nowc) 7%,transparent);margin:0 -8px;padding:11px 8px}",
+      ".dl-s.cur .d{background:var(--nowc);transform:scale(1.2);box-shadow:0 0 0 3px var(--card),0 0 0 5px color-mix(in srgb,var(--nowc) 22%,transparent)}",
+      ".dl-s.cur .n{color:var(--ink)}",
+      ".dl-s.cur[data-has] .t{color:var(--nowc)}.dl-s.cur[data-has] .t::after{content:'Now';color:var(--nowc)}",
+      /* the next stop: NEXT under its time */
+      ".dl-s.nxt .t{color:var(--ink)}.dl-s.nxt .t::after{content:'Next';color:var(--sec)}",
       ".dl-s:active .n{opacity:.6}",
-      ".dl-now{position:absolute;left:40px;right:0;height:0;top:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .45s ease .55s}",
-      ".dl-now::before{content:'';position:absolute;left:28px;right:0;top:-1px;height:2px;border-radius:2px;background:linear-gradient(to right,var(--nowc),color-mix(in srgb,var(--nowc) 0%,transparent));transform-origin:left;transform:scaleX(0);transition:transform .8s cubic-bezier(.22,1,.36,1) .6s}",
-      ".dl-now i{position:absolute;left:17px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--nowc);box-shadow:0 0 0 3px color-mix(in srgb,var(--nowc) 22%,transparent)}",
-      ".dl-now b{position:absolute;right:0;top:-11px;font:700 11.5px/1 inherit;font-variant-numeric:tabular-nums;color:#fff;background:var(--nowc);padding:5px 8px;border-radius:999px;box-shadow:0 2px 8px color-mix(in srgb,var(--nowc) 35%,transparent);transform:translateY(4px);transition:transform .5s cubic-bezier(.22,1,.36,1) .7s}",
-      ".dl.on .dl-now{opacity:1}.dl.on .dl-now::before{transform:scaleX(1)}.dl.on .dl-now b{transform:none}",
-      "@media (prefers-reduced-motion:no-preference){.dl.on .dl-now i::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--nowc);animation:dlping 2.6s ease-out 1.3s infinite}@keyframes dlping{from{transform:scale(1);opacity:.55}to{transform:scale(2.8);opacity:0}}}",
-      ".dl-q .dl-fill,.dl-q .dl-now,.dl-q .dl-now::before,.dl-q .dl-now b,.dl-q .dl-s,.dl-q .dl-s .d{transition:none!important}",
-      "@media (prefers-reduced-motion:reduce){.dl-fill,.dl-now,.dl-now::before,.dl-now b,.dl-s{transition:none}}"
+      /* the clock on the line: a dot on the rail and a short fading stroke, never over a row's words or buttons */
+      ".dl-now{position:absolute;left:0;right:0;height:0;top:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .45s ease .55s}",
+      ".dl-now::before{content:'';position:absolute;left:64px;width:30px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(to right,var(--nowc),color-mix(in srgb,var(--nowc) 0%,transparent));transform-origin:left;transform:scaleX(0);transition:transform .8s cubic-bezier(.22,1,.36,1) .6s}",
+      ".dl-now i{position:absolute;left:58px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--nowc);box-shadow:0 0 0 3px var(--card),0 0 0 6px color-mix(in srgb,var(--nowc) 18%,transparent)}",
+      ".dl.on .dl-now{opacity:1}.dl.on .dl-now::before{transform:scaleX(1)}",
+      "@media (prefers-reduced-motion:no-preference){.dl.on .dl-now i::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--nowc);animation:dlping 2.6s ease-out 1.3s infinite}@keyframes dlping{from{transform:scale(1);opacity:.5}to{transform:scale(2.6);opacity:0}}}",
+      ".dl-q .dl-fill,.dl-q .dl-now,.dl-q .dl-now::before,.dl-q .dl-s,.dl-q .dl-s .d{transition:none!important}",
+      "@media (prefers-reduced-motion:reduce){.dl-fill,.dl-now,.dl-now::before,.dl-s{transition:none}}"
     ].join("\n");
     document.head.appendChild(st);
   }
@@ -1016,9 +1031,10 @@
         h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), PLAN_TAG[s[3]] && s[3] !== "travel" ? h("small", null, PLAN_TAG[s[3]]) : null), stopGm(d, i) || h("span"));
     });
     return h("section", { class: "dl", id: "dayline", "data-anchor": "dayline", "data-ch": d.ch },
-      h("div", { class: "dl-h" }, h("span", { class: "dl-k" }, "Today's plan"), h("span", { class: "dl-t" }, d.title || d.city || "")),
+      h("div", { class: "dl-h" }, h("div", { class: "dl-hl" }, h("span", { class: "dl-k" }, "Today's plan"), h("span", { class: "dl-clk", "aria-label": "Time now" }, h("i"), h("b", null, x.t))),
+        h("span", { class: "dl-t" }, d.title || d.city || "")),
       h("div", { class: "dl-wrap" }, h("i", { class: "dl-rail" }), h("i", { class: "dl-fill" }),
-        h("div", { class: "dl-now", "aria-hidden": "true" }, h("i"), h("b", null, x.t)),
+        h("div", { class: "dl-now", "aria-hidden": "true" }, h("i")),
         h("ol", { class: "dl-list" }, rows)));
   }
   /* where the clock sits on the line, in px from the top of the list; marks the stops already behind you */
@@ -1028,7 +1044,7 @@
     var timed = rows.filter(function (r) { return r.getAttribute("data-has"); });
     var cur = null, nxt = null;
     timed.forEach(function (r) { if (hmMin(r.getAttribute("data-t")) <= nowM) cur = r; else if (!nxt) nxt = r; });
-    function dotY(r) { return r.offsetTop + 15; }
+    function dotY(r) { return r.offsetTop + 21; }
     var y;
     if (!cur) y = Math.max(4, dotY(nxt || rows[0]) - 16);
     else if (!nxt) y = Math.min(dotY(rows[rows.length - 1]) + 22, sec.querySelector(".dl-list").offsetHeight - 2);
@@ -1042,8 +1058,9 @@
       var isCur = cur && i >= ci && i < ni, past = cur && i < ci;
       if (r.classList.contains("cur") !== !!isCur) r.classList.toggle("cur", !!isCur);
       if (r.classList.contains("past") !== !!past) r.classList.toggle("past", !!past);
+      if (r.classList.contains("nxt") !== (r === nxt)) r.classList.toggle("nxt", r === nxt);
     });
-    var now = sec.querySelector(".dl-now"), fill = sec.querySelector(".dl-fill"), b2 = now.querySelector("b");
+    var now = sec.querySelector(".dl-now"), fill = sec.querySelector(".dl-fill"), b2 = sec.querySelector(".dl-clk b");
     now.style.top = y.toFixed(1) + "px"; fill.style.height = y.toFixed(1) + "px"; if (b2.textContent !== x.t) b2.textContent = x.t;
     return y;
   }
