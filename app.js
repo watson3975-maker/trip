@@ -601,15 +601,16 @@
         h("span", { class: "hplace" }, place),
         h("span", { class: "hcount" }, h("b", null, String(bigN)), h("span", null, bigU + (P.phase === "before" ? ", " + fds(T.start) : P.phase === "during" ? (PR ? ", until " : ", home ") + fds(T.end) : "")))),
       strip,
-      h("div", { class: "jlabels" }, T.chapters.map(function (c) { var n = chapterNights(c.id); return h("span", { style: "flex:" + n }, n / NN > .1 ? c.short : ({ korea: "KR", japan: "JP", sa: "ZA", europe: "EU", bali: "ID", vietnam: "VN" })[c.id] || ""); })),
+      h("div", { class: "jlabels" }, T.chapters.map(function (c) { var n = chapterNights(c.id); return h("span", { style: "flex:" + n }, n / NN * (Math.min(720, window.innerWidth) - 84) > c.short.length * 6.3 ? c.short : ({ korea: "KR", japan: "JP", sa: "ZA", europe: "EU", bali: "ID", vietnam: "VN" })[c.id] || ""); })),
       stats)];
 
     if (P.phase === "during") {
       var stayIt = seg && seg.ch !== "air" ? item(seg.item) : null, ch = activeChapter();
       out.push(h("section", { class: "now", "data-anchor": "now", "data-ch": seg && seg.ch !== "air" ? seg.ch : null },
         h("p", { class: "k" }, seg && seg.tz ? clock(seg.tz) + " here, " + clock("Australia/Sydney") + " in Sydney" : fd(P.iso)),
-        h("p", { class: "city" }, seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS || "Going home")),
-        h("p", { class: "s" }, stayIt ? stayIt.title + ", night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : (PR ? "Last day of the trip together." : "Flying home to Sydney.")),
+        // the card above already names the place, so this one leads with where you sleep
+        stayIt ? h("p", { class: "stay" }, stayIt.title) : null,
+        h("p", { class: "s" }, stayIt ? "Night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : seg ? "Overnight flight tonight." : (PR ? "Last day of the trip together." : "Flying home to Sydney.")),
         nowPlanEl(),
         ch ? h("div", { class: "sos" }, h("a", { href: "tel:" + ch.sos[0] }, "Police " + ch.sos[0]), h("a", { href: "tel:" + ch.sos[1] }, "Ambulance " + ch.sos[1]), h("a", { href: "#info" }, "More")) : null,
         nowTools(ch)));
@@ -701,6 +702,7 @@
             h("span", { class: "dn" }, String(d.getDate())), h("i", { class: "dt" + (seg && seg.ch === "air" ? " air" : "") }));
         })));
       }
+      if (!weeks.length) return; // no trip days in this month
       out.appendChild(h("section", { class: "month" }, h("h3", null, MONTH[m[1]] + " " + m[0]),
         h("div", { class: "wk head", "aria-hidden": "true" }, ["M", "T", "W", "T", "F", "S", "S"].map(function (x) { return h("span", null, x); })), weeks));
     });
@@ -1153,8 +1155,8 @@
   function pillSync() {
     var el = $("#pl-pill"); if (!el) return;
     var hd = S.view === "plan" && !topLayer() && document.querySelector("#view .pl-head");
-    var on = !!hd && hd.getBoundingClientRect().bottom < topH() + 4;
-    el.style.top = (topH() + 8) + "px";
+    var th = topH(), on = !!hd && hd.getBoundingClientRect().bottom < th + 4;
+    if (el._top !== th) { el._top = th; el.style.top = (th + 8) + "px"; } // this runs on every scroll step: only touch the page when something changed
     if (on !== el.classList.contains("on")) el.classList.toggle("on", on);
   }
   // centre the chosen day in the day strip by scrolling the strip only, never the page
@@ -1967,6 +1969,7 @@
     if (GU.pts && GU.pts[stopsKey(d) + d.date]) return GU.pts[stopsKey(d) + d.date];
     var st = stayOn(d.date), ready = mapsKey().then(function () { return loadMaps(); });
     var hp = ready.then(function () { return st && (st.map || st.title) ? gPlace(str(st.map || st.title) + ", " + d.city, d.city) : null; });
+    hp.catch(function () { /* the same failure is answered through pr below */ });
     var pr = Promise.all([ready, stopsGuide(d).catch(function () { return null; })]).then(function (r) {
       var G = r[1];
       return Promise.all([pool(d.stops, 6, function (s, i) {
