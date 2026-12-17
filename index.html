@@ -2553,8 +2553,13 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
       radial-gradient(120% 90% at 50% 120%, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0) 55%), rgba(255, 255, 255, .1);
     box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 1), inset 0 -1.5px 2px rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .7),
       inset 0 0 14px rgba(255, 255, 255, .35), 0 0 0 .5px rgba(10, 20, 40, .1), 0 14px 30px -8px rgba(10, 20, 40, .32), 0 2px 6px rgba(10, 20, 40, .1); }
-  #tabs.press a.hot .ic { transform: scale(1.12); transition: transform .35s var(--snap); }
-  #tabs a .ic { transition: transform .35s var(--snap); }
+  /* the tab under the bubble is drawn a little larger, like looking through a lens */
+  #tabs a .ic, #tabs a > span:not(.badge) { transition: transform .35s var(--snap); }
+  #tabs.press a.hot .ic { transform: scale(1.2) translateY(-1px); }
+  #tabs.press a.hot > span:not(.badge) { transform: scale(1.12); }
+  /* a long hold keeps the bubble up: no iPhone link preview, copy menu or text selection on the bar */
+  #tabs, #tabs * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+  #tabs { touch-action: none; }
 }
 :root[data-theme="dark"] #tabs .lens::before { background: rgba(255, 255, 255, .12); box-shadow: none; }
 :root[data-theme="dark"] #tabs .lens::after { background: radial-gradient(90% 70% at 50% 8%, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 62%), rgba(255, 255, 255, .08);
@@ -2576,7 +2581,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 .now .gm { background: rgba(255, 255, 255, .92); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 .sp-line .sp-ways { font-size: 14px; font-weight: 500; color: var(--sec); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 4px 2px; }
 </style>
-<link rel="preload" href="app.js?v=7534e8f9da" as="script">
+<link rel="preload" href="app.js?v=fc397397e7" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2590,7 +2595,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=7534e8f9da"></script>
-<script src="shell.js?v=7534e8f9da"></script>
+<script src="wrapped.js?v=fc397397e7"></script>
+<script src="shell.js?v=fc397397e7"></script>
 </body>
 </html>

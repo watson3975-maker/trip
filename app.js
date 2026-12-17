@@ -4689,6 +4689,10 @@
       eat = true; setTimeout(function () { eat = false; }, 400);
       if (d.a) { lensTo(tabs, d.a, null, d.m); go(d.a); }
     }
+    // holding a tab for a long time must not open the iPhone's link preview or menu, or end the press: the bubble stays until you let go
+    tabs.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    tabs.addEventListener("touchstart", function (e) { if (window.innerWidth < 960 && e.cancelable) e.preventDefault(); }, { passive: false });
+    tabs.addEventListener("dragstart", function (e) { e.preventDefault(); });
     tabs.addEventListener("pointerup", function (e) { end(e, false); });
     tabs.addEventListener("pointercancel", function (e) { end(e, true); });
     // the pointer handler has already opened the tab, so skip the link's own click
