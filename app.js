@@ -4592,6 +4592,37 @@
     if (cur && lens && lens._o === "0") { lensJump(tabs, cur); return; } // coming back from a page with no tab: appear in place
     lensTo(tabs, cur);
   }
+  /* like Apple Podcasts on iOS 26: scrolling down shrinks the bar to a small glass button with only the open tab,
+     scrolling up or tapping it brings the whole bar back */
+  var TB = { mini: false, y: 0, acc: 0, hold: 0 };
+  function tabSize(tabs) {
+    var g = tabGeo(tabs), cur = tabLinks(tabs).filter(function (a) { return a.getAttribute("aria-current") === "page"; })[0];
+    if (!g) return;
+    var st = tabs.style;
+    if (TB.mini && cur) {
+      var t = g.of(cur), mw = 60, gl = Math.max(0, t.l + t.w / 2 - mw / 2), H = tabs.clientHeight, gt = 9;
+      var ic = cur.querySelector(".ic"), icy = ic ? (gt + (H - gt) / 2) - (cur.offsetTop + ic.offsetTop + ic.offsetHeight / 2) : 0;
+      st.setProperty("--gl", gl.toFixed(1) + "px"); st.setProperty("--gw", mw + "px"); st.setProperty("--gt", gt + "px");
+      st.setProperty("--tx", (-gl).toFixed(1) + "px"); st.setProperty("--icy", icy.toFixed(1) + "px");
+    } else {
+      st.setProperty("--gl", "0px"); st.setProperty("--gw", g.cw + "px"); st.setProperty("--gt", "0px"); st.setProperty("--tx", "0px");
+    }
+  }
+  function tabMini(on) {
+    var tabs = $("#tabs"); if (!tabs) return;
+    if (on && (window.innerWidth >= 960 || !tabLinks(tabs).some(function (a) { return a.getAttribute("aria-current") === "page"; }))) on = false;
+    if (TB.mini === on) return;
+    TB.mini = on; tabSize(tabs); tabs.classList.toggle("mini", on);
+  }
+  window.addEventListener("scroll", function () {
+    var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    var y = Math.max(0, Math.min(window.scrollY, max)), d = y - TB.y; TB.y = y;
+    if (DL.raf || Date.now() < TB.hold) { TB.acc = 0; return; } // the app's own scrolling (the glide to now, a page change) leaves the bar alone
+    if (y < 60 || max < 240) { TB.acc = 0; tabMini(false); return; }
+    if (d && (d > 0) !== (TB.acc > 0)) TB.acc = 0;
+    TB.acc += d;
+    if (TB.acc > 40) tabMini(true); else if (TB.acc < -28) tabMini(false);
+  }, { passive: true });
   function glassTabs(tabs, lens) {
     var drag = null, eat = false, raf = 0;
     // tab positions are measured once per touch, so following the finger never reads the layout
@@ -4607,7 +4638,7 @@
     function hot(a) { tabLinks(tabs).forEach(function (b) { if (b.classList.contains("hot") !== (b === a)) b.classList.toggle("hot", b === a); }); }
     function go(a) {
       var to = a.getAttribute("href");
-      if (location.hash === to) { placeLens(tabs); return; }
+      if (location.hash === to) { placeLens(tabs); if (window.scrollY > 4) { TB.hold = Date.now() + 900; window.scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); } return; }
       // the lens glides on the GPU while the new page is drawn
       requestAnimationFrame(function () { requestAnimationFrame(function () { location.hash = to; }); });
     }
@@ -4621,6 +4652,7 @@
     }
     tabs.addEventListener("pointerdown", function (e) {
       if (e.button !== 0 || window.innerWidth >= 960) return;
+      if (TB.mini) { TB.acc = 0; tabMini(false); eat = true; setTimeout(function () { eat = false; }, 500); return; }
       var m = measure(), a = nearest(m, e.clientX - m.left);
       drag = { id: e.pointerId, x0: e.clientX, moved: false, a: a, m: m, x: e.clientX, px: e.clientX, v: 0 };
       try { tabs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -4648,8 +4680,8 @@
     tabs.addEventListener("pointercancel", function (e) { end(e, true); });
     // the pointer handler has already opened the tab, so skip the link's own click
     tabs.addEventListener("click", function (e) { if (eat && e.detail) { e.preventDefault(); eat = false; } }, true);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { tabs._geo = null; placeLens(tabs); });
-    window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { tabs._geo = null; placeLens(tabs); tabSize(tabs); });
+    window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); tabSize(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   function drawNav() {
@@ -4660,7 +4692,7 @@
       });
     };
     var tabs = $("#tabs"), lens = tabs.querySelector(".lens");
-    if (!lens) { lens = h("i", { class: "lens", "aria-hidden": "true" }); tabs.appendChild(lens); glassTabs(tabs, lens); }
+    if (!lens) { tabs.insertBefore(h("i", { class: "glass", "aria-hidden": "true" }), tabs.firstChild); lens = h("i", { class: "lens", "aria-hidden": "true" }); tabs.appendChild(lens); glassTabs(tabs, lens); }
     // update the tab bar in place: rebuilding it on every redraw restarts the glass lens and costs a layout
     var as = tabLinks(tabs);
     if (as.length !== NAV.length) { tabs._geo = null; as.forEach(function (c) { c.remove(); }); put(tabs, links()); }
@@ -4671,6 +4703,7 @@
       else if (!want && b) b.remove();
     });
     if (!tabs.classList.contains("press")) placeLens(tabs);
+    tabSize(tabs);
     var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); if (T.plan) put(nav, [h("a", { href: "#plan", "aria-current": S.view === "plan" ? "page" : null }, ic("route"), h("span", null, "Day by day"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
@@ -4682,6 +4715,7 @@
     if (changed) noteRoute(prev, nv);
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // no view transition here: snapshotting the whole page made every tab switch stutter on iPhone. A light fade instead.
+    TB.hold = Date.now() + 500; TB.acc = 0; if (changed) tabMini(false);
     paint(true, true);
     if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
     if (changed) {
