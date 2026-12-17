@@ -2507,20 +2507,23 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 @keyframes npPulse { 50% { box-shadow: 0 0 0 6px rgba(201, 247, 228, 0); } }
 @media (prefers-reduced-motion: reduce) { .now .np-row.live .np-l::before { animation: none; } }
 
-/* ---------- 2.29: tab bar like the App Store on iOS 26. One light frosted capsule, inset from the screen edges, a thin bright rim;
+/* ---------- 2.29/2.30: tab bar like the App Store on iOS 26. One capsule on a solid base (2.30: not see-through, his ask), inset from the screen edges, a thin bright rim;
    each tab shows icon and label; the open tab sits in a soft grey pill with its icon and label in blue. The bar always stays ---------- */
 @media (max-width: 959px) {
   #tabs { left: 18px; right: 18px; padding: 5px; gap: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; overflow: visible;
     transform: none; transition: opacity .5s ease .08s, translate .8s var(--spring) .12s; }
   #tabs::after { content: none; }
   #tabs > .glass { position: absolute; z-index: -1; inset: 0; border-radius: 999px; pointer-events: none;
-    background: color-mix(in srgb, var(--card) 74%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+    background: linear-gradient(180deg, #FFFFFF, color-mix(in srgb, var(--card) 92%, #EEF0F4));
+    -webkit-backdrop-filter: none; backdrop-filter: none;
     box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 8px 26px -6px rgba(10, 20, 40, .16), 0 1px 3px rgba(10, 20, 40, .05), inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(255, 255, 255, .5); }
   /* the rim: a thin light edge all round, a touch brighter top left and bottom right */
   #tabs > .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
     background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, .55) 30%, rgba(255, 255, 255, .35) 60%, rgba(255, 255, 255, .9));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  /* the glass layer on top of the solid base: light pooled along the top, a soft glow at the bottom edge */
+  #tabs > .glass::after { content: ""; position: absolute; inset: 1px; border-radius: inherit;
+    background: radial-gradient(120% 90% at 50% -30%, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 60%), linear-gradient(0deg, rgba(120, 130, 150, .07), rgba(255, 255, 255, 0) 45%); }
   #tabs a { color: var(--ink); font: 500 10.5px/1.15 var(--font); gap: 3px; padding: 7px 0 6px; border-radius: 999px; transition: color .2s; }
   #tabs a .ic svg { width: 25px; height: 25px; stroke-width: 2; }
   #tabs a[aria-current="page"], #tabs a.hot { color: var(--blue); }
@@ -2529,13 +2532,13 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
   #tabs .lens { top: 5px; bottom: 5px; border-radius: 999px; background: rgba(120, 120, 128, .13); box-shadow: none; }
   #tabs.press .lens.lens { background: rgba(255, 255, 255, .3); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(255, 255, 255, .6), 0 8px 20px -6px rgba(10, 20, 40, .25); }
 }
-:root[data-theme="dark"] #tabs > .glass { background: color-mix(in srgb, #1C1C1E 72%, transparent); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
-:root[data-theme="dark"] #tabs > .glass::before { opacity: .25; }
+:root[data-theme="dark"] #tabs > .glass { background: linear-gradient(180deg, #2A2A2E, #1C1C1E); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
+:root[data-theme="dark"] #tabs > .glass::before { opacity: .25; } :root[data-theme="dark"] #tabs > .glass::after { opacity: .18; }
 :root[data-theme="dark"] #tabs .lens { background: rgba(255, 255, 255, .12); }
 :root[data-theme="dark"] #tabs a { color: #fff; } :root[data-theme="dark"] #tabs a[aria-current="page"], :root[data-theme="dark"] #tabs a.hot { color: var(--blue); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) #tabs > .glass { background: color-mix(in srgb, #1C1C1E 72%, transparent); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
-  :root:not([data-theme="light"]) #tabs > .glass::before { opacity: .25; }
+  :root:not([data-theme="light"]) #tabs > .glass { background: linear-gradient(180deg, #2A2A2E, #1C1C1E); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
+  :root:not([data-theme="light"]) #tabs > .glass::before { opacity: .25; } :root:not([data-theme="light"]) #tabs > .glass::after { opacity: .18; }
   :root:not([data-theme="light"]) #tabs .lens { background: rgba(255, 255, 255, .12); }
   :root:not([data-theme="light"]) #tabs a { color: #fff; } :root:not([data-theme="light"]) #tabs a[aria-current="page"], :root:not([data-theme="light"]) #tabs a.hot { color: var(--blue); }
 }
@@ -2551,7 +2554,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 .now .gm { background: rgba(255, 255, 255, .92); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 .sp-line .sp-ways { font-size: 14px; font-weight: 500; color: var(--sec); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 4px 2px; }
 </style>
-<link rel="preload" href="app.js?v=65bde96de6" as="script">
+<link rel="preload" href="app.js?v=e0f615ecd4" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2565,7 +2568,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=65bde96de6"></script>
-<script src="shell.js?v=65bde96de6"></script>
+<script src="wrapped.js?v=e0f615ecd4"></script>
+<script src="shell.js?v=e0f615ecd4"></script>
 </body>
 </html>
