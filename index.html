@@ -2507,58 +2507,51 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 @keyframes npPulse { 50% { box-shadow: 0 0 0 6px rgba(201, 247, 228, 0); } }
 @media (prefers-reduced-motion: reduce) { .now .np-row.live .np-l::before { animation: none; } }
 
-/* ---------- 2.27: tab bar in Apple's Liquid Glass, like Podcasts on iOS 26. The bar itself is clear; a separate glass layer
-   carries the blur, a bright rim that catches light at the corners, and an inner sheen. Scrolling down shrinks the glass to
-   a small button with only the open tab; scrolling up or a tap brings the whole bar back ---------- */
+/* ---------- 2.29: tab bar like the App Store on iOS 26. One light frosted capsule, inset from the screen edges, a thin bright rim;
+   each tab shows icon and label; the open tab sits in a soft grey pill with its icon and label in blue. The bar always stays ---------- */
 @media (max-width: 959px) {
-  #tabs { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; overflow: visible;
-    transform: translate3d(var(--tx, 0px), 0, 0); transition: transform .6s var(--spring), opacity .5s ease .08s, translate .8s var(--spring) .12s; }
+  #tabs { left: 18px; right: 18px; padding: 5px; gap: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; overflow: visible;
+    transform: none; transition: opacity .5s ease .08s, translate .8s var(--spring) .12s; }
   #tabs::after { content: none; }
-  #tabs > .glass { position: absolute; z-index: -1; left: 0; top: var(--gt, 0px); bottom: 0; width: var(--gw, 100%); border-radius: 36px; pointer-events: none;
-    transform: translate3d(var(--gl, 0px), 0, 0);
-    background: linear-gradient(180deg, color-mix(in srgb, var(--card) 52%, transparent), color-mix(in srgb, var(--card) 38%, transparent));
-    -webkit-backdrop-filter: blur(12px) saturate(2) brightness(1.05); backdrop-filter: blur(12px) saturate(2) brightness(1.05);
-    box-shadow: 0 0 0 .5px rgba(10, 20, 40, .07), 0 14px 34px -10px rgba(10, 20, 40, .3), 0 2px 8px rgba(10, 20, 40, .06),
-      inset 0 1px 1px rgba(255, 255, 255, .8), inset 0 -1px 2px rgba(255, 255, 255, .35), inset 0 0 16px rgba(255, 255, 255, .2);
-    transition: transform .6s var(--spring), width .6s var(--spring), top .6s var(--spring), border-radius .6s var(--spring); }
-  /* the rim: a thin edge that is bright top left and bottom right, like light bending through glass */
+  #tabs > .glass { position: absolute; z-index: -1; inset: 0; border-radius: 999px; pointer-events: none;
+    background: color-mix(in srgb, var(--card) 74%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1), 0 8px 26px -6px rgba(10, 20, 40, .16), 0 1px 3px rgba(10, 20, 40, .05), inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(255, 255, 255, .5); }
+  /* the rim: a thin light edge all round, a touch brighter top left and bottom right */
   #tabs > .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
-    background: linear-gradient(135deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .25) 26%, rgba(255, 255, 255, 0) 48%, rgba(255, 255, 255, .15) 70%, rgba(255, 255, 255, .75));
+    background: linear-gradient(135deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, .55) 30%, rgba(255, 255, 255, .35) 60%, rgba(255, 255, 255, .9));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-  /* the sheen: light pooled along the top and a soft glow at the bottom edge */
-  #tabs > .glass::after { content: ""; position: absolute; inset: 1px; border-radius: inherit;
-    background: radial-gradient(120% 80% at 50% -25%, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 60%), linear-gradient(0deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 35%); }
-  /* the open tab sits in a lighter glass pill, tinted only a little */
-  #tabs .lens { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, rgba(255, 255, 255, .78)), color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, .5)));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(10, 20, 40, .06), 0 2px 6px -1px rgba(10, 20, 40, .12); }
-  #tabs a { transition: color .2s, opacity .3s ease, scale .5s var(--spring); }
-  #tabs a .ic { transition: transform .25s var(--spring), translate .6s var(--spring); }
-  #tabs a > span:not(.badge) { transition: opacity .25s ease; }
-  /* small bar */
-  #tabs.mini { pointer-events: none; }
-  #tabs.mini > .glass { border-radius: 30px; }
-  #tabs.mini a:not([aria-current="page"]) { opacity: 0; scale: .6; }
-  #tabs.mini a[aria-current="page"] { pointer-events: auto; }
-  #tabs.mini a[aria-current="page"] .ic { translate: 0 var(--icy, 8px); }
-  #tabs.mini a > span:not(.badge), #tabs.mini .badge { opacity: 0; }
-  #tabs.mini .lens.lens { opacity: 0 !important; }
+  #tabs a { color: var(--ink); font: 500 10.5px/1.15 var(--font); gap: 3px; padding: 7px 0 6px; border-radius: 999px; transition: color .2s; }
+  #tabs a .ic svg { width: 25px; height: 25px; stroke-width: 2; }
+  #tabs a[aria-current="page"], #tabs a.hot { color: var(--blue); }
+  #tabs.drag a[aria-current="page"]:not(.hot) { color: var(--ink); }
+  /* the open tab: a soft grey pill */
+  #tabs .lens { top: 5px; bottom: 5px; border-radius: 999px; background: rgba(120, 120, 128, .13); box-shadow: none; }
+  #tabs.press .lens.lens { background: rgba(255, 255, 255, .3); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(255, 255, 255, .6), 0 8px 20px -6px rgba(10, 20, 40, .25); }
 }
-:root[data-theme="dark"] #tabs > .glass { background: linear-gradient(180deg, color-mix(in srgb, #1C1F26 56%, transparent), color-mix(in srgb, #12141A 46%, transparent));
-  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 14px 34px -10px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(255, 255, 255, .16), inset 0 0 16px rgba(255, 255, 255, .05); }
-:root[data-theme="dark"] #tabs > .glass::before { opacity: .4; }
-:root[data-theme="dark"] #tabs > .glass::after { opacity: .3; }
-:root[data-theme="dark"] #tabs .lens { background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .1); }
+:root[data-theme="dark"] #tabs > .glass { background: color-mix(in srgb, #1C1C1E 72%, transparent); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
+:root[data-theme="dark"] #tabs > .glass::before { opacity: .25; }
+:root[data-theme="dark"] #tabs .lens { background: rgba(255, 255, 255, .12); }
+:root[data-theme="dark"] #tabs a { color: #fff; } :root[data-theme="dark"] #tabs a[aria-current="page"], :root[data-theme="dark"] #tabs a.hot { color: var(--blue); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) #tabs > .glass { background: linear-gradient(180deg, color-mix(in srgb, #1C1F26 56%, transparent), color-mix(in srgb, #12141A 46%, transparent));
-    box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 14px 34px -10px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(255, 255, 255, .16), inset 0 0 16px rgba(255, 255, 255, .05); }
-  :root:not([data-theme="light"]) #tabs > .glass::before { opacity: .4; }
-  :root:not([data-theme="light"]) #tabs > .glass::after { opacity: .3; }
-  :root:not([data-theme="light"]) #tabs .lens { background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .1)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .1); }
+  :root:not([data-theme="light"]) #tabs > .glass { background: color-mix(in srgb, #1C1C1E 72%, transparent); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 8px 26px -6px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .12); }
+  :root:not([data-theme="light"]) #tabs > .glass::before { opacity: .25; }
+  :root:not([data-theme="light"]) #tabs .lens { background: rgba(255, 255, 255, .12); }
+  :root:not([data-theme="light"]) #tabs a { color: #fff; } :root:not([data-theme="light"]) #tabs a[aria-current="page"], :root:not([data-theme="light"]) #tabs a.hot { color: var(--blue); }
 }
-@media (prefers-reduced-motion: reduce) { #tabs, #tabs > .glass, #tabs a, #tabs a .ic { transition-duration: .01s; } }
+/* the Google Maps button on every place */
+.gm { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--card); -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 0 0 .5px var(--sep), 0 2px 6px rgba(16, 20, 40, .1); transition: transform .2s var(--spring); }
+.gm:active { transform: scale(.88); }
+.gm svg { width: 18px; height: 18px; }
+.gm-tr { gap: 10px; }
+.dl-s .gm { margin-top: -5px; }
+.np-wrap { display: flex; align-items: center; gap: 10px; }
+.np-wrap > .np-row { flex: 1; min-width: 0; }
+.now .gm { background: rgba(255, 255, 255, .92); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 .sp-line .sp-ways { font-size: 14px; font-weight: 500; color: var(--sec); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 4px 2px; }
 </style>
-<link rel="preload" href="app.js?v=07c8bb6a22" as="script">
+<link rel="preload" href="app.js?v=65bde96de6" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2572,7 +2565,7 @@ dialog.tw.calm .tw-card .tw-in { opacity: 1; transform: none; }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=07c8bb6a22"></script>
-<script src="shell.js?v=07c8bb6a22"></script>
+<script src="wrapped.js?v=65bde96de6"></script>
+<script src="shell.js?v=65bde96de6"></script>
 </body>
 </html>

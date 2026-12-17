@@ -470,9 +470,30 @@
     var kids = [o.lead || h("span"), h("span", null, h("span", { class: "tt" }, o.title), o.sub ? h("span", { class: "st" + (o.clamp ? " clamp" : "") }, o.sub) : null), o.trail === undefined ? (o.onclick || o.href ? chev() : h("span")) : o.trail];
     var cls = "cell" + (o.lead ? (o.check ? " has-check" : " has-lead") : "") + (o.cls ? " " + o.cls : "");
     var a = { class: cls, "data-ch": o.ch || null, "data-anchor": o.anchor || null };
+    // a place: a Google Maps button sits in the row, so the row is a div that acts as a button (a link can't sit inside a button)
+    if (o.map && o.onclick && !o.href) {
+      kids[2] = h("span", { class: "tr gm-tr" }, gmDot(o.map, typeof o.title === "string" ? o.title : ""), kids[2]);
+      a.role = "button"; a.tabindex = "0"; a.onclick = o.onclick;
+      a.onkeydown = function (e) { if (e.target === this && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); o.onclick.call(this, e); } };
+      return h("div", a, kids);
+    }
     if (o.href) { a.href = o.href; return h("a", a, kids); }
     if (o.onclick) { a.type = "button"; a.onclick = o.onclick; return h("button", a, kids); }
     return h("div", a, kids);
+  }
+  /* every place gets a small Google Maps button: one tap opens the place in Google Maps (the app if it's on the phone) */
+  var GM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6a7.3 7.3 0 0 0-7.3 7.3c0 5.5 7.3 13.5 7.3 13.5s7.3-8 7.3-13.5A7.3 7.3 0 0 0 12 1.6z" fill="#EA4335"/><path d="M12 1.6a7.3 7.3 0 0 0-7.3 7.3c0 1.4.5 3 1.2 4.5L12 9z" fill="#4285F4" opacity=".9"/><circle cx="12" cy="8.9" r="2.6" fill="#fff"/></svg>';
+  function gmUrl(q, pid) { return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q) + (pid ? "&query_place_id=" + encodeURIComponent(pid) : ""); }
+  function gmDot(q, name, pid) {
+    q = str(q).trim(); if (!q) return null;
+    var a = h("a", { class: "gm", href: gmUrl(q, pid), target: "_blank", rel: "noopener", "aria-label": "Open " + (name || q) + " in Google Maps",
+      onclick: function (e) { e.stopPropagation(); }, onkeydown: function (e) { e.stopPropagation(); }, onpointerdown: function (e) { e.stopPropagation(); } });
+    a.innerHTML = GM_SVG; return a;
+  }
+  function stopGm(d, i) {
+    if (!d || !d.stops || !d.stops[i] || !isPlace(d, i, null)) return null;
+    var q = placeQ(d, i, null), g = placeSaved(q);
+    return gmDot(g && g.name ? g.name + ", " + (g.addr || d.city) : q, d.stops[i][1], g && g.id);
   }
   function group(title, right, body, anchor, foot, ch) {
     return h("section", { class: "group", "data-anchor": anchor || null, "data-ch": ch || null },
@@ -653,7 +674,7 @@
         var s = it.kind === "flight" ? fd(it.date) + ", " + (it.legs[0].dep || "time open") + (it.legs[0].no ? ", " + flightNos(it) : "")
           : it.kind === "train" ? fd(it.date) + (/^\d/.test(str(it.time)) ? ", " + it.time : "")
           : it.end ? span(it.date, it.end) : fd(it.date);
-        return cell({ lead: tile(KIND_IC[it.kind], it.ch), title: it.title, sub: s, trail: needsAction(it) ? h("span", { class: "tr" }, tag(it.status), chev()) : undefined, onclick: function () { openItem(it.id); } });
+        return cell({ lead: tile(KIND_IC[it.kind], it.ch), title: it.title, sub: s, map: it.map, trail: needsAction(it) ? h("span", { class: "tr" }, tag(it.status), chev()) : undefined, onclick: function () { openItem(it.id); } });
       })), c.id, null, c.id === "trip" ? null : c.id));
     });
     return out;
@@ -911,8 +932,10 @@
     var cur = null, nxt = null; timed.forEach(function (x) { if (x.t <= t) cur = x; else if (!nxt) nxt = x; });
     var nowM = hmMin(t), kids = [];
     function row(lbl, date, x, sub, trail, live) {
-      return h("button", { type: "button", class: "np-row" + (live ? " live" : ""), "aria-label": lbl + ": " + x.s[1] + (sub ? ", " + sub : "") + ", details", onclick: function () { openStop(date, x.i); } },
+      var b = h("button", { type: "button", class: "np-row" + (live ? " live" : ""), "aria-label": lbl + ": " + x.s[1] + (sub ? ", " + sub : "") + ", details", onclick: function () { openStop(date, x.i); } },
         h("span", { class: "np-l" }, lbl), h("span", { class: "np-m" }, h("b", null, npCut(x.s[1], 70)), sub ? h("small", null, sub) : null), trail ? h("span", { class: "np-t" }, trail) : null);
+      var g = stopGm(planDay(date), x.i);
+      return g ? h("div", { class: "np-wrap" }, b, g) : b;
     }
     if (cur) {
       kids.push(row("Now", d.date, cur, nxt ? "Until " + nxt.t : "Last stop on today's plan", cur.t, true));
@@ -955,7 +978,7 @@
       ".dl-rail{bottom:0;background:var(--sep)}",
       ".dl-fill{height:0;background:linear-gradient(to bottom,color-mix(in srgb,var(--nowc) 30%,transparent),var(--nowc));transition:height 1.1s cubic-bezier(.22,1,.36,1)}",
       ".dl-list{list-style:none;margin:0;padding:0;position:relative}",
-      ".dl-s{display:grid;grid-template-columns:48px 14px 1fr;gap:0 12px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .5s ease}",
+      ".dl-s{display:grid;grid-template-columns:48px 14px 1fr auto;align-items:start;gap:0 12px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .5s ease}",
       ".dl-s .t{font:600 14px/1.35 inherit;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink2,var(--ink))}",
       ".dl-s .d{width:10px;height:10px;margin:4px 0 0 2px;border-radius:50%;background:var(--card);border:2px solid var(--k,var(--ter));box-sizing:border-box;position:relative;z-index:1;transition:background .4s ease,transform .4s ease}",
       ".dl-s .n{min-width:0;font:600 15px/1.35 inherit}",
@@ -990,7 +1013,7 @@
       return h("li", { class: "dl-s", "data-t": hm || last, "data-has": hm ? "1" : null, style: "--k:" + (PLAN_K[s[3]] || "var(--ter)"), role: "button", tabindex: "0",
         "aria-label": (s[0] ? s[0] + ", " : "") + s[1] + ", details",
         onclick: function () { openStop(d.date, i); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStop(d.date, i); } } },
-        h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), PLAN_TAG[s[3]] && s[3] !== "travel" ? h("small", null, PLAN_TAG[s[3]]) : null));
+        h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), PLAN_TAG[s[3]] && s[3] !== "travel" ? h("small", null, PLAN_TAG[s[3]]) : null), stopGm(d, i) || h("span"));
     });
     return h("section", { class: "dl", id: "dayline", "data-anchor": "dayline", "data-ch": d.ch },
       h("div", { class: "dl-h" }, h("span", { class: "dl-k" }, "Today's plan"), h("span", { class: "dl-t" }, d.title || d.city || "")),
@@ -1092,7 +1115,7 @@
       h("span", { class: "t" }, s[0] || ""), h("i", { class: "dot" }),
       h("div", { class: "b" }, h("div", { class: "tt" }, s[1]), s[2] ? h("div", { class: "nt" }, s[2]) : null,
         h("div", { class: "wk", hidden: !ws || null }, ws), PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null),
-      h("span", { class: "rt" }, th, ic("right", "gochev")));
+      h("span", { class: "rt" }, stopGm(d, i), th, ic("right", "gochev")));
   }
   /* Day by day: a small label under the top bar says which day you're on once its heading has scrolled away
      (Dec 14 2026, Bob), and a sideways swipe moves to the day before or after */
@@ -1890,7 +1913,7 @@
         trail: x.ch === "japan" ? h("span", { class: "tr" }, h("button", { type: "button", class: "gu-mapb", onclick: function (e) { e.stopPropagation(); openDayMap(x.date); } }, "Day map"), chev()) : undefined,
         onclick: function () { closeSheet(); S.planDay = x.date; go("plan"); } });
     }))));
-    out.push(h("div", { class: "gu-sec gu-days" }, h("h3", null, "Your stay"), list([cell({ lead: tile("bed", it.ch), title: it.title, sub: it.room || "Booking, tickets and check in", onclick: function () { openItem(it.id); } })])));
+    out.push(h("div", { class: "gu-sec gu-days" }, h("h3", null, "Your stay"), list([cell({ lead: tile("bed", it.ch), title: it.title, sub: it.room || "Booking, tickets and check in", map: it.map, onclick: function () { openItem(it.id); } })])));
     out.push(picCredit(G ? { from: pics && pics.length ? "Wikipedia" : "", pics: [] } : null));
     return out;
   }
@@ -3299,12 +3322,12 @@
     function place(label, s) {
       var stay = s && s.ch !== "air" ? item(s.item) : null;
       var v = s ? (s.ch === "air" ? "On the plane" : s.label + (stay ? ", " + stay.title : "")) : (iso === T.end ? (ENDS || "Sydney, home") : "Sydney");
-      return stay ? cell({ title: label, trail: h("span", { class: "tr" }, v, chev()), onclick: function () { openItem(stay.id); } }) : cell({ title: label, trail: h("span", { class: "tr" }, v) });
+      return stay ? cell({ title: label, map: stay.map, trail: h("span", { class: "tr" }, v, chev()), onclick: function () { openItem(stay.id); } }) : cell({ title: label, trail: h("span", { class: "tr" }, v) });
     }
     kids.push(list([iso > T.start ? place("Wake up in", prevSeg) : cell({ title: "Wake up in", trail: h("span", { class: "tr" }, "Sydney") }), place("Sleep in", seg)]));
     var mv = movesOn(iso);
     kids.push(group("Moving today", null, mv.length ? list(mv.map(function (it) {
-      return cell({ lead: tile(KIND_IC[it.kind], it.ch), title: it.title, sub: it.kind === "flight" ? [it.legs[0].dep, flightNos(it)].filter(Boolean).join(", ") : [it.time, it.carrier].filter(Boolean).join(", "), onclick: function () { openItem(it.id); } });
+      return cell({ lead: tile(KIND_IC[it.kind], it.ch), title: it.title, sub: it.kind === "flight" ? [it.legs[0].dep, flightNos(it)].filter(Boolean).join(", ") : [it.time, it.carrier].filter(Boolean).join(", "), map: it.map, onclick: function () { openItem(it.id); } });
     })) : h("p", { class: "gf" }, "No travel planned.")));
     var due = todos().filter(function (t) { return t.due === iso; });
     if (due.length) kids.push(group("Due today", null, list(due.map(function (t) { return todoCell(t, "sh-"); }))));
@@ -3837,7 +3860,7 @@
       var mv = s.seg ? items().filter(function (x) { return (x.kind === "flight" || x.kind === "train") && (x.date === s.seg.from || x.date === s.seg.to) && x.ch !== "trip"; }) : [];
       c.replaceChildren(); put(c, [
         h("div", { class: "mc-h", "data-ch": s.ch }, tile(s.home ? "pin" : s.minor ? "plane" : "bed", s.ch, true), h("span", null, h("b", null, s.label), h("span", { class: "st" }, s.sub)), h("button", { class: "nb x-btn", type: "button", "aria-label": "Close", onclick: function () { mapSelect(null); } }, ic("x"))),
-        it ? list([cell({ title: it.title, sub: [it.room, it.status === "free" ? "Free stay" : it.ref ? "Ref " + it.ref : ""].filter(Boolean).join(", "), onclick: function () { openItem(it.id); } })]) : null,
+        it ? list([cell({ title: it.title, sub: [it.room, it.status === "free" ? "Free stay" : it.ref ? "Ref " + it.ref : ""].filter(Boolean).join(", "), map: it.map, onclick: function () { openItem(it.id); } })]) : null,
         mv.length ? list(mv.map(function (x) { return cell({ lead: tile(KIND_IC[x.kind], x.ch), title: x.title, sub: fd(x.date) + (x.kind === "flight" && x.legs[0].dep ? ", " + x.legs[0].dep : ""), onclick: function () { openItem(x.id); } }); })) : null,
         s.seg ? h("button", { class: "btn soft sm", type: "button", onclick: function () { stopPlay(); M.t = gap(pd(T.start), pd(s.seg.from)) + 0.6; mapPlaceYou(); } }, ic("locate"), "Jump to " + fds(s.seg.from)) : null]);
       return;
@@ -4597,37 +4620,6 @@
     if (cur && lens && lens._o === "0") { lensJump(tabs, cur); return; } // coming back from a page with no tab: appear in place
     lensTo(tabs, cur);
   }
-  /* like Apple Podcasts on iOS 26: scrolling down shrinks the bar to a small glass button with only the open tab,
-     scrolling up or tapping it brings the whole bar back */
-  var TB = { mini: false, y: 0, acc: 0, hold: 0 };
-  function tabSize(tabs) {
-    var g = tabGeo(tabs), cur = tabLinks(tabs).filter(function (a) { return a.getAttribute("aria-current") === "page"; })[0];
-    if (!g) return;
-    var st = tabs.style;
-    if (TB.mini && cur) {
-      var t = g.of(cur), mw = 60, gl = Math.max(0, t.l + t.w / 2 - mw / 2), H = tabs.clientHeight, gt = 9;
-      var ic = cur.querySelector(".ic"), icy = ic ? (gt + (H - gt) / 2) - (cur.offsetTop + ic.offsetTop + ic.offsetHeight / 2) : 0;
-      st.setProperty("--gl", gl.toFixed(1) + "px"); st.setProperty("--gw", mw + "px"); st.setProperty("--gt", gt + "px");
-      st.setProperty("--tx", (-gl).toFixed(1) + "px"); st.setProperty("--icy", icy.toFixed(1) + "px");
-    } else {
-      st.setProperty("--gl", "0px"); st.setProperty("--gw", g.cw + "px"); st.setProperty("--gt", "0px"); st.setProperty("--tx", "0px");
-    }
-  }
-  function tabMini(on) {
-    var tabs = $("#tabs"); if (!tabs) return;
-    if (on && (window.innerWidth >= 960 || !tabLinks(tabs).some(function (a) { return a.getAttribute("aria-current") === "page"; }))) on = false;
-    if (TB.mini === on) return;
-    TB.mini = on; tabSize(tabs); tabs.classList.toggle("mini", on);
-  }
-  window.addEventListener("scroll", function () {
-    var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    var y = Math.max(0, Math.min(window.scrollY, max)), d = y - TB.y; TB.y = y;
-    if (DL.raf || Date.now() < TB.hold) { TB.acc = 0; return; } // the app's own scrolling (the glide to now, a page change) leaves the bar alone
-    if (y < 60 || max < 240) { TB.acc = 0; tabMini(false); return; }
-    if (d && (d > 0) !== (TB.acc > 0)) TB.acc = 0;
-    TB.acc += d;
-    if (TB.acc > 40) tabMini(true); else if (TB.acc < -28) tabMini(false);
-  }, { passive: true });
   function glassTabs(tabs, lens) {
     var drag = null, eat = false, raf = 0;
     // tab positions are measured once per touch, so following the finger never reads the layout
@@ -4643,7 +4635,7 @@
     function hot(a) { tabLinks(tabs).forEach(function (b) { if (b.classList.contains("hot") !== (b === a)) b.classList.toggle("hot", b === a); }); }
     function go(a) {
       var to = a.getAttribute("href");
-      if (location.hash === to) { placeLens(tabs); if (window.scrollY > 4) { TB.hold = Date.now() + 900; window.scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); } return; }
+      if (location.hash === to) { placeLens(tabs); if (window.scrollY > 4) { window.scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); } return; }
       // the lens glides on the GPU while the new page is drawn
       requestAnimationFrame(function () { requestAnimationFrame(function () { location.hash = to; }); });
     }
@@ -4657,7 +4649,6 @@
     }
     tabs.addEventListener("pointerdown", function (e) {
       if (e.button !== 0 || window.innerWidth >= 960) return;
-      if (TB.mini) { TB.acc = 0; tabMini(false); eat = true; setTimeout(function () { eat = false; }, 500); return; }
       var m = measure(), a = nearest(m, e.clientX - m.left);
       drag = { id: e.pointerId, x0: e.clientX, moved: false, a: a, m: m, x: e.clientX, px: e.clientX, v: 0 };
       try { tabs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -4685,8 +4676,8 @@
     tabs.addEventListener("pointercancel", function (e) { end(e, true); });
     // the pointer handler has already opened the tab, so skip the link's own click
     tabs.addEventListener("click", function (e) { if (eat && e.detail) { e.preventDefault(); eat = false; } }, true);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { tabs._geo = null; placeLens(tabs); tabSize(tabs); });
-    window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); tabSize(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { tabs._geo = null; placeLens(tabs); });
+    window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   function drawNav() {
@@ -4708,7 +4699,7 @@
       else if (!want && b) b.remove();
     });
     if (!tabs.classList.contains("press")) placeLens(tabs);
-    tabSize(tabs);
+   
     var nav = $("#side-nav"); if (nav) { nav.replaceChildren(); put(nav, links()); if (T.packing) put(nav, [h("a", { href: "#packing", "aria-current": S.view === "packing" ? "page" : null }, ic("bag"), h("span", null, "Packing"))]); if (T.plan) put(nav, [h("a", { href: "#plan", "aria-current": S.view === "plan" ? "page" : null }, ic("route"), h("span", null, "Day by day"))]); }
     var info = $("#side-info"); if (info) { if (S.view === "info") info.setAttribute("aria-current", "page"); else info.removeAttribute("aria-current"); }
   }
@@ -4720,7 +4711,6 @@
     if (changed) noteRoute(prev, nv);
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // no view transition here: snapshotting the whole page made every tab switch stutter on iPhone. A light fade instead.
-    TB.hold = Date.now() + 500; TB.acc = 0; if (changed) tabMini(false);
     paint(true, true);
     if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
     if (changed) {
@@ -5866,7 +5856,7 @@
       h("input", { type: "checkbox", class: "ck", id: "tds-" + t.id, checked: t.done, "aria-label": t.text, onchange: function (e) { setTask(t, e.target.checked); setTimeout(drawSheet, 60); } }),
       h("span", null, h("span", { class: "tt" }, t.done ? "Ticked off" : "Tick it off"), t.done && ti && ti.note && ti.done === true ? h("span", { class: "st" }, ti.note) : null),
       h("span"))]));
-    if (it) kids.push(group("Booking", null, list([cell({ lead: tile(KIND_IC[it.kind] || "doc", it.ch), title: it.title, sub: [it.date ? fd(it.date) : null, it.ref || null].filter(Boolean).join(", ") || null, onclick: function () { openItem(it.id); } })])));
+    if (it) kids.push(group("Booking", null, list([cell({ lead: tile(KIND_IC[it.kind] || "doc", it.ch), title: it.title, sub: [it.date ? fd(it.date) : null, it.ref || null].filter(Boolean).join(", ") || null, map: it.map, onclick: function () { openItem(it.id); } })])));
     return kids;
   }
 
