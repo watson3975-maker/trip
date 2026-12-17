@@ -2886,8 +2886,13 @@
         } })),
       h("p", { class: "sp-line" }, "Paid by ",
         h("button", { type: "button", class: "sp-chip", onclick: function () { sh.paidBy = payer === MEID ? OTID : MEID; rerender(); } }, payer === MEID ? "you" : OTHER),
-        " and split ",
-        h("button", { type: "button", class: "sp-chip", "aria-expanded": String(!!sh.modeOpen), onclick: function () { sh.modeOpen = !sh.modeOpen; rerender(false); } }, sh.mode === "half" ? "equally" : curMode[1].toLowerCase())),
+        sh.mode === "full" ? " and " : " and split ",
+        // one tap switches between the two you use most: equally, and all on the other person. Other ways sit behind "more"
+        h("button", { type: "button", class: "sp-chip", "aria-expanded": sh.mode === "half" || sh.mode === "full" ? null : String(!!sh.modeOpen), onclick: function () {
+          if (sh.mode === "half" || sh.mode === "full") { sh.mode = sh.mode === "half" ? "full" : "half"; sh.modeOpen = false; rerender(true); }
+          else { sh.modeOpen = !sh.modeOpen; rerender(false); }
+        } }, sh.mode === "half" ? "equally" : sh.mode === "full" ? curMode[1].charAt(0).toLowerCase() + curMode[1].slice(1) : curMode[1].toLowerCase()),
+        " ", h("button", { type: "button", class: "link sp-ways", "aria-expanded": String(!!sh.modeOpen), onclick: function () { sh.modeOpen = !sh.modeOpen; rerender(false); } }, sh.modeOpen ? "close" : "more ways")),
       sh.modeOpen ? modePick(sh, payer, rerender) : null,
       parts ? h("div", { class: "sp-q" }, parts, partNote) : partNote,
       shareOut,
