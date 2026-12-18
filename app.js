@@ -1509,10 +1509,13 @@
 
   /* pictures (and, on Japan days, the Google place) for one stop */
   function mediaKey(d, i) { var k = stopsKey(d); return d.date + "|" + i + "|" + k + (guGet("wt-pg", k) ? "|1" : "|0") + (navigator.onLine ? "" : "|off"); }
+  /* Dec 17 2026: on Japan days the pictures come straight from Google by the stop's own name. They used to wait for the day's
+     words first, which can take a minute. Once the words are in, the exact place they name is used instead. */
   function stopMedia(d, i) {
     var mk = mediaKey(d, i);
     if (GU.media[mk]) return GU.media[mk];
-    var p = GU.media[mk] = stopsGuide(d).catch(function () { return null; }).then(function (G) {
+    function words() { return stopsGuide(d).catch(function () { return null; }).then(media); }
+    function media(G) {
       var inf = infoAt(G, i);
       var gp = d.ch === "japan" && !(inf && !inf.place) ? !navigator.onLine ? Promise.resolve(placeSaved(placeQ(d, i, inf))) : mapsKey().then(function () { return gPlace(placeQ(d, i, inf), d.city); }, function () { return null; }) : Promise.resolve(null);
       return gp.then(function (g) {
@@ -1524,7 +1527,10 @@
           return { g: g, inf: inf, wk: w[0], from: pics.length ? "Wikipedia" : "", pics: pics };
         });
       });
-    }).catch(function () { return { pics: [] }; }).then(function (m) { p.done = m; return m; });
+    }
+    var first = d.ch === "japan" && navigator.onLine && !guGet("wt-pg", stopsKey(d)) && isPlace(d, i, null);
+    var p = GU.media[mk] = (first ? media(null).then(function (m) { return m.pics.length ? m : words(); }) : words())
+      .catch(function () { return { pics: [] }; }).then(function (m) { p.done = m; return m; });
     return p;
   }
   stopMedia.peek = function (d, i) { var p = GU.media[mediaKey(d, i)]; return (p && p.done) || null; };
@@ -1878,8 +1884,8 @@
     var key = stopsKey(d), G = guGet("wt-pg", key);
     function again() { redrawSheet("stop", function (x) { return x.iso === iso && x.i === i; }); }
     if (!G && !GU.err[key]) stopsGuide(d).then(again, function (e) { GU.err[key] = e; again(); });
-    var mp = stopMedia(d, i), M = mp.done || null;
-    if (!M) mp.then(again);
+    var mp = stopMedia(d, i), M = mp.done || null, was = GU.media[mediaKey(d, i).replace(/\|1$/, "|0")];
+    if (!M) { mp.then(again); if (was && was.done && was.done.pics.length) M = was.done; }
     return stopBody(d, i, G, M, {
       go: function (j) { S.sheet = { t: "stop", iso: iso, i: j }; drawSheet(); $("#sheet").scrollTop = 0; },
       onMap: d.ch === "japan" ? function () { closeSheet(); openDayMap(iso, i); } : null });

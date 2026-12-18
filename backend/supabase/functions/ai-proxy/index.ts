@@ -8,7 +8,11 @@
 // every phone works out from its own encrypted trip file, checked here against the TRIP_KEY secret.
 // Use is also capped per minute and per day (table proxy_use, see supabase/proxy.sql).
 //
-// Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY, TRIP_KEY.
+// With an OPENROUTER_API_KEY secret the questions go to OpenRouter instead (Dec 17 2026), which takes the same request
+// format and answers in the same shape, so the app doesn't change. Remove that secret to go back to Claude.
+//
+// Secrets (Supabase > Edge Functions > Secrets): TRIP_KEY, and OPENROUTER_API_KEY or ANTHROPIC_API_KEY.
+// Optional, with OpenRouter: AI_MODEL (default openai/gpt-6-luna), AI_EFFORT (default high).
 // Optional limits: AI_PER_MINUTE (default 20), AI_PER_DAY (default 400), AI_PER_MONTH (default 0 = none).
 // Deploy with JWT verification off: supabase functions deploy ai-proxy --no-verify-jwt
 
@@ -25,6 +29,11 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-trip-ts, x-trip-sig, x-trip-enc, x-trip-hold",
   "Access-Control-Max-Age": "86400",
 };
+
+// Who answers: OpenRouter when its key is set, otherwise Claude directly.
+const viaRouter = () => !!env("OPENROUTER_API_KEY");
+const upUrl = () => viaRouter() ? "https://openrouter.ai/api/v1/messages" : "https://api.anthropic.com/v1/messages";
+const upName = () => viaRouter() ? "OpenRouter" : "Claude";
 
 function fail(status: number, type: string, message: string) {
   return new Response(JSON.stringify({ type: "error", error: { type, message } }), {
@@ -75,7 +84,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return fail(405, "method", "Use POST.");
   if (!(await onTrip(req))) return fail(401, "trip_auth", "This phone couldn't show it is on the trip.");
-  if (!env("ANTHROPIC_API_KEY")) return fail(503, "no_server_key", "The trip's Claude key isn't set up on the server yet.");
+  if (!viaRouter() && !env("ANTHROPIC_API_KEY")) return fail(503, "no_server_key", "The trip's AI key isn't set up on the server yet.");
 
   // The guide's questions carry the whole trip, so the phone packs them with gzip (x-trip-enc: gzip, Dec 14 2026:
   // long questions were failing on the phone's mobile connection while short ones got through).
@@ -120,13 +129,31 @@ Deno.serve(async (req) => {
     }
     body.tools = [ws];
   }
-  const headers: Record<string, string> = { "content-type": "application/json", "x-api-key": env("ANTHROPIC_API_KEY"), "anthropic-version": "2023-06-01" };
-  if (body.fallbacks !== undefined) headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
+  const headers: Record<string, string> = { "content-type": "application/json", "anthropic-version": "2023-06-01" };
+  const cfg = (b.output_config ?? {}) as Record<string, unknown>;
+  if (viaRouter()) {
+    headers.authorization = "Bearer " + env("OPENROUTER_API_KEY");
+    // Live talk (the interpreter, tidying dictated words) has to be quick, so it keeps the app's low effort.
+    const quick = typeof b.system === "string" && (Number(b.max_tokens) || 0) <= 1200;
+    // The words for a whole day or stay (long, text only, asked of the app's small model): the pictures wait for these, so quick too.
+    const words = cfg.format !== undefined && b.model === "claude-haiku-5-5" && (Number(b.max_tokens) || 0) >= 2500 && !JSON.stringify(b.messages).includes('"type":"image"');
+    body.model = env("AI_MODEL") || "openai/gpt-6-luna";
+    body.output_config = { ...cfg, effort: quick || words ? "low" : env("AI_EFFORT") || "high" };
+    // thinking counts towards the answer length here, so leave room for it on top of what the app asked for
+    body.max_tokens = Number(body.max_tokens) + (quick ? 2000 : 16000);
+    body.provider = { data_collection: "deny", sort: "throughput" }; // only companies that don't keep or train on the trip's details, fastest first
+    delete body.fallbacks;
+    if (body.tools) body.tools = [{ type: "openrouter:web_search", parameters: { engine: "exa", max_uses: 3, max_results: 5 } }];
+  } else {
+    headers["x-api-key"] = env("ANTHROPIC_API_KEY");
+    if (body.fallbacks !== undefined) headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
+  }
 
   // "Hold" answers (x-trip-hold: 1, for a question that isn't streamed): the reply starts at once and a space goes
   // out every 8 seconds while Claude works, so a phone never gives up on a quiet connection during a long web search.
   // JSON allows spaces in front, so the app reads it as usual. Claude's status rides inside as "status" on an error.
-  if (body.stream !== true && (req.headers.get("x-trip-hold") ?? "") === "1") {
+  // Answers in a fixed shape (guides, menus, receipts) are held too: the app reads their errors the same way.
+  if (body.stream !== true && ((req.headers.get("x-trip-hold") ?? "") === "1" || (viaRouter() && cfg.format !== undefined))) {
     const t0 = Date.now();
     return new Response(new ReadableStream({
       async start(c) {
@@ -134,17 +161,17 @@ Deno.serve(async (req) => {
         c.enqueue(enc.encode(" "));
         let out: string;
         try {
-          const up = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
+          const up = await fetch(upUrl(), { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
           const t = await up.text();
           if (up.ok) out = t;
           else {
             let er: unknown = null; try { er = JSON.parse(t).error; } catch { /* not json */ }
-            if (up.status === 401 || up.status === 403) er = { type: "server_key", message: "Claude refused the trip's key on the server." };
-            out = JSON.stringify({ type: "error", status: up.status, error: er ?? { type: "upstream", message: "Claude answered " + up.status + "." } });
+            if (up.status === 401 || up.status === 403) er = { type: "server_key", message: upName() + " refused the trip's key on the server." };
+            out = JSON.stringify({ type: "error", status: up.status, error: er ?? { type: "upstream", message: upName() + " answered " + up.status + "." } });
           }
-          console.log("ai_up", JSON.stringify({ status: up.status, hold: true, ms: Date.now() - t0 }));
+          console.log("ai_up", JSON.stringify({ status: up.status, via: upName(), hold: true, ms: Date.now() - t0 }));
         } catch (e) {
-          out = JSON.stringify({ type: "error", status: 502, error: { type: "upstream", message: "The trip server couldn't reach Claude (" + String(e).slice(0, 120) + ")." } });
+          out = JSON.stringify({ type: "error", status: 502, error: { type: "upstream", message: "The trip server couldn't reach " + upName() + " (" + String(e).slice(0, 120) + ")." } });
           console.error("ai_up_failed", String(e).slice(0, 160));
         }
         clearInterval(tick);
@@ -155,16 +182,16 @@ Deno.serve(async (req) => {
 
   let up: Response;
   try {
-    up = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
+    up = await fetch(upUrl(), { method: "POST", headers, body: JSON.stringify(body), signal: req.signal });
   } catch (e) {
-    return fail(502, "upstream", "The trip server couldn't reach Claude (" + String(e).slice(0, 120) + ").");
+    return fail(502, "upstream", "The trip server couldn't reach " + upName() + " (" + String(e).slice(0, 120) + ").");
   }
   if (up.status === 401 || up.status === 403) {
     const t = await up.text();
     let m = ""; try { m = JSON.parse(t).error.message; } catch { /* not json */ }
-    return fail(502, "server_key", "Claude refused the trip's key on the server" + (m ? ": " + m : "."));
+    return fail(502, "server_key", upName() + " refused the trip's key on the server" + (m ? ": " + m : "."));
   }
-  console.log("ai_up", JSON.stringify({ status: up.status, stream: body.stream === true }));
+  console.log("ai_up", JSON.stringify({ status: up.status, via: upName(), stream: body.stream === true }));
   return new Response(up.body, {
     status: up.status,
     headers: { ...CORS, "Content-Type": up.headers.get("content-type") ?? "application/json", "Cache-Control": "no-store" },

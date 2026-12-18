@@ -60,6 +60,9 @@ Supabase project, so nobody has to paste an API key into their phone:
 
 - `ai-proxy` adds the `ANTHROPIC_API_KEY` secret (the same one `resend-inbound` uses) and passes
   the guide, taxi card and receipt questions on to Claude, streaming the answer back.
+  If an `OPENROUTER_API_KEY` secret is set (since 17 Dec 2026), the questions go to OpenRouter
+  instead, by default to `openai/gpt-6-luna` (secrets `AI_MODEL` and `AI_EFFORT` change it). Delete
+  that secret to go back to Claude.
 - `flight-status` adds the `AERODATABOX_KEY` secret (an api.market key for AeroDataBox) and keeps
   each answer for 4 minutes, so both phones looking at one flight cost one lookup.
 
