@@ -5968,17 +5968,29 @@
     if (line && !(key && str(it.note).indexOf(key) >= 0)) patch.note = (str(it.note) ? str(it.note) + "\n" : "") + "From email " + fds(toIso(new Date(m.received_at || Date.now()))) + ": " + str(line).slice(0, 700);
     return patch;
   }
-  function inboxApply(m, it) {
+  function inboxApply(m, it, quiet) {
     var patch = inboxPatch(m, it), back = {};
     Object.keys(patch).forEach(function (k) { back[k] = S.edits[it.id] && S.edits[it.id][k] !== undefined ? S.edits[it.id][k] : null; });
-    if (!Object.keys(patch).length) { inboxSet(m.id, "done"); toast("Nothing new for " + it.title); return; }
+    if (!Object.keys(patch).length) { inboxSet(m.id, "done"); if (!quiet) toast("Nothing new for " + it.title); return Promise.resolve(true); }
     var nameWas = it.title;
-    saveEdit(it.id, patch).then(function (ok) {
-      if (!ok) return;
+    return saveEdit(it.id, patch).then(function (ok) {
+      if (!ok) return false;
       inboxSet(m.id, "done");
       if (patch.status === "booked") todos().forEach(function (t) { if (!t.done && t.item === it.id && /^(book|reserve)\b/i.test(str(t.text))) { if (t.added) patchEntry(t.id, { done: true }); else saveEdit(t.id, { done: true }); } });
-      toast("Updated " + (patch.title || nameWas), function () { saveEdit(it.id, back); });
+      if (!quiet) toast("Updated " + (patch.title || nameWas), function () { saveEdit(it.id, back); });
+      return true;
     });
+  }
+  /* Dec 19 2026, Bob forwarded six emails and asked for them all in his trip: one tap saves every email that
+     already matches a booking, one after the other, so two emails about the same flight both land */
+  function inboxApplyAll() {
+    var list = INBOX.list.slice(), n = 0;
+    (function next(i) {
+      if (i >= list.length) { toast(n ? "Updated " + plural(n, "booking", "bookings") + " from your email" : "Nothing matched a booking"); return; }
+      var m = list[i], it = inboxMatch(m);
+      if (!it) { next(i + 1); return; }
+      inboxApply(m, it, true).then(function (ok) { if (ok) n++; next(i + 1); }, function () { next(i + 1); });
+    })(0);
   }
   function inboxTask(m) {
     var p = pv(m), it = inboxMatch(m);
@@ -5988,7 +6000,9 @@
   }
   function inboxCard() {
     if (!INBOX.list.length || !S.db) return null;
-    return group("From your email", h("span", { class: "r" }, plural(INBOX.list.length, "email", "emails")), h("div", { class: "inbox" }, INBOX.list.map(function (m) {
+    var matched = INBOX.list.filter(function (m) { return !!inboxMatch(m); }).length;
+    var right = matched >= 2 ? h("button", { class: "btn sm", type: "button", onclick: inboxApplyAll }, "Update all " + matched) : h("span", { class: "r" }, plural(INBOX.list.length, "email", "emails"));
+    return group("From your email", right, h("div", { class: "inbox" }, INBOX.list.map(function (m) {
       /* Dec 14 2026, Bob found the card crowded: a short name on top, the email's own sentence under it in grey,
          the key facts as small chips, one row of two buttons, and Dismiss as a quiet cross */
       var p = pv(m), it = inboxMatch(m), chips = [];
