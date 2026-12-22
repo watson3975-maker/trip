@@ -3105,8 +3105,91 @@ html.cz .cz-row:active, html.cz .cz-grid > *:active { transform: scale(.985); tr
 
 /* a short note while the guide is open comes from the top, so it never covers the guide's own lines */
 html.cz body:has(#guide:not([hidden])) #toast { bottom: auto !important; top: calc(env(safe-area-inset-top, 0px) + 8px) !important; }
+
+/* =====================================================================
+   2.50, Dec 23 2026: interactive Liquid Glass. Bob: "a very high level with press and drag like in the
+   App Store app ... smoother and nicer. No lags".
+   - Tab bar: hold any tab and the soft pill lifts into a clear drop of glass that swells past the bar,
+     follows your finger, stretches with speed and springs back into the pill on the tab you let go on.
+     (The calmer look of 2.46 had hidden that drop: "html.cz body .tabs .lens::after { opacity: 0 }".)
+   - Switches (Day, Calendar, Map and the others): hold the chosen segment and its knob turns to the same
+     glass and grows; slide it to another segment.
+   - Glass buttons (top bar, Now card, Ask on a sheet): swell a little and light up under the finger.
+   Speed: the drop and the knob are drawn once (two layers that cross-fade) and only move with transform;
+   no blur on anything that moves, no layout read while the finger moves.
+   To undo: delete this block and the 2.50 lines in app.js (glassPress, "lift").
+   ===================================================================== */
+html.cz {
+  --lg-drop: radial-gradient(120% 85% at 50% -8%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 56%),
+    radial-gradient(110% 70% at 50% 118%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 60%), rgba(255, 255, 255, .16);
+  --lg-drop-rim: inset 0 1.5px 1px rgba(255, 255, 255, 1), inset 0 -1.5px 2px rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(255, 255, 255, .78),
+    inset 0 0 16px rgba(255, 255, 255, .32), inset 0 -7px 12px -8px color-mix(in srgb, var(--blue, #0A84FF) 30%, transparent),
+    0 0 0 .5px rgba(20, 22, 30, .1), 0 16px 32px -10px rgba(20, 22, 30, .3), 0 3px 8px rgba(20, 22, 30, .08);
+  --lg-press-light: rgba(255, 255, 255, .7);
+}
+@media (prefers-color-scheme: dark) {
+  html.cz:not([data-theme="light"]) {
+    --lg-drop: radial-gradient(120% 85% at 50% -8%, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 56%),
+      radial-gradient(110% 70% at 50% 118%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 60%), rgba(255, 255, 255, .07);
+    --lg-drop-rim: inset 0 1px 1px rgba(255, 255, 255, .55), inset 0 -1px 2px rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .26),
+      inset 0 0 14px rgba(255, 255, 255, .1), inset 0 -7px 12px -8px color-mix(in srgb, var(--blue, #0A84FF) 40%, transparent), 0 16px 32px -10px rgba(0, 0, 0, .65);
+    --lg-press-light: rgba(255, 255, 255, .28);
+  }
+}
+html.cz[data-theme="dark"] {
+  --lg-drop: radial-gradient(120% 85% at 50% -8%, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 56%),
+    radial-gradient(110% 70% at 50% 118%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 60%), rgba(255, 255, 255, .07);
+  --lg-drop-rim: inset 0 1px 1px rgba(255, 255, 255, .55), inset 0 -1px 2px rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .26),
+    inset 0 0 14px rgba(255, 255, 255, .1), inset 0 -7px 12px -8px color-mix(in srgb, var(--blue, #0A84FF) 40%, transparent), 0 16px 32px -10px rgba(0, 0, 0, .65);
+  --lg-press-light: rgba(255, 255, 255, .28);
+}
+@media (max-width: 959px) {
+  /* the tab bar's drop of glass */
+  html.cz body #tabs .lens { transition: transform .52s var(--snap), width .36s var(--snap), opacity .2s ease !important; }
+  html.cz body #tabs.drag .lens { transition: width .3s var(--snap), opacity .2s ease !important; }
+  html.cz body #tabs.still .lens { transition: none !important; }
+  html.cz body #tabs .lens::before, html.cz body #tabs .lens::after { transition: transform .46s var(--snap), opacity .18s ease !important; }
+  html.cz body #tabs.drag .lens::after { transition: transform .16s ease-out, opacity .18s ease !important; }
+  html.cz body #tabs.still .lens::before, html.cz body #tabs.still .lens::after { transition: none !important; }
+  html.cz body #tabs.press .lens { z-index: 2; --px: 1.2; --py: 1.42; }
+  /* the tab under the drop sits on top of the glass, crisp and a little larger, as if seen through a lens; the open tab gives up its colour while you slide */
+  html.cz body #tabs.press a.hot { position: relative; z-index: 3; color: var(--blue) !important; }
+  html.cz body #tabs.drag a[aria-current="page"]:not(.hot) { color: var(--ink) !important; }
+  html.cz body #tabs.press .lens::before { opacity: 0 !important; }
+  html.cz body #tabs.press .lens::after { opacity: 1 !important; background: var(--lg-drop) !important; box-shadow: var(--lg-drop-rim) !important; }
+  /* the tab under the drop is seen through it, a little larger */
+  html.cz body #tabs a .ic, html.cz body #tabs a > span:not(.badge) { transition: transform .36s var(--snap), color .2s; }
+  html.cz body #tabs.press a.hot .ic { transform: scale(1.22) translateY(-1px); }
+  html.cz body #tabs.press a.hot > span:not(.badge) { transform: scale(1.1); }
+  html.cz #tabs.press a:active, html.cz #tabs.drag a:active { transform: none; }
+}
+/* switches: the chosen segment's knob turns to glass while held or slid */
+html.cz .gseg { overflow: visible !important; }
+html.cz .gseg:active .thumb::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; transform: scale(calc(var(--px, 1) * var(--st, 1)), calc(var(--py, 1) / var(--st, 1))) !important; }
+html.cz .gseg .thumb::before, html.cz .gseg .thumb::after { transition: transform .46s var(--snap), opacity .18s ease !important; }
+html.cz .gseg.drag .thumb::after { transition: transform .16s ease-out, opacity .18s ease !important; }
+html.cz .gseg.lift .thumb, html.cz .gseg.drag .thumb { --px: 1.08; --py: 1.22; z-index: 2; }
+html.cz .gseg.lift button[aria-selected="true"], html.cz .gseg.drag button[aria-selected="true"] { position: relative; z-index: 3; }
+html.cz .gseg.lift .thumb::before, html.cz .gseg.drag .thumb::before { opacity: 0 !important; }
+html.cz .gseg.lift .thumb::after, html.cz .gseg.drag .thumb::after { opacity: 1 !important; background: var(--lg-drop) !important; box-shadow: var(--lg-drop-rim) !important; }
+html.cz .gseg button > * { transition: transform .36s var(--snap); }
+html.cz .gseg.lift button[aria-selected="true"] > *, html.cz .gseg.drag button[aria-selected="true"] > * { transform: scale(1.06); }
+/* glass buttons: swell and light up under the finger instead of shrinking */
+html.cz body .top .nb.gpress, html.cz .cz-now .np-go.gpress, html.cz .sheet .ask-btn.gpress, html.cz dialog.sh .ask.gpress { transform: scale(1.08) !important; transition: transform .22s var(--snap) !important; }
+html.cz body .top .nb.gpress:not(.ask-btn):not(.ask-btn + .nb), html.cz .sheet .ask-btn.gpress, html.cz dialog.sh .ask.gpress { box-shadow: var(--lg-rim), var(--lg-line), 0 12px 26px -10px rgba(20, 22, 30, .38) !important; }
+html.cz body .top .nb.gpress, html.cz body .top .nb.ask-btn.gpress, html.cz .sheet .ask-btn.gpress, html.cz dialog.sh .ask.gpress {
+  background: radial-gradient(42px circle at var(--gx, 50%) var(--gy, 50%), var(--lg-press-light), rgba(255, 255, 255, 0) 70%), var(--lg-fill) !important; }
+html.cz .cz-now .np-go.gpress { background: radial-gradient(60px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 70%), rgba(255, 255, 255, .24) !important; }
+html.cz body .top .nb.ask-btn:has(+ .nb).gpress, html.cz body .top .nb.ask-btn + .nb.gpress { transform: scale(1.05) !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.cz body #tabs .lens::after, html.cz .gseg .thumb::after { transition: opacity .2s !important; }
+  html.cz body #tabs.press .lens, html.cz .gseg.lift .thumb, html.cz .gseg.drag .thumb { --px: 1; --py: 1; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html.cz body #tabs.press .lens::after, html.cz .gseg.lift .thumb::after, html.cz .gseg.drag .thumb::after { background: var(--card) !important; }
+}
 </style>
-<link rel="preload" href="app.js?v=6a954866cb" as="script">
+<link rel="preload" href="app.js?v=e65f870321" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3120,8 +3203,8 @@ html.cz body:has(#guide:not([hidden])) #toast { bottom: auto !important; top: ca
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=6a954866cb"></script>
-<script src="map.js?v=6a954866cb"></script>
-<script src="shell.js?v=6a954866cb"></script>
+<script src="wrapped.js?v=e65f870321"></script>
+<script src="map.js?v=e65f870321"></script>
+<script src="shell.js?v=e65f870321"></script>
 </body>
 </html>

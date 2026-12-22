@@ -5163,6 +5163,7 @@
     setTimeout(function () { if (S.firstData) S.firstData(); }, 600);
     guideInit();
     swipeInit();
+    glassPress();
   }
 
   /* =====================================================================
@@ -5405,6 +5406,21 @@
       swSettle(s.el, dx < 0 ? -W * .5 : W * .5, 140, function () { S.navDir = dx < 0 ? "next" : "prev"; location.hash = NAVIDS[tgt]; });
     } else { swSettle(s.el, 0, 340); if (tabs) placeLens(tabs); }
   }
+  /* 2.50: the glass buttons (top bar, Now card, sheet Ask) light up where the finger is and swell a little while held,
+     the way iOS 26 glass reacts to touch. Only two CSS variables and one class change: no layout is read while it moves. */
+  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask";
+  function glassPress() {
+    var on = null, r = null;
+    function spot(e) { if (!on || !r) return; on.style.setProperty("--gx", (e.clientX - r.left).toFixed(0) + "px"); on.style.setProperty("--gy", (e.clientY - r.top).toFixed(0) + "px"); }
+    function off() { if (!on) return; var el = on; on = null; r = null; el.classList.remove("gpress"); }
+    document.addEventListener("pointerdown", function (e) {
+      off(); var el = e.target && e.target.closest ? e.target.closest(GLASS_BTN) : null; if (!el) return;
+      on = el; r = el.getBoundingClientRect(); spot(e); el.classList.add("gpress");
+    }, { passive: true });
+    document.addEventListener("pointermove", function (e) { if (on) spot(e); }, { passive: true });
+    ["pointerup", "pointercancel", "dragstart"].forEach(function (t) { document.addEventListener(t, off, { passive: true }); });
+    window.addEventListener("scroll", off, { passive: true });
+  }
   function swipeInit() {
     // a tap on the dimmed area around a sheet or the search closes it too
     ["#sheet", "#pal"].forEach(function (sel) {
@@ -5472,21 +5488,24 @@
       if (e.button) return;
       drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, px: e.clientX, v: 0, moved: false, v0: api.value, m: measure() };
       el.classList.add("press");
+      // pressing the chosen segment lifts its knob into glass at once, before any move (like iOS 26)
+      var on = btnOf(api.value), t = on && drag.m.of(on), px = e.clientX - drag.m.left;
+      if (t && px >= t.l - 4 && px <= t.l + t.w + 4) el.classList.add("lift");
     });
     el.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       drag.x = e.clientX;
       if (!drag.moved) {
-        if (Math.abs(e.clientY - drag.y0) > 10 && Math.abs(e.clientY - drag.y0) > Math.abs(e.clientX - drag.x0)) { drag = null; el.classList.remove("press"); return; } // a scroll
+        if (Math.abs(e.clientY - drag.y0) > 10 && Math.abs(e.clientY - drag.y0) > Math.abs(e.clientX - drag.x0)) { drag = null; el.classList.remove("press", "lift"); return; } // a scroll
         if (Math.abs(e.clientX - drag.x0) < 5) return;
-        drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } el.classList.add("drag");
+        drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } el.classList.add("drag", "lift");
       }
       if (!raf) raf = requestAnimationFrame(frame);
     });
     function end(e, cancel) {
       if (!drag || e.pointerId !== drag.id) return;
       var d = drag; drag = null; if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      el.classList.remove("drag", "press");
+      el.classList.remove("drag", "press", "lift");
       if (!d.moved) return; // a plain tap: the button's click handles it
       el._eat = Date.now();
       if (cancel) { api.value = d.v0; mark(d.v0); place(); return; }
