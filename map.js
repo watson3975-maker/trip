@@ -8,6 +8,7 @@
 (function () {
   "use strict";
   var TJ = "https://tiles.openfreemap.org/planet", DBN = "eoytrip-map", CAP = 46e6, MAXT = 2900, PAR = 4, AIRCAP = 4e6;
+  var LIB = new URL("map-lib.js", (document.currentScript && document.currentScript.src) || location.href).href;
   var LS = "wt-maps", TPL = "wt-maptpl";
   var CITY_R = { 5: 1, 6: 100, 7: 120, 8: 100, 9: 80, 10: 55, 11: 42, 12: 30, 13: 22, 14: 22 };
   var AIR_R = { 5: 1, 6: 40, 7: 50, 8: 50, 9: 40, 10: 28, 11: 18, 12: 12, 13: 8, 14: 5 };
@@ -274,7 +275,7 @@
     if (window.maplibregl && window.TripMVT) return Promise.resolve(window.maplibregl);
     if (!libP) {
       libP = new Promise(function (res, rej) {
-        var s = document.createElement("script"); s.src = "map-lib.js"; s.onload = function () { window.maplibregl ? res(window.maplibregl) : rej(new Error("map-lib")); }; s.onerror = function () { s.remove(); rej(new Error("map-lib")); };
+        var s = document.createElement("script"); s.src = LIB; s.onload = function () { window.maplibregl ? res(window.maplibregl) : rej(new Error("map-lib")); }; s.onerror = function () { s.remove(); rej(new Error("map-lib")); };
         document.head.appendChild(s);
       }).then(function (M) {
         M.addProtocol("trip", function (q) { return tile(q.url.replace("trip://", "")).then(function (b) { return { data: b }; }); });
