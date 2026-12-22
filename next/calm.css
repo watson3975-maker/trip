@@ -32,7 +32,6 @@ html.cz .lt h1 { font: 700 34px/1.1 var(--serif, ui-serif, Georgia, serif); lett
 html.cz .lt p { font: 400 15px/1.35 var(--font); color: var(--sec); margin-top: 4px; }
 html.cz .group > .gh h2, html.cz .cz-fold > summary h2 { font: 600 13px/1.2 var(--font); letter-spacing: .02em; color: var(--sec); text-transform: none; }
 html.cz #view { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 110px); }
-html.cz #view > * + * { margin-top: 20px; }
 
 /* ---------- cards: solid, one fine line, no blur behind content (smoother scrolling) ---------- */
 html.cz .list, html.cz .tg-b, html.cz .month, html.cz .widget, html.cz .legcard, html.cz .pl-tl, html.cz .pl-day, html.cz .inbox, html.cz .pass {
@@ -139,10 +138,10 @@ html.cz dialog.sh::backdrop { background: rgba(10, 10, 14, .28); }
 }
 
 /* ---------- spacing and folds (after the first look on a phone sized screen) ---------- */
-html.cz #view > * + * { margin-top: 16px !important; }
-html.cz #view > .lt + *, html.cz #view > .cz-back + * { margin-top: 12px !important; }
-html.cz #view .group { margin-top: 0; }
-html.cz #view > .group + .group { margin-top: 22px !important; }
+html.cz #view { gap: 16px !important; }
+html.cz #view > * + * { margin-top: 0 !important; }
+html.cz #view > .cz-back + .lt { margin-top: -6px !important; }
+html.cz #view > .group + .group { margin-top: 6px !important; }
 html.cz .cz-fold > summary.gh { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 16px; border-radius: var(--cz-r);
   background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); transition: transform .18s var(--cz-ease); }
 html.cz .cz-fold > summary.gh h2 { font: 500 16px/1.2 var(--font); letter-spacing: 0; color: var(--ink); }

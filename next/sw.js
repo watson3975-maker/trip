@@ -1,7 +1,7 @@
 // Offline helper for the preview at /next/ only. It answers before the main app's helper because its scope is
 // narrower, so the preview always gets its newest files (network first, the saved copy when there is no signal)
 // and the live app's own saved copy is never touched. Attached files are served from _blob/<id>, as in the app.
-const V = 'n3';
+const V = 'n4';
 const CACHE = 'eoytrip-next-' + V;
 const FILES = 'eoytrip-files';
 const PICS = 'eoytrip-pics';
