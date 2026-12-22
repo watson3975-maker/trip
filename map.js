@@ -254,7 +254,9 @@
   }
   /* o: {names: [...], drop: "Tokyo", near: {lat, lng}, max: km, kind: "food" | "sight" ...}. The best match, or null when nothing fits well */
   function find(o) {
-    var drop = toks(o.drop), qs = (o.names || []).map(function (s) { var t = toks(s), u = t.filter(function (x) { return drop.indexOf(x) < 0; }); return u.length ? u : t; }).filter(function (t) { return t.length; });
+    /* the city's name in a search ("Fuglen Tokyo") is dropped, unless it is what tells the place apart ("Tokyo Tower") */
+    var drop = toks(o.drop), qs = [];
+    (o.names || []).forEach(function (s) { var t = toks(s), u = t.filter(function (x) { return drop.indexOf(x) < 0; }); if (u.length < t.length && u.some(function (x) { return !WEAK.test(x); })) qs.push(u); if (t.length) qs.push(t); });
     if (!qs.length) return Promise.resolve(null);
     return names().then(function (N) {
       var best = null, seen = new Set();
