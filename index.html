@@ -2955,7 +2955,158 @@ html.cz .sheet > .gu-hd, html.cz .sheet > .gu-sec, html.cz .sheet > .gu-walk, ht
 /* a finger needs no focus ring: it showed up around the first button of every card that opened */
 @media (hover: none) and (pointer: coarse) { button:focus, button:focus-visible, a:focus, a:focus-visible, [tabindex]:focus, [tabindex]:focus-visible, summary:focus-visible { outline: none; } }
 </style>
-<link rel="preload" href="app.js?v=fd232020be" as="script">
+<style id="glass">
+/* =====================================================================
+   GLASS (2.46, Dec 22 2026). Bob: "more liquid glass ... as if Apple would have designed it".
+   Built from Apple's own rules (HIG Materials, Adopting Liquid Glass):
+   - glass only on the layer that floats over the content: tab bar, top buttons, the Ask button on a sheet,
+     the clear glass buttons on the coloured Now card. Cards in the page stay solid ("don't use Liquid Glass
+     in the content layer").
+   - a scroll edge effect instead of see-through bars: the page fades into the ground before it reaches
+     a bar, so text never runs behind text.
+   - the system font for every title, title case labels instead of capitals, rounder concentric corners,
+     roomier rows, controls that give a little when pressed.
+   - less transparency or more contrast in the iPhone's settings turns all glass solid.
+   To undo this look in one step: delete this one style block.
+   ===================================================================== */
+html.cz {
+  --serif: var(--font);
+  --lg-fill: rgba(252, 252, 253, .66);
+  --lg-blur: blur(22px) saturate(190%);
+  --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(255, 255, 255, .55), inset 0 -1px 1px rgba(255, 255, 255, .35);
+  --lg-line: 0 0 0 .5px rgba(20, 22, 30, .08);
+  --lg-float: 0 2px 6px rgba(20, 22, 30, .05), 0 14px 34px -14px rgba(20, 22, 30, .26);
+  --lg-lens: rgba(20, 22, 30, .065);
+  --lg-track: rgba(118, 118, 128, .12);
+  --lg-thumb: #fff;
+  --lg-r: 26px;
+  --lg-spring: cubic-bezier(.32, 1.4, .5, 1);
+}
+@media (prefers-color-scheme: dark) {
+  html.cz:not([data-theme="light"]) {
+    --lg-fill: rgba(36, 37, 42, .62);
+    --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 .5px rgba(255, 255, 255, .09), inset 0 -1px 1px rgba(255, 255, 255, .05);
+    --lg-line: 0 0 0 .5px rgba(0, 0, 0, .5);
+    --lg-float: 0 14px 34px -12px rgba(0, 0, 0, .7);
+    --lg-lens: rgba(255, 255, 255, .1);
+    --lg-track: rgba(118, 118, 128, .24);
+    --lg-thumb: #636366;
+  }
+}
+html.cz[data-theme="dark"] {
+  --lg-fill: rgba(36, 37, 42, .62);
+  --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 .5px rgba(255, 255, 255, .09), inset 0 -1px 1px rgba(255, 255, 255, .05);
+  --lg-line: 0 0 0 .5px rgba(0, 0, 0, .5);
+  --lg-float: 0 14px 34px -12px rgba(0, 0, 0, .7);
+  --lg-lens: rgba(255, 255, 255, .1);
+  --lg-track: rgba(118, 118, 128, .24);
+  --lg-thumb: #636366;
+}
+
+/* ---------- the tab bar: a floating capsule of glass ---------- */
+html.cz body .tabs > .glass {
+  background: var(--lg-fill) !important;
+  -webkit-backdrop-filter: var(--lg-blur) !important; backdrop-filter: var(--lg-blur) !important;
+  box-shadow: var(--lg-rim), var(--lg-line), var(--lg-float) !important;
+}
+html.cz body .tabs > .glass::before, html.cz body .tabs > .glass::after { opacity: 0 !important; }
+/* the open tab sits in a soft lens, like the system tab bar */
+html.cz body .tabs .lens::before { background: var(--lg-lens) !important; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .25) !important; }
+html.cz body .tabs .lens::after { opacity: 0 !important; }
+html.cz #tabs a .ic svg { stroke-width: 1.9; }
+html.cz #tabs a[aria-current="page"] .ic svg { stroke-width: 2.2; }
+/* scroll edge effect: the page fades into the ground behind the tab bar, so only a soft wash of colour shows through */
+html.cz body #shell::after {
+  content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none;
+  height: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), color-mix(in srgb, var(--bg) 78%, transparent) 52%, var(--bg) 100%);
+}
+
+/* ---------- the top: buttons are small glass discs; the bar ends in a soft edge, not a line ---------- */
+html.cz body .top .nb, html.cz body .top .nb.ask-btn {
+  width: 42px; height: 42px; color: var(--ink);
+  background: var(--lg-fill) !important;
+  -webkit-backdrop-filter: var(--lg-blur) !important; backdrop-filter: var(--lg-blur) !important;
+  box-shadow: var(--lg-rim), var(--lg-line), 0 6px 18px -10px rgba(20, 22, 30, .3) !important;
+}
+/* Ask and Search share one capsule, the way the system groups related buttons */
+html.cz body .top .nb.ask-btn:has(+ .nb) { border-radius: 21px 0 0 21px; width: 46px; padding-left: 4px; box-shadow: var(--lg-rim), var(--lg-line) !important; }
+html.cz body .top .nb.ask-btn + .nb { border-radius: 0 21px 21px 0; width: 46px; padding-right: 4px; margin-left: 0 !important; box-shadow: var(--lg-rim), var(--lg-line) !important; }
+html.cz body .top .nb.ask-btn:has(+ .nb)::after { content: ""; position: absolute; right: 0; top: 11px; bottom: 11px; width: .5px; background: var(--sep); }
+html.cz body .top .nb.ask-btn:has(+ .nb) { margin-right: -8px !important; }
+html.cz body.moved .top { box-shadow: none !important; }
+html.cz body .top::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; pointer-events: none; opacity: 0; transition: opacity .2s ease;
+  background: linear-gradient(to bottom, var(--bg), color-mix(in srgb, var(--bg) 0%, transparent));
+}
+html.cz body.moved .top::after { opacity: 1; }
+html.cz .top-in .app-n { font-weight: 600; letter-spacing: -.015em; }
+
+/* ---------- type: the system font everywhere, set the way iOS sets it ---------- */
+html.cz .lt h1 { font: 700 34px/1.12 var(--font) !important; letter-spacing: .005em; }
+html.cz .lt p, html.cz .cz-line { font-size: 15px; letter-spacing: -.01em; }
+html.cz h1, html.cz h2, html.cz h3 { font-family: var(--font); }
+html.cz .pl-head h2, html.cz .pl-head h1, html.cz .sheet h1, html.cz .sheet h2.st-t { letter-spacing: -.02em; }
+/* labels in title case, quiet grey, never in capitals */
+html.cz .dl-k, html.cz .fs-tl, html.cz .sp-mon, html.cz .ph-g { text-transform: none !important; letter-spacing: -.005em !important; font-weight: 600 !important; }
+html.cz .dl-k { font-size: 13px !important; color: var(--sec) !important; }
+
+/* ---------- cards: one family of rounder, concentric corners ---------- */
+html.cz section.dl, html.cz .fs-box, html.cz .fs-card, html.cz .fs-empty, html.cz .pl-head, html.cz #view .list, html.cz .cz-row.cz-needs, html.cz .ms-row, html.cz .dmc, html.cz .cz-fold > summary, html.cz .group > summary.gh { border-radius: var(--lg-r) !important; }
+html.cz .cz-now { border-radius: 28px !important; padding: 20px !important; }
+html.cz .cz-now .np { border-radius: 20px !important; }
+html.cz .cz-row { min-height: 52px; }
+
+/* ---------- the Now card: clear glass on colour, as Apple puts controls over a photo ---------- */
+html.cz .cz-now { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .06), 0 20px 40px -24px color-mix(in srgb, var(--c, #3A5A8C) 75%, #000) !important; }
+html.cz .cz-now .np { background: rgba(255, 255, 255, .13) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 0 0 .5px rgba(255, 255, 255, .16) !important; }
+html.cz .cz-now a.np-go {
+  background: rgba(255, 255, 255, .2) !important; color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .28), 0 6px 16px -10px rgba(0, 0, 0, .5) !important;
+}
+html.cz .cz-now a.np-go .ic, html.cz .cz-now a.np-go svg { color: #fff !important; }
+
+/* ---------- switches (Day, Calendar, Map and the others): the system segmented control ---------- */
+html.cz .gseg { background: var(--lg-track) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+html.cz .gseg .thumb::before { background: var(--lg-thumb) !important; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04), inset 0 0 0 .5px rgba(0, 0, 0, .04) !important; }
+html.cz .gseg .thumb::after { opacity: 0 !important; }
+html.cz .gseg button[aria-selected="true"], html.cz .gseg button[aria-selected="true"] .ic { color: var(--ink) !important; font-weight: 600; }
+html.cz .gseg button { color: var(--ink); }
+/* while a finger is on it, the knob turns to glass and swells a little */
+html.cz .gseg:active .thumb { transform-origin: center; }
+html.cz .gseg:active .thumb::before { background: var(--lg-fill) !important; -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--lg-rim), var(--lg-line), 0 6px 16px -6px rgba(0, 0, 0, .25) !important; transform: scale(1.06, 1.12); }
+
+/* ---------- sheets: rounder, with a glass Ask button ---------- */
+html.cz dialog.sh .sheet { border-radius: 34px 34px 0 0 !important; }
+html.cz dialog.sh { border-radius: 34px 34px 0 0 !important; }
+html.cz .sheet .ask-btn, html.cz dialog.sh .sbar .ask-btn, html.cz dialog.sh .ask {
+  background: var(--lg-fill) !important; -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), var(--lg-line), 0 6px 18px -10px rgba(20, 22, 30, .3) !important;
+}
+
+/* ---------- buttons: prominent ones get the glass rim, everything gives a little when pressed ---------- */
+html.cz .btn.pri, html.cz button.pri, html.cz .ms-go { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 16px -10px color-mix(in srgb, var(--acc) 80%, #000) !important; }
+html.cz .top .nb, html.cz #tabs a, html.cz .gseg button, html.cz .btn, html.cz .cz-chip, html.cz .np-go, html.cz .cz-tile, html.cz .cz-grid > * { transition: transform .45s var(--lg-spring), background-color .2s, box-shadow .2s; }
+html.cz .top .nb:active, html.cz .btn:active, html.cz .np-go:active, html.cz .cz-chip:active { transform: scale(.94); transition-duration: .12s; }
+html.cz #tabs a:active { transform: scale(.92); transition-duration: .12s; }
+html.cz .cz-row:active, html.cz .cz-grid > *:active { transform: scale(.985); transition-duration: .12s; }
+
+/* ---------- the iPhone's settings win: less transparency or more contrast turns all glass solid ---------- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html.cz body .tabs > .glass, html.cz body .top .nb, html.cz body .top .nb.ask-btn, html.cz .sheet .ask-btn, html.cz dialog.sh .ask, html.cz .gseg:active .thumb::before {
+    background: var(--card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html.cz .cz-now .np, html.cz .cz-now a.np-go { background: rgba(0, 0, 0, .22) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.cz .top .nb, html.cz #tabs a, html.cz .gseg button, html.cz .btn, html.cz .cz-row { transition: none !important; transform: none !important; }
+  html.cz .gseg:active .thumb::before { transform: none; }
+}
+
+/* a short note while the guide is open comes from the top, so it never covers the guide's own lines */
+html.cz body:has(#guide:not([hidden])) #toast { bottom: auto !important; top: calc(env(safe-area-inset-top, 0px) + 8px) !important; }
+</style>
+<link rel="preload" href="app.js?v=7be313753b" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2969,8 +3120,8 @@ html.cz .sheet > .gu-hd, html.cz .sheet > .gu-sec, html.cz .sheet > .gu-walk, ht
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=fd232020be"></script>
-<script src="map.js?v=fd232020be"></script>
-<script src="shell.js?v=fd232020be"></script>
+<script src="wrapped.js?v=7be313753b"></script>
+<script src="map.js?v=7be313753b"></script>
+<script src="shell.js?v=7be313753b"></script>
 </body>
 </html>
