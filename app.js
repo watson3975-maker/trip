@@ -827,7 +827,7 @@
   }
 
   /* ---------- Day by day plan (Seoul and Japan) ---------- */
-  var PLAN_TAG = { booked: "Booked", food: "Food", sight: "See", travel: "Getting there", night: "Night", optional: "Optional", todo: "To book" };
+  var PLAN_TAG = { booked: "Booked", food: "Food", sight: "See", travel: "Getting there", night: "Night", optional: "Optional", todo: "To do" };
   function planCss() {
     if (document.getElementById("plan-css")) return;
     var st = document.createElement("style"); st.id = "plan-css";
@@ -858,7 +858,8 @@
       ".pl-s .dot{width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--k,var(--ter));box-shadow:0 0 0 3px color-mix(in srgb,var(--k,var(--ter)) 22%,transparent)}",
       ".pl-s .b{min-width:0}",
       ".pl-s .tt{font-weight:600;font-size:15.5px;line-height:1.3}",
-      ".pl-s .nt{margin-top:2px;font-size:13.5px;line-height:1.4;color:var(--sec)}",
+      /* two lines are enough in the list; the whole note is one tap away, in the stop itself */
+      ".pl-s .nt{margin-top:2px;font-size:13.5px;line-height:1.4;color:var(--sec);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}",
       ".pl-s .pill{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent)}",
       ".pl-s.opt .tt{color:var(--sec)}",
       ".pl-box{background:color-mix(in srgb,var(--lime,#C9F27A) 22%,var(--card));border-radius:18px;padding:12px 16px;margin-top:10px}",
@@ -967,6 +968,8 @@
   /* ---------- Today's whole day as a timeline with a live "now" line (Dec 16 2026, Bob: "automatically go down to that spot
      where one is at when I open today ... with like a nice bar it shows where we are at, where we should be at right now").
      Opening Today (and coming back to the app) fills the line down to the clock and glides the page to it. ---------- */
+  /* the dot's colour and the words already say "food" or "see"; only what you may have to act on gets a tag (Dec 22 2026: less on screen) */
+  function planTag(k) { return k === "food" || k === "sight" || k === "travel" ? "" : PLAN_TAG[k] || ""; }
   function dlCss() {
     if (document.getElementById("dl-css")) return;
     var st = document.createElement("style"); st.id = "dl-css";
@@ -989,7 +992,7 @@
       ".dl-s .t::after{display:block;margin-top:1px;font:700 9.5px/1.2 var(--font);letter-spacing:.07em;text-transform:uppercase}",
       ".dl-s .d{width:10px;height:10px;margin:5px 1px 0;border-radius:50%;background:var(--k,var(--ter));box-shadow:0 0 0 3px var(--card);box-sizing:border-box;position:relative;z-index:1;transition:background .4s ease,transform .4s ease}",
       ".dl-s .n{min-width:0;font:600 15.5px/20px var(--font);letter-spacing:-.012em;color:var(--ink)}",
-      ".dl-s .n small{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:999px;font:600 11px/1.4 var(--font);letter-spacing:.01em;color:color-mix(in srgb,var(--k,var(--sec)) 72%,var(--ink));background:color-mix(in srgb,var(--k,var(--ter)) 13%,transparent)}",
+      ".dl-s .n small{display:block;width:max-content;max-width:100%;margin-top:5px;padding:2px 8px;border-radius:999px;font:600 11px/1.4 var(--font);letter-spacing:.01em;color:color-mix(in srgb,var(--k,var(--sec)) 72%,var(--ink));background:color-mix(in srgb,var(--k,var(--ter)) 13%,transparent)}",
       ".dl .dl-s .gm{width:28px;height:28px;margin-top:-4px;background:color-mix(in srgb,var(--ink) 5%,transparent);box-shadow:none}",
       ".dl .dl-s .gm svg{width:15px;height:15px}",
       /* behind you: greyed text, not a washed out row */
@@ -1009,9 +1012,11 @@
       /* the clock on the line: a dot on the rail and a short fading stroke, never over a row's words or buttons */
       ".dl-now{position:absolute;left:0;right:0;height:0;top:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .45s ease .55s}",
       ".dl-now::before{content:'';position:absolute;left:64px;width:30px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(to right,var(--nowc),color-mix(in srgb,var(--nowc) 0%,transparent));transform-origin:left;transform:scaleX(0);transition:transform .8s cubic-bezier(.22,1,.36,1) .6s}",
+      /* at a stop its own dot is the only one; the clock's dot shows before the first stop and after the last */
+      ".dl.has-cur .dl-now{display:none}",
       ".dl-now i{position:absolute;left:58px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--nowc);box-shadow:0 0 0 3px var(--card),0 0 0 6px color-mix(in srgb,var(--nowc) 18%,transparent)}",
       ".dl.on .dl-now{opacity:1}.dl.on .dl-now::before{transform:scaleX(1)}",
-      "@media (prefers-reduced-motion:no-preference){.dl.on .dl-now i::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--nowc);animation:dlping 2.6s ease-out 1.3s infinite}@keyframes dlping{from{transform:scale(1);opacity:.5}to{transform:scale(2.6);opacity:0}}}",
+      "@media (prefers-reduced-motion:no-preference){.dl.on .dl-now i::after,.dl.on .dl-s.cur .d::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--nowc);animation:dlping 2.6s ease-out 1.3s infinite}@keyframes dlping{from{transform:scale(1);opacity:.5}to{transform:scale(2.6);opacity:0}}}",
       ".dl-q .dl-fill,.dl-q .dl-now,.dl-q .dl-now::before,.dl-q .dl-s,.dl-q .dl-s .d{transition:none!important}",
       "@media (prefers-reduced-motion:reduce){.dl-fill,.dl-now,.dl-now::before,.dl-s{transition:none}}"
     ].join("\n");
@@ -1031,7 +1036,7 @@
       return h("li", { class: "dl-s", "data-t": hm || last, "data-has": hm ? "1" : null, style: "--k:" + (PLAN_K[s[3]] || "var(--ter)"), role: "button", tabindex: "0",
         "aria-label": (s[0] ? s[0] + ", " : "") + s[1] + ", details",
         onclick: function () { openStop(d.date, i); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openStop(d.date, i); } } },
-        h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), PLAN_TAG[s[3]] && s[3] !== "travel" ? h("small", null, PLAN_TAG[s[3]]) : null), stopGm(d, i) || h("span"));
+        h("span", { class: "t" }, hm || ""), h("i", { class: "d" }), h("span", { class: "n" }, npCut(s[1], 80), planTag(s[3]) ? h("small", null, planTag(s[3])) : null), stopGm(d, i) || h("span"));
     });
     return h("section", { class: "dl", id: "dayline", "data-anchor": "dayline", "data-ch": d.ch },
       h("div", { class: "dl-h" }, h("div", { class: "dl-hl" }, h("span", { class: "dl-k" }, "Today's plan"), h("span", { class: "dl-clk", "aria-label": "Time now" }, h("i"), h("b", null, x.t))),
@@ -1056,6 +1061,7 @@
       y = dotY(cur) + (dotY(nxt) - dotY(cur)) * f;
     }
     var ci = cur ? rows.indexOf(cur) : -1, ni = nxt ? rows.indexOf(nxt) : rows.length;
+    sec.classList.toggle("has-cur", !!cur && !!nxt);
     rows.forEach(function (r, i) {
       // the stop you're at stays bright, together with untimed lines that belong to it; earlier ones fade
       var isCur = cur && i >= ci && i < ni, past = cur && i < ci;
@@ -1137,7 +1143,7 @@
       onclick: function () { if (d) openStop(d.date, i); }, onkeydown: function (e) { if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openStop(d.date, i); } } },
       h("span", { class: "t" }, s[0] || ""), h("i", { class: "dot" }),
       h("div", { class: "b" }, h("div", { class: "tt" }, s[1]), s[2] ? h("div", { class: "nt" }, s[2]) : null,
-        h("div", { class: "wk", hidden: !ws || null }, ws), PLAN_TAG[s[3]] ? h("span", { class: "pill" }, PLAN_TAG[s[3]]) : null),
+        h("div", { class: "wk", hidden: !ws || null }, ws), planTag(s[3]) ? h("span", { class: "pill" }, planTag(s[3])) : null),
       h("span", { class: "rt" }, stopGm(d, i), th, ic("right", "gochev")));
   }
   /* Day by day: a small label under the top bar says which day you're on once its heading has scrolled away
