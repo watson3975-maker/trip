@@ -191,15 +191,15 @@
   }
   /* Finished parts of the trip: what each was estimated at (the daily spending range from the plan) next to what it really cost. */
   function legCard() {
-    var legs = [], by = {}, dup = false;
-    ownSpends().forEach(function (o) { if (!o.leg) return; if (!by[o.leg]) legs.push(by[o.leg] = { name: o.leg, rows: [], sum: 0, lo: 0, hi: 0 }); var g = by[o.leg]; g.rows.push(o); g.sum += o.amount; if (o.dup) dup = true;
+    var legs = [], by = {}, hotel = false;
+    ownSpends().forEach(function (o) { if (!o.leg) return; if (!by[o.leg]) legs.push(by[o.leg] = { name: o.leg, rows: [], sum: 0, lo: 0, hi: 0 }); var g = by[o.leg]; g.rows.push(o); g.sum += o.amount; if (o.cat === "Hotel") hotel = true;
       if (!g.hi && (o.est || o.hi)) { var it = items().filter(function (x) { return x.id === o.est && x.low !== undefined; })[0]; g.lo = it ? it.low : o.lo; g.hi = it ? it.high : o.hi; } });
     if (!legs.length) return null;
     function row(name, lo, hi, sum, parts) { return cell({ title: name, sub: [hi ? h("span", { style: "display:block" }, "Estimated " + range(lo, hi)) : null, parts ? h("span", { style: "display:block" }, parts) : null], trail: h("span", { class: "tr", style: "color:var(--ink);font-weight:600" }, money(sum)) }); }
     var rows = legs.map(function (g) { return row(g.name, g.lo, g.hi, g.sum, g.rows.length > 1 ? g.rows.map(function (o) { return o.part + " " + money(o.amount); }).join(", ") : ""); });
     function add(k) { return legs.reduce(function (a, g) { return a + g[k]; }, 0); }
     if (legs.length > 1) rows.push(row("Together", add("lo"), add("hi"), add("sum"), ""));
-    return group("Estimated and spent", null, list(rows), "legs", "The estimate covers food, transport and sights, not shopping or hotels." + (dup ? " The hotel is already under Paid, so the total above doesn't count it twice." : ""));
+    return group("Estimated and spent", null, list(rows), "legs", "Spent includes shopping" + (hotel ? " and the hotel" : "") + ". The estimate doesn't.");
   }
   function spends() { return addedOf("spend").concat(ownSpends()).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.at, 0) - num(a.at, 0)); }); }
   function totals() {
