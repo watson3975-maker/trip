@@ -927,6 +927,8 @@
   }
   /* where you should be right now: the stop the clock is in, how long until the next one, and the way there */
   function npCut(x, n) { x = str(x).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; }
+  // "Lunch at Eel House, Oldtown" becomes "Directions to Eel House", so it fits on a button
+  function dirWords(s) { return s[3] === "travel" ? "Directions" : "Directions to " + npCut(str(s[1]).replace(/^(check in at|walk back to|walk to|arrive at|breakfast at|lunch at|dinner at|coffee at|drinks at)\s+/i, "").replace(/\s*[,:(].*$/, ""), 34); }
   function inTime(m) { m = Math.max(1, Math.round(m)); var hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + " h" + (mm ? " " + mm + " min" : "") : mm + " min"; }
   function nowPlanEl() {
     var iso = toIso(today()), d = planDay(iso); if (!d) return null;
@@ -957,7 +959,7 @@
     return h("div", { class: "np", id: "nowplan" },
       h("p", { class: "np-h" }, h("span", null, "Where you should be"), h("span", { class: "np-c" }, t)),
       kids,
-      u ? h("a", { class: "np-go", href: u, target: "_blank", rel: "noopener" }, ic("route"), h("span", null, "Directions to " + npCut(str(go.s[1]).replace(/^(check in at|walk back to|walk to|arrive at)\s+/i, ""), 40))) : null);
+      u ? h("a", { class: "np-go", href: u, target: "_blank", rel: "noopener" }, ic("route"), h("span", null, dirWords(go.s))) : null);
   }
   setInterval(function () {
     if (document.hidden || S.view !== "today") return;
@@ -1919,7 +1921,7 @@
       ".wk-t span{margin-left:7px;font-size:14px;color:var(--sec)}.wk-t .ic{width:14px;height:14px;margin-left:6px;color:#1A73E8;vertical-align:-2px}",
       ".wk-l p{margin:2px 0 0;font-size:15px;line-height:1.45}.wk-l .wk-how{font-size:14px;color:var(--sec)}",
       ".wk-x{margin:8px 0 0;font-size:14.5px;line-height:1.45}",
-      ".pl-s .wk{margin-top:3px;font-size:13px;font-weight:600;color:#2F7FD8}.pl-s .wk[hidden]{display:none}",
+      ".pl-s .wk{display:block;margin-top:3px;font-size:13px;font-weight:600;color:#2F7FD8}.pl-s .wk[hidden]{display:none}",
       ".gu-ex{display:grid;gap:9px}",
       ".gu-ex div{display:grid;grid-template-columns:92px 1fr;gap:10px;font-size:14.5px;line-height:1.45}",
       ".gu-ex b{font-weight:700}",
@@ -1931,9 +1933,9 @@
       ".gu-cred{font-size:12px;color:var(--ter);margin:14px 2px 4px;line-height:1.4}",
       ".gu-nav{display:flex;gap:8px;margin:12px 0 4px}",
       ".gu-nav button{flex:1;border:0;border-radius:14px;padding:11px 12px;background:var(--fill);color:var(--ink);font:600 14px/1.25 inherit;font-family:inherit;text-align:left;cursor:pointer;min-width:0}",
-      ".gu-nav button:last-child{text-align:right}",
+      ".gu-nav button{display:flex;flex-direction:column;justify-content:flex-start;gap:1px}.gu-nav button:last-child{text-align:right;align-items:flex-end}",
       ".gu-nav button small{display:block;font-weight:500;color:var(--sec);font-size:12px}",
-      ".gu-nav button span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".gu-nav button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}",
       ".gu-nav button:disabled{visibility:hidden}",
       ".gu-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:14px;padding:12px;margin:10px 0;background:var(--accent);color:#fff;font:600 15px/1 inherit;font-family:inherit;cursor:pointer}",
       ".gu-btn .ic{width:18px;height:18px}",
@@ -2013,7 +2015,7 @@
       ".dm-go{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:7px;padding:11px 15px;border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font:600 14px/1.1 -apple-system,system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.16)}",
       ".dm-go[hidden]{display:none}",
       ".dm-go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".dm-go .ic{width:17px;height:17px;flex:none;color:#1A73E8}",
+      ".dm-go .ic{width:17px;height:17px;flex:none;color:#1A73E8}.dm-go .ic svg{width:17px;height:17px}",
       ".dm-loc{margin-left:auto;flex:none;width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--card);color:var(--sec);display:grid;place-items:center;box-shadow:0 4px 16px rgba(0,0,0,.16);cursor:pointer}",
       ".dm-loc .ic{width:20px;height:20px}.dm-loc.on{color:#1A73E8}.dm-loc.off{opacity:.5}",
       ".dm-det .grab{display:block;width:38px;height:5px;border-radius:3px;background:var(--ter);opacity:.7;margin:2px auto 10px}",
@@ -2387,7 +2389,7 @@
         if (i < 0) for (var j = 0; j < d.stops.length; j++) if (isPlace(d, j, infoAt(V.G, j))) { i = j; break; }
         var u = i >= 0 ? stopDir(d, i, infoAt(V.G, i), V.gs[i]) : "";
         go.hidden = !u; if (!u) return;
-        go.href = u; goTx.textContent = "Directions to " + d.stops[i][1]; go.setAttribute("aria-label", "Directions in Google Maps to " + d.stops[i][1]);
+        go.href = u; goTx.textContent = dirWords(d.stops[i]); go.setAttribute("aria-label", "Directions in Google Maps to " + d.stops[i][1]);
       }
       function cardFor(i) {
         var s = d.stops[i], k = PLAN_K[s[3]] || "#2F7FD8", ph = h("span", { class: "ph" }), t = h("span", { class: "t" }), sm = h("small");
@@ -2780,7 +2782,7 @@
   }
   /* the sync pill updates in place: redrawing the whole page on every background sync made scrolling stutter */
   function spSoft() {
-    var st = SP.status, cls = "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), line = spLine();
+    var st = SP.status, cls = "sp-sync s-" + (Object.keys(SP.dirty).length && st === "ok" ? "busy" : st), line = spLine(true);
     Array.prototype.forEach.call(document.querySelectorAll(".sp-sync"), function (b) {
       if (b.className !== cls) b.className = cls;
       var t = b.lastChild; if (t && t.nodeType === 3) { if (t.nodeValue !== line) t.nodeValue = line; } else b.appendChild(document.createTextNode(line));
@@ -2918,13 +2920,13 @@
   function spCell(e) {
     var own = spOwn(e), mine = e.paidBy === MEID, amt = mine ? own[OTID] : own[MEID];
     var orig = spAmt(e.orig, e.cur);
-    var sub = e.kind === "pay" ? (mine ? "You paid " + OTHER : OTHER + " paid you") + ", " + fd(e.date)
-      : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.date ? ", " + fds(e.date) : "") + (e.mode && e.mode !== "half" && e.mode !== "full" ? ", " + modeName(e).toLowerCase() : "");
+    var sub = e.kind === "pay" ? (payTitle(e) === (mine ? "You paid " + OTHER : OTHER + " paid you") ? "Settled up" : (mine ? "You paid " + OTHER : OTHER + " paid you")) // the day stands on the left already
+      : e.open ? (mine ? "You" : OTHER) + " paid. Add the price" : (mine ? "You" : OTHER) + " paid " + orig + (e.mode && e.mode !== "half" && e.mode !== "full" ? ", " + modeName(e).toLowerCase() : "");
     var trail = e.kind === "pay" ? h("span", { class: "tr sp-amt" }, orig)
       : e.open ? h("span", { class: "tr" }, h("span", { class: "tag s-tobook" }, "Add price"), chev())
       : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
       : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), spAmt(amt, e.cur));
-    var title = h("span", { class: "sp-tt" }, e.kind === "pay" ? payTitle(e) : str(e.what) || "Expense", e.rcpt ? ic("clip", "sp-clip") : null, e.note ? ic("doc", "sp-clip") : null);
+    var title = h("span", { class: "sp-tt" }, e.kind === "pay" ? payTitle(e) : str(e.what) || "Expense", e.rcpt ? ["\u00a0", ic("clip", "sp-clip")] : null, e.note ? ["\u00a0", ic("doc", "sp-clip")] : null);
     var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || ""), lead = h("span", { class: "sp-lead" },
       h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
       h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
@@ -3470,7 +3472,7 @@
 
   /* ---------- Info ---------- */
   function aboutDis() {
-    return dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version() + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with ⌘K. The + button logs spending, adds a task or attaches a ticket."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h, true) : null], "about");
+    return dis("info", "trip", "About this app", (window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version() + ", trip data " : "Trip data ") + fd(T.updated), [h("p", null, "Tap a booking to change its status, add a ref, seats, notes or the ticket. Changes save on this phone when you leave a field, and work offline."), h("p", null, "Search with the magnifier at the top. Each screen has its own add button."), h("p", { class: "sec-t" }, T.endNote), syncSettings(), window.TRIPAPP ? window.TRIPAPP.aboutButtons(h, true) : null], "about");
   }
   function dis(icon, ch, title, sub, body, anchor, open) {
     return h("details", { class: "dis", "data-anchor": anchor, open: open || null },
@@ -3651,7 +3653,7 @@
     function place(label, s) {
       var stay = s && s.ch !== "air" ? item(s.item) : null;
       var v = s ? (s.ch === "air" ? "On the plane" : s.label + (stay ? ", " + stay.title : "")) : (iso === T.end ? (ENDS || "Sydney, home") : "Sydney");
-      return stay ? cell({ title: label, map: stay.map, trail: h("span", { class: "tr" }, v, chev()), onclick: function () { openItem(stay.id); } }) : cell({ title: label, trail: h("span", { class: "tr" }, v) });
+      return stay ? cell({ title: label, sub: v, map: stay.map, onclick: function () { openItem(stay.id); } }) : cell({ title: label, trail: h("span", { class: "tr" }, v) });
     }
     kids.push(list([iso > T.start ? place("Wake up in", prevSeg) : cell({ title: "Wake up in", trail: h("span", { class: "tr" }, "Sydney") }), place("Sleep in", seg)]));
     var mv = movesOn(iso);
@@ -3851,8 +3853,10 @@
 
   function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   function mapWorld(topo) {
-    var o = topo.objects.countries;
-    return { countries: topojson.feature(topo, o).features, borders: topojson.mesh(topo, o, function (a, b) { return a !== b; }), coast: topojson.mesh(topo, o, function (a, b) { return a === b; }) };
+    var o = topo.objects.countries, c = topojson.feature(topo, o).features;
+    /* an island thinned down to a line counts as "everything but the island" on a globe and painted the whole sea (2.43) */
+    c.forEach(function (f) { var g = f.geometry; if (g && g.type === "MultiPolygon") g.coordinates = g.coordinates.filter(function (p) { return p[0].length > 4 || d3.geoArea({ type: "Polygon", coordinates: p }) < 6; }); });
+    return { countries: c, borders: topojson.mesh(topo, o, function (a, b) { return a !== b; }), coast: topojson.mesh(topo, o, function (a, b) { return a === b; }) };
   }
   /* a lighter copy of the world map (each border line thinned once, shared edges kept), so moving around the whole world stays smooth */
   function mapLite(topo) {
@@ -4883,7 +4887,7 @@
   /* Pages you've just left are kept, so going back to a tab shows it at once, where you left it, instead of
      drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
   var VC = {}, GEN = 0;
-  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, toIso(today())].join("|"); }
+  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today())].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
     var view = $("#view"), a = document.activeElement;
@@ -5014,11 +5018,13 @@
     window.addEventListener("resize", function () { tabs._geo = null; tabs.classList.add("still"); placeLens(tabs); void tabs.offsetWidth; tabs.classList.remove("still"); });
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
+  /* pages that open from a tab keep that tab lit */
+  function navView() { return { tasks: "today", packing: "today", needs: "today", settings: "info" }[S.view] || S.view; }
   function drawNav() {
     var u = urgentCount();
     var links = function () {
       return NAV.map(function (x) {
-        return h("a", { href: "#" + x[0], "aria-current": x[0] === S.view ? "page" : null }, ic(x[2]), h("span", null, x[1]), x[0] === "trip" && u ? h("span", { class: "badge", "aria-label": u + " due this week" }, String(u)) : null);
+        return h("a", { href: "#" + x[0], "aria-current": x[0] === navView() ? "page" : null }, ic(x[2]), h("span", null, x[1]), x[0] === "trip" && u ? h("span", { class: "badge", "aria-label": u + " due this week" }, String(u)) : null);
       });
     };
     var tabs = $("#tabs"), lens = tabs.querySelector(".lens");
@@ -5027,7 +5033,7 @@
     var as = tabLinks(tabs);
     if (as.length !== NAV.length) { tabs._geo = null; as.forEach(function (c) { c.remove(); }); put(tabs, links()); }
     else as.forEach(function (a, i) {
-      var x = NAV[i], cur = x[0] === S.view, b = a.querySelector(".badge"), want = x[0] === "trip" && u ? String(u) : "";
+      var x = NAV[i], cur = x[0] === navView(), b = a.querySelector(".badge"), want = x[0] === "trip" && u ? String(u) : "";
       if (cur !== (a.getAttribute("aria-current") === "page")) { if (cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
       if (want && (!b || b.textContent !== want)) { if (b) b.remove(); put(a, [h("span", { class: "badge", "aria-label": u + " due this week" }, want)]); }
       else if (!want && b) b.remove();
@@ -7782,7 +7788,7 @@
       n: notes.length + emails + due.length + miss.length + book.filter(function (it) { return miss.indexOf(it) < 0; }).length + (off ? 1 : 0) };
   }
   function czHeader(title, line, ch, tz, extra) {
-    return h("header", { class: "lt cz-head", "data-ch": ch || null }, h("div", null, h("h1", null, title), line ? h("p", { class: "cz-line" }, line, tz ? [" · ", h("span", { "data-tz": tz }, clock(tz))] : null) : null), extra || null);
+    return h("header", { class: "lt cz-head", "data-ch": ch || null }, h("div", null, h("h1", null, title), line ? h("p", { class: "cz-line" }, line, tz ? [" ·\u00a0", h("span", { "data-tz": tz }, clock(tz))] : null) : null), extra || null);
   }
   VIEWFN.today = function () {
     var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ach = activeChapter();
