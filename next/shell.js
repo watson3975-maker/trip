@@ -1,4 +1,4 @@
-var NEXT_V = "n2";
+var NEXT_V = "n3";
 /* Home screen app shell for World Tour (the EOY trip app). Unlocks the encrypted trip bundle (vault.bin),
    then runs the trip app with a small stand-in for the Claude artifact runtime:
    window.claude.use("db") and use("assets") are backed by storage on this phone.
@@ -1298,9 +1298,8 @@ var NEXT_V = "n2";
 
   /* The offline helper is set up once. Later versions of it come only through an update the app has checked
      (prepareUpdate), so a server handing out an old copy for a few minutes can't take the phone back a version. */
-  if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(function (r) {
-    if (!r || !r.active) return navigator.serviceWorker.register("sw.js");
-  }).catch(function () { return navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  // the preview has its own offline helper (next/sw.js), so it always gets its newest files and the live app's saved copy stays as it is
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("next/sw.js", { scope: "next/" }).catch(function () {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   boot();
 })();
