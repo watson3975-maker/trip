@@ -492,7 +492,7 @@
   }
   function stopGm(d, i) {
     if (!d || !d.stops || !d.stops[i] || !isPlace(d, i, null)) return null;
-    var q = placeQ(d, i, null), g = placeSaved(q);
+    var q = placeQ(d, i, null), g = placeSaved(q, d.city);
     return gmDot(g && g.name ? g.name + ", " + (g.addr || d.city) : q, d.stops[i][1], g && g.id);
   }
   function group(title, right, body, anchor, foot, ch) {
@@ -832,14 +832,6 @@
     if (document.getElementById("plan-css")) return;
     var st = document.createElement("style"); st.id = "plan-css";
     st.textContent = [
-      "#pl-pill{position:fixed;left:50%;top:62px;z-index:40;display:flex;gap:8px;align-items:center;padding:7px 14px;border:0;border-radius:999px;" +
-        "background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);" +
-        "box-shadow:0 4px 16px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.08);color:var(--text,inherit);font:600 13px/1.2 -apple-system,system-ui,sans-serif;white-space:nowrap;" +
-        "opacity:0;pointer-events:none;transform:translate(-50%,-8px) scale(.96);transition:opacity .2s ease,transform .25s cubic-bezier(.32,.72,0,1)}",
-      "#pl-pill.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}",
-      "body:not([data-view=plan]) #pl-pill,body.swiping #pl-pill{opacity:0;pointer-events:none}",
-      "#pl-pill b{color:#2F7FD8}#pl-pill span{color:var(--sec)}#pl-pill span+span::before{content:'·';margin-right:8px}",
-      "#pl-pill span:first-of-type{color:inherit}",
       ".pl-chips{display:flex;gap:8px;margin:2px 0 12px;flex-wrap:wrap}",
       ".pl-chips button{border:0;border-radius:999px;padding:7px 14px;font:600 14px/1 inherit;font-family:inherit;background:var(--fill);color:var(--ink);cursor:pointer}",
       ".pl-chips button[aria-pressed=true]{background:var(--forest,var(--accent));color:#fff}",
@@ -902,6 +894,7 @@
   }
   function hmN(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(str(t).trim()); return m && +m[1] < 24 ? (m[1].length < 2 ? "0" : "") + m[1] + ":" + m[2] : ""; }
   function hmMin(t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }
+  function cityKnown(c) { for (var k in PLACES) if (PLACES[k][2] === c) return true; return false; }
   function ppApply(d, p) {
     var from = hmN(p.from) || "00:00", to = hmN(p.to) || "24:00", re = null, before = [], after = [], phase = "b";
     try { if (p.drop) re = new RegExp(String(p.drop).slice(0, 300), "i"); } catch (e) { re = null; }
@@ -916,13 +909,19 @@
     var o = {}, k; for (k in d) o[k] = d[k];
     o.stops = before.concat(add, after); o.patched = true;
     if (p.title) o.title = str(p.title).slice(0, 120);
+    /* the day's city follows the new plan: named in the change, or at the start of its title ("Tokyo: ..."), or where you
+       sleep when the whole day was replaced. Words about the old city go with it (Dec 22 2026: a day still said the old place) */
+    var whole = from === "00:00" && to === "24:00", tc = /^([A-Z][A-Za-z' ]+?)(?=:)/.exec(o.title || ""), sg = whole ? whereOn(d.date) : null, nm = sg && sg.ch !== "air" && PLACES[WXALIAS[sg.code] || sg.code];
+    var city = str(p.city) || (tc && cityKnown(tc[1]) ? tc[1] : "") || (nm ? nm[2] : "") || d.city;
+    if (city !== d.city) { o.city = city; delete o.sub; delete o.warn; delete o.boxes; }
+    if (p.sub) o.sub = str(p.sub).slice(0, 160);
     return o;
   }
   var PDC = { v: -1, src: null, days: [] };
   function planDays() {
     var raw = (T.plan && T.plan.days) || [];
     if (PDC.v === PPATCH.v && PDC.src === raw) return PDC.days;
-    PDC = { v: PPATCH.v, src: raw, days: raw.map(function (d) { var p = PPATCH.map[d.date]; try { return p ? ppApply(d, p) : d; } catch (e) { return d; } }) };
+    PDC = { v: PLACES && WXALIAS ? PPATCH.v : -1, src: raw, days: raw.map(function (d) { var p = PPATCH.map[d.date]; try { return p ? ppApply(d, p) : d; } catch (e) { return d; } }) };
     return PDC.days;
   }
   /* where you should be right now: the stop the clock is in, how long until the next one, and the way there */
@@ -1143,26 +1142,20 @@
   }
   /* Day by day: a small label under the top bar says which day you're on once its heading has scrolled away
      (Dec 14 2026, Bob), and a sideways swipe moves to the day before or after */
-  function dayPill(d, idx, n) {
-    var el = $("#pl-pill");
-    if (!el) {
-      el = h("button", { type: "button", id: "pl-pill", "aria-live": "polite", onclick: function () { var hd = document.querySelector(".pl-head"); if (hd) window.scrollTo({ top: Math.max(0, hd.getBoundingClientRect().top + window.scrollY - topH() - 8), behavior: "smooth" }); } });
-      document.body.appendChild(el);
-      window.addEventListener("scroll", pillSync, { passive: true });
-      window.addEventListener("resize", pillSync, { passive: true });
-    }
-    var dt = pd(d.date);
-    el.replaceChildren(h("b", null, "Day " + (idx + 1)), h("span", null, WD[dt.getDay()] + " " + dt.getDate() + " " + MONTH[dt.getMonth()].slice(0, 3)), h("span", null, d.city));
-    el.setAttribute("aria-label", "Day " + (idx + 1) + " of " + n + ", " + fd(d.date) + ", " + d.city + ". Tap to go to the top of the day.");
+  /* Dec 22 2026: the label used to float over the page and covered the Day / Calendar / Map switch. It is part of the top bar now,
+     in the place of the page's name, so nothing can sit on top of anything */
+  function dayPill(d) {
+    var dt = pd(d.date), n = d.city0 ? 0 : planDays().indexOf(d) + 1;
+    DAYTAG.t = (n ? "Day " + n + " · " : "") + WD[dt.getDay()] + " " + dt.getDate() + " " + MO[dt.getMonth()] + " · " + d.city;
+    if (!DAYTAG.on) { DAYTAG.on = true; window.addEventListener("scroll", pillSync, { passive: true }); window.addEventListener("resize", pillSync, { passive: true }); }
     setTimeout(pillSync, 0);
   }
+  var DAYTAG = { t: "", on: false };
   function topH() { var t = $("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
   function pillSync() {
-    var el = $("#pl-pill"); if (!el) return;
-    var hd = S.view === "plan" && !topLayer() && document.querySelector("#view .pl-head");
-    var th = topH(), on = !!hd && hd.getBoundingClientRect().bottom < th + 4;
-    if (el._top !== th) { el._top = th; el.style.top = (th + 8) + "px"; } // this runs on every scroll step: only touch the page when something changed
-    if (on !== el.classList.contains("on")) el.classList.toggle("on", on);
+    var el = document.querySelector("#top .app-n"); if (!el || S.view !== "plan") return;
+    var hd = document.querySelector("#view .pl-head"), on = !!hd && hd.getBoundingClientRect().bottom < topH() + 4, t = on ? DAYTAG.t : "Plan";
+    if (el.textContent !== t) { el.textContent = t; el.classList.toggle("day", on); } // this runs on every scroll step: only touch the page when something changed
   }
   // centre the chosen day in the day strip by scrolling the strip only, never the page
   function stripCenter() {
@@ -1212,7 +1205,7 @@
         h("button", { type: "button", disabled: idx === days.length - 1, onclick: function () { pick(days[idx + 1].date); } }, (idx < days.length - 1 ? fds(days[idx + 1].date) : "") + " ›")));
     var left = [head];
     S.planIdx = { days: days, i: idx };
-    dayPill(d, idx, days.length);
+    dayPill(d);
     guCss();
     left.push(dayMapCard(d));
     if (d.warn) left.push(h("div", { class: "pl-warn" }, d.warn));
@@ -1527,14 +1520,14 @@
   var GP_FIELDS = ["id", "displayName", "location", "formattedAddress", "rating", "userRatingCount", "photos", "editorialSummary", "regularOpeningHours"];
   function gPlace(q, city) {
     q = str(q).trim(); if (!q) return Promise.resolve(null);
-    var id = "q:" + q.toLowerCase(), c = guGet("wt-plc", id); if (c !== undefined) return Promise.resolve(c || null);
+    var id = "q:" + q.toLowerCase(), c = guGet("wt-plc", id); if (c !== undefined && (!c || placeFits(c, city))) return Promise.resolve(c || null);
     return guOnce(id, function () {
       return loadMaps().then(function () { return google.maps.importLibrary("places"); }).then(function (P) {
-        var at = CITY_AT[city], req = { textQuery: q, fields: GP_FIELDS, maxResultCount: 1, language: "en" };
+        var at = cityAt(city), req = { textQuery: q, fields: GP_FIELDS, maxResultCount: 1, language: "en" };
         if (at) req.locationBias = { center: { lat: at[0], lng: at[1] }, radius: 30000 };
         return P.Place.searchByText(req);
       }).then(function (res) {
-        var p = res && res.places && res.places[0], at = CITY_AT[city], v = false;
+        var p = res && res.places && res.places[0], at = cityAt(city), v = false;
         if (p && p.location) {
           var lat = p.location.lat(), lng = p.location.lng();
           if (!at || kmBetween(at[0], at[1], lat, lng) < 60) v = { id: p.id, name: str(p.displayName), lat: lat, lng: lng, addr: str(p.formattedAddress), rating: p.rating || 0, n: p.userRatingCount || 0,
@@ -1557,7 +1550,7 @@
     function words() { return stopsGuide(d).catch(function () { return null; }).then(media); }
     function media(G) {
       var inf = infoAt(G, i);
-      var gp = d.ch === "japan" && !(inf && !inf.place) ? !navigator.onLine ? Promise.resolve(placeSaved(placeQ(d, i, inf))) : mapsKey().then(function () { return gPlace(placeQ(d, i, inf), d.city); }, function () { return null; }) : Promise.resolve(null);
+      var gp = d.ch === "japan" && !(inf && !inf.place) ? !navigator.onLine ? Promise.resolve(placeSaved(placeQ(d, i, inf), d.city)) : mapsKey().then(function () { return gPlace(placeQ(d, i, inf), d.city); }, function () { return null; }) : Promise.resolve(null);
       return gp.then(function (g) {
         var wt = inf ? inf.wiki : "";
         if (g && g.photos.length && GU.gmKey && navigator.onLine) return { g: g, inf: inf, from: "Google Maps", pics: g.photos.map(function (x) { return { src: gUri(x.u), by: x.by, place: "q:" + placeQ(d, i, inf).toLowerCase() }; }) };
@@ -1573,7 +1566,10 @@
 
   /* ---------- offline: today's and tomorrow's stops, their words and their pictures stay on the phone ---------- */
   function isPlace(d, i, inf) { var s = d.stops[i]; return inf ? !!inf.place : !(s[3] === "todo" || s[3] === "travel" && !/station|airport|port/i.test(s[1])); }
-  function placeSaved(q) { return guGet("wt-plc", "q:" + str(q).trim().toLowerCase()) || null; }
+  function placeSaved(q, city) { var g = guGet("wt-plc", "q:" + str(q).trim().toLowerCase()) || null; return g && placeFits(g, city) ? g : null; }
+  /* a place more than 60 km from the day's city is a wrong hit of the search */
+  function placeFits(g, city) { var at = cityAt(city); return !at || !g.lat || kmBetween(at[0], at[1], g.lat, g.lng) < 60; }
+  function cityAt(city) { if (CITY_AT[city]) return CITY_AT[city]; for (var k in PLACES) if (PLACES[k][2] === city) return [PLACES[k][1], PLACES[k][0]]; return null; }
   /* directions from where you are, in Google Maps: the app when it's on the phone, else the web. Transit, which also walks the short bits */
   function dirUrl(name, g, city) {
     var dest = g ? (g.name || name) + ", " + (g.addr || city) : name + ", " + city;
@@ -1581,7 +1577,7 @@
   }
   function stopDir(d, i, inf, g) {
     if (!isPlace(d, i, inf)) return "";
-    g = g || placeSaved(placeQ(d, i, inf));
+    g = g || placeSaved(placeQ(d, i, inf), d.city);
     return dirUrl(g ? g.name : inf ? inf.place : d.stops[i][1], g, d.city + (d.ch === "japan" ? ", Japan" : ""));
   }
   /* Texts that Claude writes by itself for stays ahead and for cities without a plan cost API credit. Off until Bob says yes
@@ -1828,10 +1824,10 @@
 
   /* the day's saved pins, without asking Google: for the day map when there's no signal */
   function savedPoints(d, G) {
-    var pts = [], st = stayOn(d.date), hg = st && (st.map || st.title) ? placeSaved(str(st.map || st.title) + ", " + d.city) : null;
+    var pts = [], st = stayOn(d.date), hg = st && (st.map || st.title) ? placeSaved(str(st.map || st.title) + ", " + d.city, d.city) : null;
     d.stops.forEach(function (s, i) {
       var inf = infoAt(G, i); if (!isPlace(d, i, inf)) return;
-      var g = placeSaved(placeQ(d, i, inf)); if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } });
+      var g = placeSaved(placeQ(d, i, inf), d.city); if (g) pts.push({ i: i, g: g, pos: { lat: g.lat, lng: g.lng } });
     });
     return { G: G, pts: pts, hotel: hg ? { g: hg, pos: { lat: hg.lat, lng: hg.lng }, name: st.title } : null };
   }
@@ -2241,7 +2237,7 @@
     return Promise.all([google.maps.importLibrary("maps"), google.maps.importLibrary("core")]).then(function (L) {
       if (o.live && !o.live()) return null;
       var M = L[0], C = L[1], Pin = pinCls(M), all = P.pts.concat(P.hotel ? [P.hotel] : []), keep = o.keep, ov = [];
-      var center = (all[0] && all[0].pos) || { lat: CITY_AT[d.city][0], lng: CITY_AT[d.city][1] }, map;
+      var center = (all[0] && all[0].pos) || { lat: (cityAt(d.city) || CITY_AT.Tokyo)[0], lng: (cityAt(d.city) || CITY_AT.Tokyo)[1] }, map;
       if (keep && keep.map) {
         /* same map, new day: take the old pins and lines off instead of loading a new map */
         map = keep.map; (keep.ov || []).forEach(function (x) { if (x.setMap) x.setMap(null); }); if (google.maps.event) google.maps.event.clearListeners(map, "click");
@@ -7664,7 +7660,7 @@
   var CZ_SETTINGS = ["claudekey", "flightkey", "mapskey", "alerts", "reminders", "about", "settings"];
   var CZ_MORE = {};
   // the small title that fades into the top bar once the big one has scrolled away, like iOS
-  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
+  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.classList.remove("day"); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
   function czBack(label) { return h("button", { type: "button", class: "cz-back", onclick: function () { goBack(); } }, ic("left"), h("span", null, label || "Back")); }
   function czFold(title, anchor, kids, open) {
     var d = h("details", { class: "dis group cz-fold", "data-anchor": anchor || null }, h("summary", { class: "gh" }, h("h2", null, title), h("span", { class: "r" }, chev())), kids);
