@@ -1,4 +1,4 @@
-var NEXT_V = "n1";
+var NEXT_V = "n2";
 /* Home screen app shell for World Tour (the EOY trip app). Unlocks the encrypted trip bundle (vault.bin),
    then runs the trip app with a small stand-in for the Claude artifact runtime:
    window.claude.use("db") and use("assets") are backed by storage on this phone.
