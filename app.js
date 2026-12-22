@@ -175,7 +175,14 @@
     for (var id in S.added) { var d = S.added[id]; if (d && d.kind === kind) { var o = { id: id }; for (var k in d) o[k] = d[k]; out.push(o); } }
     return out;
   }
-  function spends() { return addedOf("spend").sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.at, 0) - num(a.at, 0)); }); }
+  /* My own spending that arrives through the sync (kind "own"), for example a stretch of the trip added up afterwards. It only counts
+     in the budget of the person it belongs to and never shows in the shared list or the balance. */
+  function ownSpends() {
+    var out = [];
+    for (var id in SP.entries) { var e = SP.entries[id]; if (e && e.kind === "own" && !e.del && e.who === MEID) out.push({ id: id, kind: "spend", own: true, date: e.date, what: e.what, amount: num(e.amt, 0), cat: e.cat, cur: "AUD", at: e.at }); }
+    return out;
+  }
+  function spends() { return addedOf("spend").concat(ownSpends()).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.at, 0) - num(a.at, 0)); }); }
   function totals() {
     var paid = 0, lo = 0, hi = 0, spentAll = 0, spentBudget = 0, bLo = 0, bHi = 0;
     spends().forEach(function (s) { var a = num(s.amount, 0); spentAll += a; if (s.cat !== "Shopping") spentBudget += a; });
@@ -293,7 +300,7 @@
     if (S.added[id]) { var o = {}; for (var k in S.added[id]) o[k] = S.added[id][k]; for (k in patch) o[k] = patch[k]; S.added[id] = o; paint(); }
     return queue("added/" + id, function () { return S.db.doc("added/" + id).update(patch); });
   }
-  function dropEntry(id) { if (!canSave()) return Promise.resolve(false); return queue("added/" + id, function () { return S.db.doc("added/" + id).delete(); }); }
+  function dropEntry(id) { if (SP.entries[id] && SP.entries[id].kind === "own") { spPut(id, { del: true }); return Promise.resolve(true); } if (!canSave()) return Promise.resolve(false); return queue("added/" + id, function () { return S.db.doc("added/" + id).delete(); }); }
   function setTask(t, v) {
     var p = t.added ? patchEntry(t.id, { done: v }) : saveEdit(t.id, { done: v });
     p.then(function (ok) { if (ok && v) toast("Done: " + t.text, function () { setTask(t, false); }); });
@@ -2690,7 +2697,7 @@
     var seeds = seedEntries(), out = [], id;
     for (id in seeds) if (!SP.entries[id]) out.push(spWith(id, seeds[id]));
     for (id in SP.entries) out.push(spWith(id, SP.entries[id]));
-    return out.filter(function (e) { return !e.del; }).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.made, 0) - num(a.made, 0)) || (b.at - a.at); });
+    return out.filter(function (e) { return !e.del && e.kind !== "own"; }).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.made, 0) - num(a.made, 0)) || (b.at - a.at); });
   }
   function spWith(id, e) { var o = { id: id }; for (var k in e) o[k] = e[k]; return o; }
   function spGet(id) { var e = SP.entries[id] || seedEntries()[id]; return e ? spWith(id, e) : null; }
@@ -3295,6 +3302,7 @@
     var ev = [], seeds = seedEntries();
     Object.keys(SP.entries).forEach(function (id) {
       var e = spWith(id, SP.entries[id]);
+      if (e.kind === "own") return;
       if (e.log && e.log.length) e.log.forEach(function (l) { ev.push({ e: e, l: l }); });
       else if (!seeds[id]) ev.push({ e: e, l: { t: num(e.made, 0) || num(e.at, 0), by: e.by, a: e.del ? "del" : "add", c: [] } });
     });
@@ -7962,7 +7970,8 @@
   moneyBudget = function () {
     var c = moneyBudget0(), L = c.children[0], R = c.children[1];
     var kids = Array.prototype.slice.call(L.children), rest = kids.slice(1).concat(R ? Array.prototype.slice.call(R.children) : []);
-    return h("div", { class: "cz-money" }, kids[0], czFold("Details", "budget-more", rest));
+    var own = ownSpends().sort(function (x, y) { return y.amount - x.amount; });
+    return h("div", { class: "cz-money" }, kids[0], own.length ? list(own.map(function (o) { return cell({ title: str(o.what), sub: str(o.cat), trail: h("span", { class: "tr" }, money(o.amount)) }); })) : null, czFold("Details", "budget-more", rest));
   };
   var viewMoney0 = VIEWFN.money;
   VIEWFN.money = function () { var k = viewMoney0(), a = k[0] && k[0].querySelector(".acts"); if (a) a.remove(); return k; };
