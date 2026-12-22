@@ -7457,7 +7457,7 @@
   VIEWFN.today = function () {
     var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ach = activeChapter();
     var ch = seg && seg.ch !== "air" ? seg.ch : ach ? ach.id : null, tz = seg && seg.tz ? seg.tz : null, out = [];
-    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "In the air" : seg.label) : (ENDS ? "Last day" : "Going home")) : "Home";
+    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "Travel day" : seg.label) : (ENDS ? "Last day" : "Going home")) : "Home";
     var dateW = nowDate().toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
     var wxOpen = !!S.czWx;
     var head = czHeader("Today", place + " · " + dateW, ch, tz,

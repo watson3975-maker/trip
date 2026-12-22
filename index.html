@@ -2731,7 +2731,163 @@ body .dl { background: var(--g-card); box-shadow: var(--g-rim), var(--g-line), v
 .now .gm { background: rgba(255, 255, 255, .92); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 .sp-line .sp-ways { font-size: 14px; font-weight: 500; color: var(--sec); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 4px 2px; }
 </style>
-<link rel="preload" href="app.js?v=95870be465" as="script">
+<style id="calm">
+/* =====================================================================
+   NEXT, the calm look (preview at /next/, Dec 22 2026). Bob: simpler, smoother, more sophisticated.
+   One quiet ground, solid cards with a fine line, glass only on the controls that float (tab bar, top buttons,
+   switches), no tint per tab. Colour where it means something: the country we are in, and small status dots.
+   This file sits on top of the app's own styles for the preview; when the preview goes live, the old layers
+   underneath are folded into one style sheet.
+   ===================================================================== */
+html.cz {
+  --bg: #F5F4F0; --card: #FFFFFF; --card-rich: #FFFFFF; --fill: #ECEBE6; --fill2: #F1F0EC;
+  --ink: #16171A; --ink2: #3A3B40; --sec: rgba(40, 40, 46, .6); --ter: rgba(40, 40, 46, .32); --sep: rgba(30, 30, 36, .09);
+  --acc: #2B5BC4; --tabc: var(--acc); --accent: var(--acc);
+  --ok: #2E9D5B; --warn: #D98A1C; --bad: #D2483C;
+  --g-card: #FFFFFF; --g-rim: none; --g-line: 0 0 0 .5px var(--sep);
+  --cz-shadow: 0 1px 2px rgba(20, 20, 26, .04), 0 8px 24px -18px rgba(20, 20, 26, .22);
+  --cz-r: 16px; --cz-ease: cubic-bezier(.32, .72, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  html.cz:not([data-theme="light"]) {
+    --bg: #0E0F11; --card: #17181B; --card-rich: #17181B; --fill: #232428; --fill2: #1C1D20;
+    --ink: #F2F2F4; --ink2: #D6D7DC; --sec: rgba(235, 235, 240, .6); --ter: rgba(235, 235, 240, .3); --sep: rgba(255, 255, 255, .08);
+    --acc: #86A8FF; --ok: #55C985; --warn: #F0AE4B; --bad: #F2766A;
+    --g-card: #17181B; --cz-shadow: 0 10px 26px -18px rgba(0, 0, 0, .8);
+  }
+}
+html.cz body { background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+html.cz body::before { background: var(--bg) !important; opacity: 1; }
+html.cz #vtag { display: none !important; }
+
+/* ---------- type: five sizes, the serif only for big titles ---------- */
+html.cz .lt { padding-top: 4px; align-items: center; }
+html.cz .lt h1 { font: 700 34px/1.1 var(--serif, ui-serif, Georgia, serif); letter-spacing: -.02em; color: var(--ink); }
+html.cz .lt p { font: 400 15px/1.35 var(--font); color: var(--sec); margin-top: 4px; }
+html.cz .group > .gh h2, html.cz .cz-fold > summary h2 { font: 600 13px/1.2 var(--font); letter-spacing: .02em; color: var(--sec); text-transform: none; }
+html.cz #view { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 110px); }
+
+/* ---------- cards: solid, one fine line, no blur behind content (smoother scrolling) ---------- */
+html.cz .list, html.cz .tg-b, html.cz .month, html.cz .widget, html.cz .legcard, html.cz .pl-tl, html.cz .pl-day, html.cz .inbox, html.cz .pass {
+  background: var(--card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  box-shadow: var(--g-line), var(--cz-shadow) !important; border-radius: var(--cz-r);
+}
+html.cz .group { contain: layout paint; }
+html.cz .cell { min-height: 52px; }
+
+/* ---------- glass only where things float ---------- */
+html.cz .top { background: transparent; }
+html.cz body.scrolled .top { background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 .5px 0 var(--sep); }
+html.cz .top-in .app-n { font: 600 17px/1 var(--font); letter-spacing: -.01em; opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .22s ease, transform .3s var(--cz-ease); }
+html.cz body.scrolled .top-in .app-n { opacity: 1; transform: none; }
+
+/* ---------- one line per thing ---------- */
+html.cz .cz-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 14px 12px 16px; border: 0; background: none; color: var(--ink);
+  font: 500 16px/1.25 var(--font); text-align: left; text-decoration: none; transition: background-color .15s ease, transform .18s var(--cz-ease); }
+html.cz .list > .cz-row + .cz-row { box-shadow: inset 0 .5px 0 var(--sep); }
+html.cz .cz-row .cz-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.cz .cz-row .cz-r { flex: none; font: 400 15px/1 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; }
+html.cz .cz-row > .ic:last-child, html.cz .cz-row > svg:last-child { flex: none; width: 15px; height: 15px; color: var(--ter); }
+html.cz .cz-row:active { background: var(--fill2); }
+html.cz .cz-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ter); }
+html.cz .cz-dot.ok { background: var(--ok); } html.cz .cz-dot.warn { background: var(--warn); } html.cz .cz-dot.bad { background: var(--bad); }
+
+/* ---------- Today ---------- */
+html.cz .cz-head { gap: 12px; }
+html.cz .cz-head .cz-line { display: flex; align-items: center; gap: 0; font-variant-numeric: tabular-nums; }
+html.cz .cz-head[data-ch] .cz-line::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--acc)); margin-right: 8px; flex: none; }
+html.cz .cz-wxb { flex: none; }
+html.cz .cz-wx { animation: cz-in .32s var(--cz-ease) both; }
+html.cz .cz-sub { font: 400 15px/1.3 var(--font); color: var(--sec); margin: 0 2px 10px; font-variant-numeric: tabular-nums; }
+html.cz .cz-now { padding: 18px; border-radius: 22px; background: color-mix(in srgb, var(--c, #3A5A8C) 78%, #0E1014) !important; color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 18px 34px -22px color-mix(in srgb, var(--c, #3A5A8C) 70%, #000) !important; gap: 10px; }
+html.cz .cz-now .cz-stay { font: 500 13px/1.3 var(--font); color: rgba(255, 255, 255, .72); margin: 0; }
+html.cz .cz-now .cz-empty { font: 400 16px/1.4 var(--font); color: rgba(255, 255, 255, .85); margin: 0; }
+html.cz .cz-now .np-h { display: none; }
+html.cz .cz-count { padding: 20px; border-radius: 20px; background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); }
+html.cz .cz-count .k { font: 500 13px/1.3 var(--font); color: var(--sec); }
+html.cz .cz-count .v { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 4px; }
+html.cz .cz-count .v b { font: 700 52px/1 var(--round, var(--font)); letter-spacing: -.03em; color: var(--c, var(--ink)); font-variant-numeric: tabular-nums; }
+html.cz .cz-count .v span { font: 500 17px/1 var(--font); color: var(--ink2); }
+html.cz .cz-count .s { font: 400 15px/1.3 var(--font); color: var(--sec); }
+html.cz .cz-needs { border-radius: var(--cz-r); background: color-mix(in srgb, var(--warn) 13%, var(--card)); box-shadow: var(--g-line); font-weight: 600; }
+html.cz .cz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+html.cz .cz-chip { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--cz-r); background: var(--card); color: var(--ink);
+  box-shadow: var(--g-line), var(--cz-shadow); font: 500 16px/1 var(--font); transition: transform .18s var(--cz-ease); }
+html.cz .cz-chip .ic, html.cz .cz-chip svg { width: 18px; height: 18px; color: var(--sec); flex: none; }
+html.cz .cz-chip span { flex: 1; text-align: left; }
+html.cz .cz-chip b { font: 600 15px/1 var(--round, var(--font)); color: var(--sec); font-variant-numeric: tabular-nums; }
+html.cz .cz-calm { text-align: center; color: var(--sec); font: 400 15px/1.4 var(--font); padding: 24px 0; }
+
+/* ---------- back link on screens one level down ---------- */
+html.cz .cz-back { display: inline-flex; align-items: center; gap: 2px; margin: 0 0 -8px -6px; padding: 6px 8px 6px 2px; border: 0; background: none; color: var(--acc); font: 500 17px/1 var(--font); }
+html.cz .cz-back .ic, html.cz .cz-back svg { width: 20px; height: 20px; }
+
+/* ---------- switches (glass) ---------- */
+html.cz .cz-seg { margin-top: 14px !important; }
+html.cz .cz-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+html.cz .cz-chips button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fill); color: var(--ink2); font: 500 14px/1 var(--font); transition: background-color .2s ease, color .2s ease, transform .18s var(--cz-ease); }
+html.cz .cz-chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+html.cz .cz-chips button.warn { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--ink); }
+html.cz .cz-chips button.warn[aria-pressed="true"] { background: var(--warn); color: #fff; }
+html.cz .cz-chips button b { font-weight: 700; margin-left: 2px; }
+
+/* ---------- Plan ---------- */
+html.cz [data-view="plan"] .pl-chips { display: none; }
+html.cz .cz-day > * + * { margin-top: 16px; }
+html.cz .cz-day .pl-head h2 { font: 700 24px/1.2 var(--serif, ui-serif, Georgia, serif); letter-spacing: -.01em; }
+html.cz .cz-day .pl-box { background: var(--card); border-radius: var(--cz-r); padding: 14px 16px; box-shadow: var(--g-line); }
+
+/* ---------- Tools ---------- */
+html.cz .cz-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+html.cz .cz-grid .tg-b { flex-direction: column; justify-content: center; gap: 10px; min-height: 96px; padding: 14px 8px; border-radius: 18px; font: 500 14px/1.2 var(--font); color: var(--ink); text-align: center; }
+html.cz .cz-grid .tg-i { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 11%, var(--card)); color: var(--acc); }
+html.cz .cz-gear { width: 40px; height: 40px; }
+html.cz .cz-gear .ic, html.cz .cz-gear svg { width: 22px; height: 22px; }
+
+/* ---------- folds: the detail is one tap away ---------- */
+html.cz .cz-fold > summary { cursor: pointer; list-style: none; }
+html.cz .cz-fold > summary::-webkit-details-marker { display: none; }
+html.cz .cz-fold > summary .r .ic, html.cz .cz-fold > summary .r svg { transition: transform .3s var(--cz-ease); }
+html.cz .cz-fold[open] > summary .r .ic, html.cz .cz-fold[open] > summary .r svg { transform: rotate(90deg); }
+html.cz .cz-fold[open] > :not(summary) { animation: cz-in .34s var(--cz-ease) both; }
+html.cz .cz-fold > :not(summary) + :not(summary) { margin-top: 16px; }
+html.cz .cz-money > * + * { margin-top: 16px; }
+html.cz .cz-shmore { margin-top: 8px; }
+
+/* ---------- touch: everything answers the finger at once ---------- */
+html.cz .tg-b:active, html.cz .cz-chip:active, html.cz .cz-chips button:active, html.cz .btn:active, html.cz .showticket:active { transform: scale(.97); }
+html.cz .tg-b, html.cz .btn, html.cz .showticket { transition: transform .18s var(--cz-ease), background-color .15s ease; }
+html.cz .cell.has-check { will-change: transform; }
+html.cz .cell.has-check.cz-arm { background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+
+/* ---------- sheets slide up with a soft spring ---------- */
+html.cz dialog.sh[open] .sheet { animation: cz-up .42s var(--cz-ease) both; }
+html.cz dialog.sh::backdrop { background: rgba(10, 10, 14, .28); }
+
+@keyframes cz-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }
+@keyframes cz-up { from { transform: translate3d(0, 28px, 0); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html.cz *, html.cz *::before, html.cz *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- spacing and folds (after the first look on a phone sized screen) ---------- */
+html.cz #view { gap: 16px !important; }
+html.cz #view > * + * { margin-top: 0 !important; }
+html.cz #view > .cz-back + .lt { margin-top: -6px !important; }
+html.cz #view > .group + .group { margin-top: 6px !important; }
+html.cz .cz-fold > summary.gh { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 16px; border-radius: var(--cz-r);
+  background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); transition: transform .18s var(--cz-ease); }
+html.cz .cz-fold > summary.gh h2 { font: 500 16px/1.2 var(--font); letter-spacing: 0; color: var(--ink); }
+html.cz .cz-fold > summary.gh .r { color: var(--ter); }
+html.cz .cz-fold > summary.gh:active { transform: scale(.985); }
+html.cz .cz-fold[open] > summary.gh { margin-bottom: 14px; }
+html.cz .cz-fold .group > .gh { margin-top: 6px; }
+/* one accent everywhere: the open tab, switches and links all use the same blue */
+html.cz #tabs a[aria-current="page"], html.cz #tabs a[aria-current="page"] .ic, html.cz #tabs a[aria-current="page"] svg { color: var(--acc) !important; }
+html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
+</style>
+<link rel="preload" href="app.js?v=851492888d" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2745,7 +2901,7 @@ body .dl { background: var(--g-card); box-shadow: var(--g-rim), var(--g-line), v
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=95870be465"></script>
-<script src="shell.js?v=95870be465"></script>
+<script src="wrapped.js?v=851492888d"></script>
+<script src="shell.js?v=851492888d"></script>
 </body>
 </html>

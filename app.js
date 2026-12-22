@@ -1,4 +1,4 @@
-/* World Tour (EOY trip app). Trip facts live in data.js. Changes made in the app are stored in the
+/* World Tour (EOY trip app). 3.0 (Dec 22 2026): the simpler app, see the NEXT block near the end. Trip facts live in data.js. Changes made in the app are stored in the
    artifact database: edits/<id> (status, ref, seats, note, amounts, files, done, settled)
    and added/<auto id> (spending and extra tasks). */
 (function () {
@@ -7318,6 +7318,338 @@
       spAll: spAll, spOwn: spOwn, spBals: spBals, balWords: balWords, spAmt: spAmt, curDig: curDig, spends: spends, totals: totals, storedRate: storedRate,
       rcGetLocal: rcGetLocal, openStop: openStop, mapLoad: mapLoad });
   } catch (e) { console.error(e); }
+
+  /* =====================================================================
+     NEXT, the simpler app (preview at /next/, Dec 22 2026). Bob: "make the app more simple... less too much
+     everywhere... but if you want detail, you can still get detail", "Take Plan for the tab name", "improve
+     smoothness and sophisticated looks". Plan: Trip app: a simpler, cleaner plan (Claude Doc).
+     Glance, then tap: five tabs with one job each (Today, Plan, Wallet, Money, Tools), every detail one tap away,
+     To do and Packing under Today, settings behind one gear, no + menu. Same data and features as the live app.
+     ===================================================================== */
+  ICONS.gear = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
+  ICONS.left = ICONS.left || '<path d="M15 5l-7 7 7 7"/>';
+  document.documentElement.classList.add("cz");
+  NAV.length = 0;
+  [["today", "Today", "sun"], ["plan", "Plan", "route"], ["wallet", "Wallet", "wallet"], ["money", "Money", "coins"], ["info", "Tools", "tools"]].forEach(function (x) { NAV.push(x); });
+  NAVIDS.length = 0; NAV.forEach(function (x) { NAVIDS.push(x[0]); });
+  ["needs", "settings"].forEach(function (v) { if (VIEWS.indexOf(v) < 0) VIEWS.push(v); });
+  var CZ_NAMES = { today: "Today", plan: "Plan", wallet: "Wallet", money: "Money", info: "Tools", tasks: "To do", needs: "Needs you", settings: "Settings" };
+  var CZ_SETTINGS = ["claudekey", "flightkey", "mapskey", "alerts", "reminders", "about", "settings"];
+  var CZ_MORE = {};
+  // the small title that fades into the top bar once the big one has scrolled away, like iOS
+  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
+  function czBack(label) { return h("button", { type: "button", class: "cz-back", onclick: function () { goBack(); } }, ic("left"), h("span", null, label || "Back")); }
+  function czFold(title, anchor, kids, open) {
+    var d = h("details", { class: "dis group cz-fold", "data-anchor": anchor || null }, h("summary", { class: "gh" }, h("h2", null, title), h("span", { class: "r" }, chev())), kids);
+    if (open) d.open = true;
+    return d;
+  }
+  function czRow(o) {
+    return h(o.href ? "a" : "button", { class: "cz-row" + (o.cls ? " " + o.cls : ""), type: o.href ? null : "button", href: o.href || null, onclick: o.onclick || null },
+      o.dot ? h("i", { class: "cz-dot " + o.dot }) : null,
+      h("span", { class: "cz-t" }, o.title), o.right != null ? h("span", { class: "cz-r" }, o.right) : null, o.chev === false ? null : chev());
+  }
+
+  /* ---------- routes: Trip is now Plan; Tasks and Packing open the checklist screen under Today ---------- */
+  route = function () {
+    var v = (location.hash || "").replace("#", "");
+    if (v === "trip") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
+    if (v === "packing") { S.ckMode = "pack"; v = "tasks"; try { history.replaceState(null, "", "#tasks"); } catch (e) { /* ignore */ } }
+    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
+    S.view = nv;
+    if (changed) noteRoute(prev, nv);
+    paint(true, true);
+    if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
+    if (changed) {
+      window.scrollTo(0, S.restoreY || 0);
+      var view = $("#view");
+      if (!CALM) enterClass(view); else { view.style.transform = ""; view.style.opacity = ""; }
+    }
+    czTitle();
+  };
+  var go0 = go;
+  go = function (target) {
+    var g = parseTarget(target);
+    if (g.type === "view") {
+      if (g.view === "trip") {
+        if (g.anchor === "tasks") { S.ckMode = "todo"; target = "tasks"; }
+        else { S.planMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : "day"; target = "plan"; }
+        g = parseTarget(target);
+      }
+      if (g.view === "tasks" || g.view === "packing") {
+        S.ckMode = g.view === "packing" ? "pack" : "todo";
+        if (isNarrow() && G.open) guideClose(true);
+        if (S.sheet) closeSheet();
+        if (S.view !== "tasks") location.hash = "tasks"; else route();
+        return;
+      }
+      if (g.view === "info" && CZ_SETTINGS.indexOf(g.anchor) >= 0) target = "settings/" + g.anchor;
+    }
+    return go0(target);
+  };
+  var flashAnchor0 = flashAnchor;
+  flashAnchor = function (a) {
+    var el = a && document.querySelector('[data-anchor="' + a + '"]');
+    for (var n = el && el.parentNode; n && n !== document.body; n = n.parentNode) if (n.tagName === "DETAILS") n.open = true;
+    return flashAnchor0(a);
+  };
+
+  /* ---------- top bar: no + menu (each screen has its own add button), the screen's name fades in on scroll ---------- */
+  var shellInit0 = shellInit;
+  shellInit = function () {
+    shellInit0();
+    var add = document.querySelector("#top .add"); if (add) add.remove();
+    czTitle();
+  };
+
+  /* ---------- swipes: on the Plan tab's Day view a sideways swipe changes the day; a to-do swipes right to tick ---------- */
+  var swStart0 = swStart;
+  swStart = function (e) {
+    swStart0(e);
+    if (!SW) return;
+    if ((SW.mode === "tabs" || SW.mode === "days") && e.target.closest && e.target.closest("#view .cell.has-check")) { SW = null; return; }
+    if (SW.mode === "tabs" && S.view === "plan" && (S.planMode || "day") === "day" && S.planIdx) { SW.mode = "days"; SW.i = S.planIdx.i; SW.n = S.planIdx.days.length; }
+  };
+  (function tickSwipe() {
+    var R = null;
+    document.addEventListener("touchstart", function (e) {
+      R = null;
+      var c = e.target.closest && e.target.closest("#view .cell.has-check");
+      if (!c || e.touches.length !== 1 || e.target.closest("input, a, .tr button")) return;
+      var t = e.touches[0]; R = { c: c, x: t.clientX, y: t.clientY, dx: 0, lock: null };
+    }, { passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (!R) return;
+      var t = e.touches[0], dx = t.clientX - R.x, dy = t.clientY - R.y;
+      if (R.lock === null) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; R.lock = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y"; }
+      if (R.lock !== "x") return;
+      R.dx = Math.max(0, dx);
+      R.c.style.transition = "none";
+      R.c.style.transform = "translate3d(" + rubber(R.dx, 140).toFixed(1) + "px,0,0)";
+      R.c.classList.toggle("cz-arm", R.dx > 72);
+    }, { passive: true });
+    function end() {
+      if (!R) return;
+      var c = R.c, tick = R.lock === "x" && R.dx > 72; R = null;
+      c.style.transition = "transform .36s cubic-bezier(.32,.72,0,1)"; c.style.transform = "";
+      setTimeout(function () { c.style.transition = ""; c.classList.remove("cz-arm"); }, 380);
+      if (tick) { var ck = c.querySelector("input.ck"); if (ck) { if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) { /* ignore */ } ck.click(); } }
+    }
+    document.addEventListener("touchend", end, { passive: true });
+    document.addEventListener("touchcancel", end, { passive: true });
+  })();
+
+  /* ---------- Today: where we are, now and next, the rest of the day, one Needs you line ---------- */
+  function czNeedsList() {
+    var now = toIso(today()), soon = toIso(addDays(today(), 14));
+    var notes = noteCards();
+    var emails = (INBOX.list || []).length && S.db ? INBOX.list.length : 0;
+    var due = todos().filter(function (t) { return !t.done && t.due && t.due <= now; });
+    var miss = unfinished().filter(function (it) { return it.date >= now && it.date <= soon; });
+    var book = items().filter(function (it) { return !it.skip && it.kind !== "cost" && needsAction(it) && it.date >= now && it.date <= soon; });
+    var off = offlineCard();
+    return { notes: notes, emails: emails, due: due, miss: miss, book: book, off: off,
+      n: notes.length + emails + due.length + miss.length + book.filter(function (it) { return miss.indexOf(it) < 0; }).length + (off ? 1 : 0) };
+  }
+  function czHeader(title, line, ch, tz, extra) {
+    return h("header", { class: "lt cz-head", "data-ch": ch || null }, h("div", null, h("h1", null, title), line ? h("p", { class: "cz-line" }, line, tz ? [" · ", h("span", { "data-tz": tz }, clock(tz))] : null) : null), extra || null);
+  }
+  VIEWFN.today = function () {
+    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ach = activeChapter();
+    var ch = seg && seg.ch !== "air" ? seg.ch : ach ? ach.id : null, tz = seg && seg.tz ? seg.tz : null, out = [];
+    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "Travel day" : seg.label) : (ENDS ? "Last day" : "Going home")) : "Home";
+    var dateW = nowDate().toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+    var wxOpen = !!S.czWx;
+    var head = czHeader("Today", place + " · " + dateW, ch, tz,
+      h("button", { type: "button", class: "nb cz-wxb", "aria-expanded": String(wxOpen), "aria-label": "Weather and Sydney time", onclick: function () { S.czWx = !S.czWx; paint(true); } }, ic(wxOpen ? "x" : "sun")));
+    out.push(head);
+    if (wxOpen) {
+      var wx = weatherCard();
+      out.push(h("div", { class: "cz-wx" }, h("p", { class: "cz-sub" }, "Sydney ", h("span", { "data-tz": "Australia/Sydney" }, clock("Australia/Sydney"))), wx || h("p", { class: "gf" }, "No forecast yet.")));
+    }
+    var fab = faBanner(); if (fab) out.push(fab); // a flight change can't wait, so it is the one banner
+    var flToday = items().filter(function (it) { return it.kind === "flight" && it.date === P.iso; })[0];
+    var flCard = nextFlightCard();
+    if (P.phase === "before") {
+      var allT = todos(), doneN = allT.filter(function (t) { return t.done; }).length;
+      out.push(h("section", { class: "cz-count", "data-ch": T.chapters[0].id },
+        h("p", { class: "k" }, "First stop, " + fd(T.start)),
+        h("p", { class: "v" }, h("b", null, String(-P.day)), h("span", null, -P.day === 1 ? "day to go" : "days to go")),
+        h("p", { class: "s" }, Math.round(doneN / (allT.length || 1) * 100) + "% ready")));
+      if (flCard) out.push(flCard);
+    } else if (P.phase === "during") {
+      if (flToday && flCard) out.push(flCard);
+      var stayIt = seg && seg.ch !== "air" ? item(seg.item) : null;
+      var np = nowPlanEl();
+      out.push(h("section", { class: "now cz-now", "data-anchor": "now", "data-ch": ch },
+        stayIt ? h("p", { class: "cz-stay" }, "Night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n + " · " + stayIt.title) : seg ? h("p", { class: "cz-stay" }, "Overnight flight tonight") : null,
+        np || h("p", { class: "cz-empty" }, "No plan for today. Enjoy the day.")));
+      var dln = dayLineEl(); if (dln) out.push(dln);
+      if (!flToday && flCard) out.push(flCard);
+    } else if (window.TW && TW.ready) out.push(TW.todayCard());
+    var nd = czNeedsList();
+    if (nd.n) out.push(czRow({ href: "#needs", cls: "cz-needs", dot: "warn", title: plural(nd.n, "thing needs you", "things need you") }));
+    var openT = todos().filter(function (t) { return !t.done; }).length;
+    var pk = T.packing ? packItems() : [], pkLeft = pk.filter(function (x) { return !x.done; }).length;
+    out.push(h("div", { class: "cz-pair" },
+      h("button", { type: "button", class: "cz-chip", onclick: function () { go("tasks"); } }, ic("check2"), h("span", null, "To do"), h("b", null, String(openT))),
+      T.packing ? h("button", { type: "button", class: "cz-chip", onclick: function () { go("packing"); } }, ic("bag"), h("span", null, "Packing"), h("b", null, String(pkLeft))) : null));
+    setTimeout(widgetSync, 800);
+    return out;
+  };
+
+  /* ---------- Needs you: everything that waits on you, in one short list ---------- */
+  VIEWFN.needs = function () {
+    var nd = czNeedsList(), out = [czBack("Today"), large("Needs you", nd.n ? plural(nd.n, "thing", "things") : "Nothing right now")];
+    out = out.concat(nd.notes);
+    var ib = inboxCard(); if (ib) out.push(ib);
+    if (nd.due.length) out.push(group("To do now", null, list(nd.due.map(function (t) { return todoCell(t, "nd-"); })), "due"));
+    var bk = nd.miss.concat(nd.book.filter(function (it) { return nd.miss.indexOf(it) < 0; }));
+    if (bk.length) out.push(group("Bookings", null, list(bk.map(function (it) {
+      return czRow({ dot: "warn", title: it.title, right: needsAction(it) ? "To book" : missingText(it).replace(/^Missing /, "No "), onclick: function () { openItem(it.id); } });
+    })), "fix"));
+    if (nd.off) out.push(nd.off);
+    if (!nd.n) out.push(h("p", { class: "cz-calm" }, "All clear. Nothing needs you."));
+    return out;
+  };
+
+  /* ---------- To do and Packing: one checklist screen under Today ---------- */
+  var CK_MODES = [["todo", "To do", "check2"], ["pack", "Packing", "bag"]];
+  VIEWFN.tasks = function () {
+    var m = S.ckMode === "pack" && T.packing ? "pack" : "todo";
+    var bar = null;
+    if (T.packing) {
+      if (!S.ckSeg) S.ckSeg = gseg("Checklist", CK_MODES, m, function (v) { S.ckMode = v; paint(true); czTitle(); });
+      else if (S.ckSeg.value !== m) S.ckSeg.set(m, true);
+      requestAnimationFrame(function () { if (S.ckSeg) S.ckSeg.place(); });
+      bar = h("div", { class: "gseg-bar cz-seg" }, S.ckSeg.el);
+    }
+    var v, sub;
+    if (m === "pack") {
+      v = viewPacking(); var all = packItems(), done = all.filter(function (x) { return x.done; }).length;
+      sub = done + " of " + all.length + " packed";
+      return [czBack("Today"), large("Packing", sub), bar].concat(v.slice(1)).filter(Boolean);
+    }
+    v = viewTasks(); var ts = todos(), dn = ts.filter(function (t) { return t.done; }).length;
+    sub = (ts.length - dn) + " open, " + dn + " done";
+    return [czBack("Today"), large("To do", sub, [h("button", { class: "btn sm soft", type: "button", onclick: openNewTask }, ic("plus"), "New")]), bar].concat(v.slice(1)).filter(Boolean);
+  };
+
+  /* ---------- Plan: what we do on any day. Day, Calendar and Map are three views of the same days ---------- */
+  var PLAN_MODES = [["day", "Day", "list"], ["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
+  function planSeg() {
+    var m = S.planMode || "day";
+    if (!S.planSeg) S.planSeg = gseg("Plan view", PLAN_MODES, m, function (v) { if ((S.planMode || "day") === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; paint(true); window.scrollTo(0, 0); });
+    else if (S.planSeg.value !== m) S.planSeg.set(m, true);
+    requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
+    return h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el);
+  }
+  var viewPlan0 = viewPlan;
+  VIEWFN.plan = function () {
+    var m = S.planMode || "day";
+    if (m === "cal") { S.planIdx = null; return [large("Plan", fd(T.start) + " to " + fd(T.end)), planSeg()].concat(calendar(), [calWholeTrip()]); }
+    if (m === "map") { S.planIdx = null; return [large("Plan", plural(totalNights(), "night", "nights") + ", " + plural(T.chapters.length, "country", "countries")), planSeg(), viewMap()]; }
+    var out = viewPlan0();
+    if (out.length < 4) return [large("Plan", "No day plans in this profile yet"), planSeg()];
+    var d = planPick(), cols = out[3], L = cols.children[0], R = cols.children[1];
+    var body = h("div", { class: "cz-day" }, Array.prototype.slice.call(L.children));
+    var extra = R ? Array.prototype.slice.call(R.children).filter(function (n) { return !(n.classList && n.classList.contains("gf")); }) : [];
+    // the city's boxes and tips fold into one line at the end of the day
+    if (extra.length) body.appendChild(czFold("About " + d.city, "notes", extra.map(function (n) { if (n.tagName === "DETAILS") { n.open = true; var s = n.querySelector("summary"); if (s) s.remove(); } return n; })));
+    return [large("Plan", d.city), planSeg(), out[2], body];
+  };
+
+  /* ---------- Wallet: every booking, one line each like an airport board ---------- */
+  VIEWFN.wallet = function () {
+    var iso = toIso(today());
+    var all = items().filter(function (it) { return it.kind !== "cost" && !it.skip; }).sort(function (a, b) { return (a.date + depTime(a)).localeCompare(b.date + depTime(b)); });
+    var up = all.filter(function (it) { return (it.end || it.date) >= iso; }), past = all.filter(function (it) { return (it.end || it.date) < iso; }).reverse();
+    var need = up.filter(function (it) { return needsAction(it) || gaps(it).length; });
+    var m = S.wMode || "up"; if (m === "need" && !need.length) m = "up";
+    var pick = function (v) { S.wMode = v; paint(true); };
+    var chips = h("div", { class: "cz-chips", role: "group", "aria-label": "Show" },
+      h("button", { type: "button", "aria-pressed": String(m === "up"), onclick: function () { pick("up"); } }, "Upcoming"),
+      h("button", { type: "button", "aria-pressed": String(m === "past"), onclick: function () { pick("past"); } }, "Past"),
+      need.length ? h("button", { type: "button", class: "warn", "aria-pressed": String(m === "need"), onclick: function () { pick("need"); } }, "Needs attention ", h("b", null, String(need.length))) : null);
+    var l = m === "past" ? past : m === "need" ? need : up, out = [], lastCh = null, rows = [];
+    function flush() { if (rows.length) out.push(group(lastCh, null, list(rows))); rows = []; }
+    l.forEach(function (it) {
+      var c = chapter(it.ch), name = c ? c.name : "Whole trip";
+      if (name !== lastCh) { flush(); lastCh = name; }
+      var dep = depTime(it); if (!/^\d\d:\d\d$/.test(dep || "") || dep === "99:99") dep = ""; var warn = needsAction(it) || gaps(it).length;
+      rows.push(czRow({ dot: warn ? "warn" : it.status === "maybe" || it.status === "decide" ? "quiet" : "ok", title: it.title,
+        right: fds(it.date) + (dep && it.kind !== "stay" ? " " + dep : ""), onclick: function () { openItem(it.id); } }));
+    });
+    flush();
+    if (!l.length) out.push(h("p", { class: "cz-calm" }, m === "past" ? "Nothing past yet." : "Nothing here."));
+    return [large("Wallet", plural(up.length, "booking", "bookings") + " ahead", [h("button", { class: "btn sm soft", type: "button", onclick: openAttach }, ic("plus"), "Add")]), chips].concat(out);
+  };
+
+  /* ---------- Money: the balance and the last few, the rest one tap away ---------- */
+  splitBody = function () {
+    return [h("div", { class: "cz-money" }, splitCard(), splitGroup(5), czFold("More", "split-more", [splitTotals(), splitMore()]))];
+  };
+  var moneyBudget0 = moneyBudget;
+  moneyBudget = function () {
+    var c = moneyBudget0(), L = c.children[0], R = c.children[1];
+    var kids = Array.prototype.slice.call(L.children), rest = kids.slice(1).concat(R ? Array.prototype.slice.call(R.children) : []);
+    return h("div", { class: "cz-money" }, kids[0], czFold("Details", "budget-more", rest));
+  };
+  var viewMoney0 = VIEWFN.money;
+  VIEWFN.money = function () { var k = viewMoney0(), a = k[0] && k[0].querySelector(".acts"); if (a) a.remove(); return k; };
+
+  /* ---------- Tools: six big tiles, Good to know, and the gear for Settings ---------- */
+  function czTools() {
+    var st = stayTonight(), ch = activeChapter(), ph = ch && (ch.id === "korea" || ch.id === "japan");
+    function t(icon, label, fn) { return h("button", { type: "button", class: "tg-b", "data-tc": icon, onclick: fn }, h("span", { class: "tg-i" }, ic(icon)), h("span", null, label)); }
+    return h("div", { class: "tools-grid cz-grid", "data-anchor": "shortcuts" },
+      t("taxi", "Taxi card", function () { if (st) openTaxi(st); else go("info/taxi"); }),
+      t("bubble", "Phrases", function () { if (ph) S.phraseLang = ch.id === "japan" ? "ja" : "ko"; go("info/phrases"); }),
+      t("interp", "Interpreter", function () { openInterpreter(); }),
+      t("lens", "Menu & signs", function () { openScan(null); }),
+      t("phone", "Emergency", function () { go("info/emergency"); }),
+      t("wifi", "Offline check", function () { go("info/offline-i"); }),
+      window.TW && TW.ready ? t("gift", "Trip Wrapped", function () { TW.open(); }) : null);
+  }
+  VIEWFN.info = function () {
+    var k = viewInfo(), stays = taxiStays();
+    var road = group("On the road", null, list([
+      dis("bubble", "trip", "Phrases", "Korean and Japanese, tap to hear", phrasesBody(), "phrases"),
+      stays.length ? dis("taxi", "trip", "Taxi cards", "Hotel addresses to show a driver", h("div", { class: "rows" }, stays.map(function (it) {
+        var tx = taxiFor(it);
+        return h("button", { type: "button", class: "cell", onclick: function () { openTaxi(it); } }, h("span", null, h("span", { class: "tt" }, it.title), h("span", { class: "st" }, tx ? "Works offline" : "Not added yet")), chev());
+      })), "taxi") : null,
+      dis("lens", "trip", "Menu & signs", SC.list.length ? plural(SC.list.length, "photo", "photos") + " read" : "Menus, signs and machines",
+        h("div", null, scRecent(null) || h("p", { class: "gf", style: "margin:4px 2px" }, "Nothing read yet."), h("button", { class: "btn sm", type: "button", onclick: function () { openScan(null); } }, ic("camera"), "Read a photo")), "scans"),
+      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
+    return [large("Tools", null, [h("a", { class: "nb cz-gear", href: "#settings", "aria-label": "Settings" }, ic("gear"))]), czTools(),
+      czFold("Good to know", "know", [road].concat(k.slice(1)))];
+  };
+  VIEWFN.settings = function () {
+    var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
+    var settings = group(null, null, list([
+      keys ? dis("spark", "trip", "Claude", "Guide, taxi cards, receipt and menu reading", keys(h), "claudekey") : null,
+      dis("plane", "trip", "Flight status", FS.key ? "Using your own key on this phone" : "Built in", fsKeyForm(), "flightkey"),
+      dis("pin", "trip", "Google Maps", "Day maps", mapsSettings(), "mapskey"),
+      dis("plane", "trip", "Flight alerts", faSt().on ? (faSt().token ? "On, with notifications" : "On") : "Off", faSettings(), "alerts"),
+      dis("bell", "trip", "Phone reminders", RM.on && nativeH("remind") ? "On" : "Off", remindSettings(), "reminders"),
+      aboutDis()].filter(Boolean)), "settings");
+    var acct = window.TRIPAPP ? group(null, null, list([
+      window.TRIPAPP.lock ? czRow({ title: "Switch profile", onclick: function () { window.TRIPAPP.lock(); } }) : null].filter(Boolean)), "account") : null;
+    return [czBack("Tools"), large("Settings", window.TRIPAPP && window.TRIPAPP.version ? "Preview of the simpler app, " + window.TRIPAPP.version() : "Preview of the simpler app"), settings, acct].filter(Boolean);
+  };
+
+  /* ---------- a booking: the main facts and the big buttons first, everything else under More ---------- */
+  var itemSheet0 = itemSheet;
+  itemSheet = function (it) {
+    var k = itemSheet0(it), at = -1;
+    for (var i = 0; i < k.length; i++) { var hh = k[i] && k[i].querySelector && k[i].classList && k[i].classList.contains("group") && k[i].querySelector(".gh h2"); if (hh && hh.textContent === "Details") { at = i; break; } }
+    if (at < 0) return k;
+    var more = h("details", { class: "dis group cz-fold cz-shmore", ontoggle: function (e) { CZ_MORE[it.id] = e.currentTarget.open; } },
+      h("summary", { class: "gh" }, h("h2", null, "More details"), h("span", { class: "r" }, chev())), k.slice(at));
+    if (CZ_MORE[it.id]) more.open = true;
+    return k.slice(0, at).concat([more]);
+  };
 
   var hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(function () { return { filter: S.filter }; });
