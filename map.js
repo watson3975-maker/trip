@@ -244,7 +244,9 @@
     if (!IDX) {
       IDX = run("m", "readonly", function (s) { return s.getAll(IDBKeyRange.bound("n/", "n/\uffff")); }).then(function (l) {
         var out = []; (l || []).forEach(function (t) { t.forEach(function (x) { x[0].forEach(function (nm) { var k = toks(nm); if (k.length) out.push({ n: x[0][0], k: k, j: k.join(""), c: x[1], lng: x[2], lat: x[3] }); }); }); });
-        return out;
+        var by = new Map(), add = function (k, i) { var a = by.get(k); if (a) a.push(i); else by.set(k, [i]); };
+        out.forEach(function (x, i) { add("=" + x.j, i); x.k.forEach(function (t, a) { if (x.k.indexOf(t) === a) add(t, i); }); });
+        return { l: out, by: by };
       });
       IDX.catch(function () { IDX = null; });
     }
@@ -254,17 +256,23 @@
   function find(o) {
     var drop = toks(o.drop), qs = (o.names || []).map(function (s) { var t = toks(s), u = t.filter(function (x) { return drop.indexOf(x) < 0; }); return u.length ? u : t; }).filter(function (t) { return t.length; });
     if (!qs.length) return Promise.resolve(null);
-    return names().then(function (l) {
-      var best = null;
-      for (var i = 0; i < l.length; i++) {
-        var x = l[i], d = o.near ? km(o.near.lat, o.near.lng, x.lat, x.lng) : 0; if (o.max && d > o.max) continue;
+    return names().then(function (N) {
+      var best = null, seen = new Set();
+      qs.forEach(function (q) {
+        var strong = q.filter(function (t) { return !WEAK.test(t); });
+        (strong.length ? strong : q).concat("=" + q.join("")).forEach(function (t) { (N.by.get(t) || []).forEach(function (i) { seen.add(i); }); });
+      });
+      seen.forEach(function (i) {
+        var x = N.l[i], d = o.near ? km(o.near.lat, o.near.lng, x.lat, x.lng) : 0; if (o.max && d > o.max) return;
         var s = 0; for (var j = 0; j < qs.length; j++) { var v = score(qs[j], x.k) - j * 0.03; if (v > s) s = v; }
-        if (x.c === "street" || x.c === "place" || x.c === "water_name") { if (o.kind === "food" || s < 0.8) continue; s -= 0.04; }
+        if (x.c === "street" || x.c === "place" || x.c === "water_name") { if (o.kind === "food" || s < 0.8) return; s -= 0.04; }
+        if (/^(bus|parking|bicycle_parking|bicycle_rental|car|atm|toilets|fuel|entrance|gate|post|waste_basket)$/.test(x.c)) s -= 0.3;
+        else if (/^(attraction|museum|mountain_peak|park|garden|beach|castle|zoo|aquarium|railway|aerodrome_label|art_gallery)$/.test(x.c)) s += 0.04;
         if (o.kind === "food" && /^(restaurant|cafe|fast_food|bar|beer|bakery|ice_cream|food_court|lodging)$/.test(x.c)) s += 0.05;
-        if (s < 0.6) continue;
+        if (s < 0.62) return;
         var r = s - Math.min(d, 40) * 0.004;
         if (!best || r > best.r) best = { r: r, s: s, lat: x.lat, lng: x.lng, name: x.n, c: x.c };
-      }
+      });
       return best;
     });
   }
@@ -380,7 +388,7 @@
       ] };
   }
   function credit(bottom) {
-    var p = document.createElement("p"); p.className = "tm-by"; p.style.bottom = bottom || "8px";
+    var p = document.createElement("p"); p.className = "tm-by"; if (bottom === "top") { p.style.top = "6px"; p.style.bottom = "auto"; } else p.style.bottom = bottom || "8px";
     p.innerHTML = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data from OpenStreetMap</a>';
     return p;
   }
