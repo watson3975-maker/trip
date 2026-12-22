@@ -35,7 +35,7 @@ html.cz #view { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 110px); 
 html.cz #view > * + * { margin-top: 20px; }
 
 /* ---------- cards: solid, one fine line, no blur behind content (smoother scrolling) ---------- */
-html.cz .list, html.cz .tg-b, html.cz .month, html.cz .widget, html.cz .legcard, html.cz .pl-tl, html.cz .pl-day, html.cz .now, html.cz .inbox, html.cz .pass {
+html.cz .list, html.cz .tg-b, html.cz .month, html.cz .widget, html.cz .legcard, html.cz .pl-tl, html.cz .pl-day, html.cz .inbox, html.cz .pass {
   background: var(--card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   box-shadow: var(--g-line), var(--cz-shadow) !important; border-radius: var(--cz-r);
 }
@@ -66,10 +66,11 @@ html.cz .cz-head[data-ch] .cz-line::before { content: ""; width: 8px; height: 8p
 html.cz .cz-wxb { flex: none; }
 html.cz .cz-wx { animation: cz-in .32s var(--cz-ease) both; }
 html.cz .cz-sub { font: 400 15px/1.3 var(--font); color: var(--sec); margin: 0 2px 10px; font-variant-numeric: tabular-nums; }
-html.cz .cz-now { padding: 16px; border-radius: 20px; background: var(--card) !important; position: relative; overflow: hidden; }
-html.cz .cz-now::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c, var(--acc)); }
-html.cz .cz-now .cz-stay { font: 500 13px/1.3 var(--font); color: var(--sec); margin: 0 0 10px; }
-html.cz .cz-now .cz-empty { font: 400 16px/1.4 var(--font); color: var(--sec); }
+html.cz .cz-now { padding: 18px; border-radius: 22px; background: color-mix(in srgb, var(--c, #3A5A8C) 78%, #0E1014) !important; color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 18px 34px -22px color-mix(in srgb, var(--c, #3A5A8C) 70%, #000) !important; gap: 10px; }
+html.cz .cz-now .cz-stay { font: 500 13px/1.3 var(--font); color: rgba(255, 255, 255, .72); margin: 0; }
+html.cz .cz-now .cz-empty { font: 400 16px/1.4 var(--font); color: rgba(255, 255, 255, .85); margin: 0; }
+html.cz .cz-now .np-h { display: none; }
 html.cz .cz-count { padding: 20px; border-radius: 20px; background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); }
 html.cz .cz-count .k { font: 500 13px/1.3 var(--font); color: var(--sec); }
 html.cz .cz-count .v { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 4px; }
@@ -136,3 +137,19 @@ html.cz dialog.sh::backdrop { background: rgba(10, 10, 14, .28); }
 @media (prefers-reduced-motion: reduce) {
   html.cz *, html.cz *::before, html.cz *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- spacing and folds (after the first look on a phone sized screen) ---------- */
+html.cz #view > * + * { margin-top: 16px !important; }
+html.cz #view > .lt + *, html.cz #view > .cz-back + * { margin-top: 12px !important; }
+html.cz #view .group { margin-top: 0; }
+html.cz #view > .group + .group { margin-top: 22px !important; }
+html.cz .cz-fold > summary.gh { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 16px; border-radius: var(--cz-r);
+  background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); transition: transform .18s var(--cz-ease); }
+html.cz .cz-fold > summary.gh h2 { font: 500 16px/1.2 var(--font); letter-spacing: 0; color: var(--ink); }
+html.cz .cz-fold > summary.gh .r { color: var(--ter); }
+html.cz .cz-fold > summary.gh:active { transform: scale(.985); }
+html.cz .cz-fold[open] > summary.gh { margin-bottom: 14px; }
+html.cz .cz-fold .group > .gh { margin-top: 6px; }
+/* one accent everywhere: the open tab, switches and links all use the same blue */
+html.cz #tabs a[aria-current="page"], html.cz #tabs a[aria-current="page"] .ic, html.cz #tabs a[aria-current="page"] svg { color: var(--acc) !important; }
+html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
