@@ -2895,11 +2895,17 @@ html.cz .ms-row .ms-t b { display: block; font-weight: 600; }
 html.cz .ms-row .ms-t small { display: block; margin-top: 2px; font: 400 14px/1.3 var(--font); color: var(--sec); }
 html.cz .ms-row .ms-go { flex: none; min-width: 58px; padding: 8px 14px; border-radius: 999px; background: var(--acc); color: #fff; font: 600 15px/1.1 var(--font); text-align: center; font-variant-numeric: tabular-nums; }
 html.cz .off-sum { margin: 0 0 14px; border-radius: var(--cz-r); background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); }
+/* ---------- days behind you: folded away, one tap to look ---------- */
+html.cz .pl-d.pl-past { background: transparent !important; box-shadow: inset 0 0 0 1px var(--sep) !important; color: var(--sec); }
+html.cz .pl-d.pl-past .n { color: var(--sec); }
+html.cz .cz-past { border-radius: var(--cz-r); background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); }
+html.cz .day.past { opacity: .42; }
+html.cz .mc-stops .mc-past { background: transparent; box-shadow: inset 0 0 0 1px var(--sep); color: var(--sec); }
 /* one accent everywhere: the open tab, switches and links all use the same blue */
 html.cz #tabs a[aria-current="page"], html.cz #tabs a[aria-current="page"] .ic, html.cz #tabs a[aria-current="page"] svg { color: var(--acc) !important; }
 html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
 </style>
-<link rel="preload" href="app.js?v=57b7ef22aa" as="script">
+<link rel="preload" href="app.js?v=5d450c4372" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2913,8 +2919,8 @@ html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=57b7ef22aa"></script>
-<script src="map.js?v=57b7ef22aa"></script>
-<script src="shell.js?v=57b7ef22aa"></script>
+<script src="wrapped.js?v=5d450c4372"></script>
+<script src="map.js?v=5d450c4372"></script>
+<script src="shell.js?v=5d450c4372"></script>
 </body>
 </html>

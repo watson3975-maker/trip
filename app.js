@@ -682,23 +682,24 @@
   }
   function calendar() {
     var P = phaseNow(), months = [[2026, 11], [2027, 0], [2027, 1]];
-    var out = h("div", { class: "months", "data-anchor": "calendar" });
+    var out = h("div", { class: "months", "data-anchor": "calendar" }), hid = 0;
     months.forEach(function (m) {
       var first = new Date(m[0], m[1], 1), lastDay = new Date(m[0], m[1] + 1, 0).getDate();
       var lead = (first.getDay() + 6) % 7, cells = [];
       for (var i = 0; i < lead; i++) cells.push(null);
       for (var dnum = 1; dnum <= lastDay; dnum++) cells.push(new Date(m[0], m[1], dnum));
       while (cells.length % 7) cells.push(null);
-      var weeks = [];
+      var weeks = [], T0 = P.phase === "during" ? P.iso : "";
       for (var w = 0; w < cells.length; w += 7) {
         var wk = cells.slice(w, w + 7);
         if (!wk.some(function (d) { return d && toIso(d) >= T.start && toIso(d) <= T.end; })) continue;
+        if (T0 && !S.calPast && wk.every(function (d) { return !d || toIso(d) < T0; })) { hid++; continue; } // weeks behind you fold away
         weeks.push(h("div", { class: "wk" }, wk.map(function (d) {
           if (!d) return h("span");
           var iso = toIso(d), inTrip = iso >= T.start && iso <= T.end;
           if (!inTrip) return h("span", { class: "day out" }, h("span", { class: "dn" }, String(d.getDate())), h("i", { class: "dt" }));
           var seg = whereOn(iso), moving = movesOn(iso).some(function (it) { return it.kind !== "car"; });
-          return h("button", { class: "day" + (iso === P.iso ? " today" : "") + (moving ? " mv" : ""), "data-ch": seg ? seg.ch : "home", "aria-label": fd(iso) + ", " + (seg ? seg.label : "Home") + (moving ? ", travel day" : ""), onclick: function () { openDay(iso); } },
+          return h("button", { class: "day" + (iso === P.iso ? " today" : T0 && iso < T0 ? " past" : "") + (moving ? " mv" : ""), "data-ch": seg ? seg.ch : "home", "aria-label": fd(iso) + ", " + (seg ? seg.label : "Home") + (moving ? ", travel day" : ""), onclick: function () { openDay(iso); } },
             h("span", { class: "dn" }, String(d.getDate())), h("i", { class: "dt" + (seg && seg.ch === "air" ? " air" : "") }));
         })));
       }
@@ -706,6 +707,7 @@
       out.appendChild(h("section", { class: "month" }, h("h3", null, MONTH[m[1]] + " " + m[0]),
         h("div", { class: "wk head", "aria-hidden": "true" }, ["M", "T", "W", "T", "F", "S", "S"].map(function (x) { return h("span", null, x); })), weeks));
     });
+    if (hid) out.insertBefore(h("button", { type: "button", class: "cz-row cz-past", onclick: function () { S.calPast = true; paint(true); } }, h("span", { class: "cz-t" }, "Past weeks"), h("span", { class: "cz-r" }, String(hid)), chev()), out.firstChild);
     return [out, h("p", { class: "calkey" }, T.chapters.map(function (c) { return h("span", { "data-ch": c.id }, c.name); }), h("span", { "data-ch": "air" }, "Overnight flight"), h("span", { style: "--c:transparent" }, "Bold dates are travel days"))];
   }
 
@@ -1121,9 +1123,11 @@
   });
   function planPick() {
     var days = planDays(); if (!days.length) return null;
-    if (S.planDay && planDay(S.planDay)) return planDay(S.planDay);
+    days = mapDays();
+    function on(iso) { return days.filter(function (x) { return x.date === iso; })[0]; }
+    if (S.planDay && on(S.planDay)) return on(S.planDay);
     var t = toIso(today());
-    return planDay(t) || (t < days[0].date ? days[0] : days[days.length - 1]);
+    return on(t) || days.filter(function (x) { return x.date > t; })[0] || days[days.length - 1];
   }
   // every stop opens its details: what it is, what's there, pictures (Dec 14 2026)
   function planStop(s, i, d) {
@@ -1182,20 +1186,26 @@
     planCss();
     var days = planDays();
     if (!days.length) return [large("Day by day", "No plan in this profile yet")];
-    var d = planPick(), idx = days.indexOf(d), city = d.city, cities = [];
+    days = mapDays(); // the planned days, and today and the next 2 days when they have no plan
+    var pick0 = planPick(), d = days.filter(function (x) { return x.date === pick0.date; })[0], idx = days.indexOf(d), city = d.city, cities = [];
     days.forEach(function (x) { if (cities.indexOf(x.city) < 0) cities.push(x.city); });
     var tIso = toIso(today()), dseg = whereOn(d.date), dch = (dseg && dseg.ch !== "air" ? dseg.ch : (activeChapter() || {}).id) || "air";
     function pick(iso) { S.planDay = iso; paint(true); var v = $("#view"); if (v && v.scrollIntoView) window.scrollTo({ top: 0, behavior: "smooth" }); }
     var chips = h("div", { class: "pl-chips", role: "group", "aria-label": "City", "data-ch": dch }, cities.map(function (c) {
       return h("button", { type: "button", "aria-pressed": String(c === city), onclick: function () { if (c !== city) pick(days.filter(function (x) { return x.city === c; })[0].date); } }, c);
     }));
-    var strip = h("div", { class: "pl-strip", role: "group", "aria-label": "Day", "data-ch": dch }, days.map(function (x) {
+    /* Dec 22 2026, Bob: "fold away the past days ... if I can look at them, I can, but that they're folded away". They open with
+       one tap, stay open while you look at one of them, and fold again when you leave Plan or a new day starts */
+    var pastN = S.planPast || d.date < tIso ? 0 : days.filter(function (x) { return x.date < tIso; }).length;
+    var strip = h("div", { class: "pl-strip", role: "group", "aria-label": "Day", "data-ch": dch }, pastN ? h("button", { type: "button", class: "pl-d pl-past", "aria-label": plural(pastN, "past day", "past days") + ", show", onclick: function () { S.planPast = true; paint(true); } },
+      h("span", { class: "w" }, "Past"), h("span", { class: "n" }, "‹"), h("span", { class: "c" }, plural(pastN, "day", "days"))) : null, days.map(function (x) {
+      if (pastN && x.date < tIso) return null;
       var dt = pd(x.date);
       return h("button", { type: "button", class: "pl-d" + (x.date === tIso ? " today" : ""), "data-date": x.date, "aria-pressed": String(x === d), onclick: function () { pick(x.date); } },
         h("span", { class: "w" }, x.date === tIso ? "Today" : WD[dt.getDay()]), h("span", { class: "n" }, String(dt.getDate())), h("span", { class: "c" }, x.city));
     }));
     var head = h("header", { class: "pl-head", "data-anchor": "day", "data-ch": dch },
-      h("p", { class: "k" }, fd(d.date) + " · " + d.city + " · Day " + (idx + 1) + " of " + days.length),
+      h("p", { class: "k" }, fd(d.date) + " · " + d.city + (d.city0 ? "" : " · Day " + (planDays().indexOf(d) + 1) + " of " + planDays().length)),
       h("h2", null, d.title), d.sub ? h("p", null, d.sub) : null,
       h("div", { class: "pl-nav" },
         h("button", { type: "button", disabled: idx === 0, onclick: function () { pick(days[idx - 1].date); } }, "‹ " + (idx > 0 ? fds(days[idx - 1].date) : "")),
@@ -1206,7 +1216,7 @@
     guCss();
     left.push(dayMapCard(d));
     if (d.warn) left.push(h("div", { class: "pl-warn" }, d.warn));
-    left.push(h("ol", { class: "pl-tl", "data-anchor": "timeline", "data-date": d.date }, d.stops.map(function (s, i) { return planStop(s, i, d); })));
+    if (d.stops.length) left.push(h("ol", { class: "pl-tl", "data-anchor": "timeline", "data-date": d.date }, d.stops.map(function (s, i) { return planStop(s, i, d); })));
     planThumbs(d);
     var right = [];
     (d.boxes || []).forEach(function (b) { right.push(h("div", { class: "pl-box" }, h("h3", null, b.t), h("ul", null, b.l.map(function (x) { return h("li", null, x); })))); });
@@ -1445,7 +1455,7 @@
     "Before answering, picture the map: check every north, south, east, west, left and right against where the river, station and main streets really are, and that the steps agree with each other. Leave a direction out rather than guess it. ";
   function walkKey(d, i) { return "w:" + stopsKey(d) + ":" + i; }
   /* rides, packing and bookings to make have nothing to walk */
-  function walkFits(d, i, inf) { var k = d.stops[i][3]; return k !== "travel" && k !== "todo" && isPlace(d, i, inf); }
+  function walkFits(d, i, inf) { if (d.city0 && !AUTO_TEXT) return false; var k = d.stops[i][3]; return k !== "travel" && k !== "todo" && isPlace(d, i, inf); }
   function askWalk(key, text) { return askGuide("wt-wlk", key, text, WALK_SCHEMA, 8000, { model: "claude-opus-5-5", effort: "medium" }); }
   function stopWalk(d, i, inf) {
     var s = d.stops[i], c = chapter(d.ch), pv = d.stops[i - 1], nx = d.stops[i + 1], key = walkKey(d, i);
@@ -1574,6 +1584,9 @@
     g = g || placeSaved(placeQ(d, i, inf));
     return dirUrl(g ? g.name : inf ? inf.place : d.stops[i][1], g, d.city + (d.ch === "japan" ? ", Japan" : ""));
   }
+  /* Texts that Claude writes by itself for stays ahead and for cities without a plan cost API credit. Off until Bob says yes
+     (Dec 22 2026): then only what is already written, or gets written when a stay is opened, is saved. true switches it on */
+  var AUTO_TEXT = false;
   var AHEAD = { done: lsGet("wt-ahead", null), busy: false };
   /* today and the next two days, planned or not (Dec 22 2026: maps, pictures and words for "die kommenden 2 Tage") */
   function aheadDays() { try { var t = today(); return [t, addDays(t, 1), addDays(t, 2)].map(function (x) { return mapDay(toIso(x)); }).filter(function (d) { return d && d.stops.length; }); } catch (e) { return []; } }
@@ -1631,15 +1644,18 @@
     items().filter(function (it) { return it.kind === "stay" && !it.skip && (it.end || it.date) >= iso; }).sort(function (a, b) { return a.date.localeCompare(b.date); }).forEach(function (it) {
       var D = destOf(it), k = destKey(D); if (seen[k]) return; seen[k] = 1;
       out.push({ k: k, stay: true, from: D.from, run: function () {
-        return destGuide(D).then(function (G) {
+        var have = guGet("wt-dg", destKey(D));
+        return (have || AUTO_TEXT ? destGuide(D) : Promise.resolve({ name: D.name, bare: true })).then(function (G) {
           return wikiShots(G.wiki || G.name, 8).then(picsSave).then(function (o) {
             return pool(G.there || [], 2, function (x) { return x.wiki ? wikiSum(x.wiki).then(function (w) { return w && w.img ? Promise.all([picFetch(thumb(w.img, 250)), picFetch(w.img)]).then(function (q) { if (q[0] && q[1]) o.n++; else o.miss++; }) : null; }) : null; })
-              .then(function () { return gap(today(), pd(D.from)) <= 7 ? destWalk(D).then(null, function () { /* the walk also comes when the stay is opened */ }) : null; }).then(function () { return o; });
+              .then(function () { return AUTO_TEXT && gap(today(), pd(D.from)) <= 7 ? destWalk(D).then(null, function () { /* the walk also comes when the stay is opened */ }) : null; }).then(function () { o.bare = G.bare; return o; });
           });
         });
       } });
     });
     planDays().filter(function (d) { return d.date >= iso; }).forEach(function (d) {
+      /* a day further ahead gets its words when it is one of the next days, as before */
+      if (!AUTO_TEXT && !guGet("wt-pg", stopsKey(d))) return;
       out.push({ k: stopsKey(d), from: d.date, run: function () {
         return stopsGuide(d).then(function (G) {
           var o = { n: 0, miss: 0 };
@@ -1650,17 +1666,17 @@
     return out;
   }
   function farDone(j) { var x = FAR.by[j.k]; return !!(x && !x.miss); }
-  function farState() { var l = farJobs(), st = l.filter(function (j) { return j.stay; }); return { stays: st.length, ready: st.filter(farDone).length, all: l.length, done: l.filter(farDone).length }; }
+  function farState() { var l = farJobs(), st = l.filter(function (j) { return j.stay; }); return { stays: st.length, ready: st.filter(farDone).length, bare: st.filter(function (j) { return !guGet("wt-dg", j.k); }).length, all: l.length, done: l.filter(farDone).length }; }
   function farSave() {
     if (FAR.busy || !navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
     /* a finished place is looked at again every 3 days, so pictures iOS has cleared come back; what is still here isn't fetched again */
-    var l = farJobs().filter(function (j) { var x = FAR.by[j.k]; return !x || Date.now() - x.at > (x.miss ? 20 * 60000 : 3 * GU_DAY); });
+    var l = farJobs().filter(function (j) { var x = FAR.by[j.k]; return !x || x.bare && guGet("wt-dg", j.k) || Date.now() - x.at > (x.miss ? 20 * 60000 : 3 * GU_DAY); });
     var keep = {}; farJobs().forEach(function (j) { keep[j.k] = 1; }); Object.keys(FAR.by).forEach(function (k) { if (!keep[k]) delete FAR.by[k]; });
     if (!l.length) return;
     FAR.busy = true;
     pool(l, 1, function (j) {
       if (!navigator.onLine || document.hidden) return null;
-      return j.run().then(function (o) { FAR.by[j.k] = { at: Date.now(), n: o.n, miss: o.miss }; lsSet("wt-far", FAR.by); }, function () { /* tried again at the next round */ })
+      return j.run().then(function (o) { FAR.by[j.k] = { at: Date.now(), n: o.n, miss: o.miss, bare: o.bare }; lsSet("wt-far", FAR.by); }, function () { /* tried again at the next round */ })
         .then(function () { try { offlineRefresh(); } catch (e) { /* not on screen */ } return new Promise(function (res) { setTimeout(res, 600); }); });
     }).then(function () { FAR.busy = false; });
   }
@@ -1752,6 +1768,7 @@
     var code = wxCode(iso), sg = whereOn(iso), it = cityStay(iso); if (!code) return null;
     var G = it ? guGet("wt-dg", destKey(destOf(it))) : null, city = PLACES[code][2];
     var d = { date: iso, city: city, ch: (sg && sg.ch !== "air" ? sg.ch : it && it.ch) || "air", title: "What's in " + city, city0: true, stops: ((G && G.there) || []).slice(0, 8).map(function (x) { return ["", str(x.name), str(x.what), "sight"]; }) };
+    if (!d.stops.length) d.title = "No plan yet";
     if (d.stops.length && !guGet("wt-pg", stopsKey(d))) guPut("wt-pg", stopsKey(d), { stops: G.there.slice(0, 8).map(function (x, i) { return { i: i, place: str(x.name) + ", " + city, wiki: str(x.wiki), line: "", about: str(x.what), there: [], tips: [] }; }) }, 90 * GU_DAY);
     return d;
   }
@@ -1759,7 +1776,7 @@
   /* the guide of the stays in the next 2 days, needed before their cities can show what's there */
   function cityWords(iso) {
     var it = planDay(iso) || iso >= T.end ? null : cityStay(iso); if (!it) return Promise.resolve(false);
-    var had = !!guGet("wt-dg", destKey(destOf(it)));
+    var had = !!guGet("wt-dg", destKey(destOf(it))); if (!had && !AUTO_TEXT) return Promise.resolve(false);
     return destGuide(destOf(it)).then(function () { if (!had) quietPaint("today"); return true; }, function () { return false; });
   }
   function cityReady() { return pool([0, 1, 2], 1, function (n) { return cityWords(toIso(addDays(today(), n))); }).then(function () { return null; }, function () { return null; }); }
@@ -2097,7 +2114,7 @@
   function openStop(iso, i) { S.sheet = { t: "stop", iso: iso, i: i }; showSheet(); }
   function stopSheet() {
     guCss();
-    var iso = S.sheet.iso, i = S.sheet.i, d = planDay(iso);
+    var iso = S.sheet.iso, i = S.sheet.i, d = mapDay(iso);
     if (!d || !d.stops[i]) return [h("p", { class: "gu-note" }, "This stop isn't in the plan any more.")];
     var key = stopsKey(d), G = guGet("wt-pg", key);
     function again() { redrawSheet("stop", function (x) { return x.iso === iso && x.i === i; }); }
@@ -4150,9 +4167,10 @@
   }
   function mapCardDefault() {
     var c = $("#mapcard"); if (!c) return;
-    var legs = LEGS.filter(function (l) { return l.mode === "flight"; }).length;
+    var legs = LEGS.filter(function (l) { return l.mode === "flight"; }).length, tI = toIso(today());
+    var pastS = S.mapPast || phaseNow().phase !== "during" ? [] : M.stops.filter(function (s) { return !s.minor && !s.home && s.seg && s.seg.to <= tI && whereOn(tI) !== s.seg; });
     c.replaceChildren(h("div", { class: "mc-h" }, h("span", null, h("b", null, "Our route"), h("span", { class: "st" }, totalNights() + " nights, " + T.chapters.length + " regions, " + legs + " flights"))),
-      h("div", { class: "mc-stops" }, M.stops.filter(function (s) { return !s.minor && !s.home; }).map(function (s) {
+      h("div", { class: "mc-stops" }, pastS.length ? h("button", { type: "button", class: "mc-past", "aria-label": plural(pastS.length, "place", "places") + " behind you, show", onclick: function () { S.mapPast = true; mapCardDefault(); } }, h("span", null, "Past"), h("small", null, plural(pastS.length, "place", "places"))) : null, M.stops.filter(function (s) { return !s.minor && !s.home && pastS.indexOf(s) < 0; }).map(function (s) {
         return h("button", { type: "button", "data-ch": s.ch, onclick: function () { mapSelect({ stop: M.stops.indexOf(s) }); } }, h("i"), h("span", null, s.label), h("small", null, plural(s.n, "night", "nights")));
       })),
       h("p", { class: "gf", style: "padding:0" }, "Tap a city or a route line. Drag the slider or press play to travel through the trip."));
@@ -4583,7 +4601,7 @@
     var s = S.sheet; if (!s) return null;
     function cut(x, n) { x = str(x).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; }
     if (s.t === "stop") {
-      var d = planDay(s.iso), st = d && d.stops[s.i]; if (!st) return null;
+      var d = mapDay(s.iso), st = d && d.stops[s.i]; if (!st) return null;
       var inf = infoAt(guGet("wt-pg", stopsKey(d)), s.i);
       return { label: cut(st[1], 40), text: "A stop in our plan: \"" + cut(st[1], 120) + "\", stop " + (s.i + 1) + " of " + d.stops.length + " on " + fd(d.date) + " " + d.date.slice(0, 4) + " in " + d.city + " (day: " + cut(d.title, 80) + ")" +
         (st[0] ? ", planned for " + cut(st[0], 30) : "") + (st[2] ? ". Our plan note: " + cut(st[2], 300) : "") + (inf && inf.about ? ". About it: " + cut(inf.about, 400) : "") +
@@ -4600,7 +4618,7 @@
       return { label: cut(b.title, 40), text: "The booking item:" + b.id + " (" + cut(b.title, 100) + ", " + (KIND[b.kind] || b.kind) + ", " + cut(whenOf(b), 60) + (b.place ? ", " + cut(b.place, 120) : "") + "). Its full details are in the TRIP DATA." };
     }
     if (s.t === "day") {
-      var dd = planDay(s.iso), sg = whereOn(s.iso);
+      var dd = mapDay(s.iso), sg = whereOn(s.iso);
       return { label: fd(s.iso), text: "The day " + fd(s.iso) + " " + s.iso.slice(0, 4) + (dd ? " in " + dd.city + " (" + cut(dd.title, 80) + "). Its plan: " + dd.stops.map(function (x, j) { return (j + 1) + ". " + [x[0], cut(x[1], 60)].filter(Boolean).join(" "); }).join("; ") : sg ? " (" + cut(sg.label, 60) + ")" : "") + "." };
     }
     return null;
@@ -4863,7 +4881,7 @@
   /* Pages you've just left are kept, so going back to a tab shows it at once, where you left it, instead of
      drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
   var VC = {}, GEN = 0;
-  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab].join("|"); }
+  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, toIso(today())].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
     var view = $("#view"), a = document.activeElement;
@@ -6485,7 +6503,7 @@
     var ad = aheadDays();
     if (ad.length) { var aok = aheadOk(); out.push([aok, aok ? "Stops, walks and pictures of the next days saved " + agoText(AHEAD.done.at) : "Stops and pictures of the next days save by themselves while the app is open"]); }
     var fs = farState();
-    if (fs.stays) out.push([fs.done === fs.all, fs.done === fs.all ? "Guides and pictures of all " + plural(fs.stays, "stay", "stays") + " ahead saved" : "Guides and pictures of " + fs.ready + " of " + plural(fs.stays, "stay", "stays") + " ahead saved, the rest follows by itself while the app is open"]);
+    if (fs.stays) out.push([fs.done === fs.all, fs.done === fs.all ? (fs.bare ? "Pictures" : "Guides and pictures") + " of all " + plural(fs.stays, "stay", "stays") + " ahead saved" + (fs.bare ? ". A stay's guide is saved once you have opened it" : "") : (fs.bare ? "Pictures" : "Guides and pictures") + " of " + fs.ready + " of " + plural(fs.stays, "stay", "stays") + " ahead saved, the rest follows by itself while the app is open"]);
     var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
     if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Tools > Taxi cards"]);
     return out;
@@ -7668,6 +7686,7 @@
     S.view = nv;
     if (changed) noteRoute(prev, nv);
     paint(true, true);
+    if (changed && prev === "plan") pastFold(); // after the paint, which keeps the old page for coming back only while nothing changed
     if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
     if (changed) {
       window.scrollTo(0, S.restoreY || 0);
@@ -7855,6 +7874,12 @@
     requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
     return h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el);
   }
+  function pastFold() { S.planPast = S.calPast = S.mapPast = false; S.planDay = null; }
+  /* the day turns over by itself, in the local time of the phone: Plan and Today move on to the new day */
+  var DAYIS = toIso(today());
+  function dayTurn() { var t = toIso(today()); if (document.hidden || t === DAYIS) return; DAYIS = t; pastFold(); quietPaint(); }
+  setInterval(dayTurn, 30000);
+  document.addEventListener("visibilitychange", dayTurn);
   function streetList() {
     if (!window.TM) return null;
     var l = mapDays().filter(function (d) { var n = gap(today(), pd(d.date)); return n >= 0 && n < 3; }); if (!l.length) return null;
