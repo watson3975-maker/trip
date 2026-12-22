@@ -935,7 +935,7 @@
     if (/^(flight\b|[A-Z]{2} ?\d{2,4}\b)/.test(n) || /^flight /i.test(n)) return D + "the airport";
     if (s[3] === "booked" && /\b(express|shinkansen|train|limited)\b/i.test(n)) return D + "the train";
     if (/^(breakfast|lunch|dinner|coffee|drinks)\b(?! at\b)[^:]*:/i.test(n)) n = n.replace(/^[^:]*:\s*/, "");
-    n = n.replace(/^(check in at|walk back to|walk to|arrive at|breakfast at|lunch at|dinner at|coffee at|drinks at)\s+/i, "").replace(/\s*[,:(].*$/, "");
+    n = n.replace(/^(check in at|walk back to|walk to|arrive at|(light |late |early |quick |small )?(breakfast|brunch|lunch|dinner|coffee|drinks|snack) at)\s+/i, "").replace(/\s*[,:(].*$/, "");
     return D + (n.length > 34 ? "the next stop" : n);
   }
   function inTime(m) { m = Math.max(1, Math.round(m)); var hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + " h" + (mm ? " " + mm + " min" : "") : mm + " min"; }
