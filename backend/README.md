@@ -25,6 +25,9 @@ Receipt photos on shared expenses need one more step: run `supabase/receipts.sql
 Editor the same way. Until then a photo stays on the phone that took it and uploads by itself
 once the SQL has run.
 
+Spending that belongs to one person only (My budget, "Estimated and spent") is kept in its own table, see
+`supabase/own_spend.sql`. Each phone asks for its own profile only, so these lines never reach the other phone.
+
 To use another project instead, tap **Use another project** in Info and enter its URL, public key
 and a trip key (or a setup code from the other phone). That wins over the built-in one.
 

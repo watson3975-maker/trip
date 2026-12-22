@@ -166,8 +166,14 @@
     if (Array.isArray(e.files)) o.files = e.files.filter(function (f) { return f && typeof f.id === "string"; });
     return o;
   }
-  function items() { return T.items.map(eff); }
-  function item(id) { for (var i = 0; i < T.items.length; i++) if (T.items[i].id === id) return eff(T.items[i]); return null; }
+  /* A booking that is on my own spending list is paid, at what it really cost (a hotel paid on arrival, for example). */
+  function ownPaid(o) {
+    var r = OWN && OWN.list.length && OWN.list.filter(function (x) { return x.data && x.data.item === o.id; })[0];
+    if (r && o.low !== undefined) { o.status = "paid"; o.low = o.high = num(r.data.amt, o.low); }
+    return o;
+  }
+  function items() { return T.items.map(function (it) { return ownPaid(eff(it)); }); }
+  function item(id) { for (var i = 0; i < T.items.length; i++) if (T.items[i].id === id) return ownPaid(eff(T.items[i])); return null; }
   function chapter(id) { for (var i = 0; i < T.chapters.length; i++) if (T.chapters[i].id === id) return T.chapters[i]; return null; }
   function needsAction(it) { return !it.skip && (it.status === "tobook" || it.status === "maybe" || it.status === "decide"); }
   function addedOf(kind) {
@@ -175,17 +181,30 @@
     for (var id in S.added) { var d = S.added[id]; if (d && d.kind === kind) { var o = { id: id }; for (var k in d) o[k] = d[k]; out.push(o); } }
     return out;
   }
-  /* My own spending that arrives through the sync (kind "own"), for example a stretch of the trip added up afterwards. It only counts
-     in the budget of the person it belongs to and never shows in the shared list or the balance. */
+  /* My own spending kept on the server (own_spend.sql), for example a finished part of the trip added up. Each phone only ever asks for
+     its own profile, so these lines never reach the other phone and have nothing to do with the shared list. */
   function ownSpends() {
-    var out = [];
-    for (var id in SP.entries) { var e = SP.entries[id]; if (e && e.kind === "own" && !e.del && e.who === MEID) out.push({ id: id, kind: "spend", own: true, date: e.date, what: e.what, amount: num(e.amt, 0), cat: e.cat, cur: "AUD", at: e.at }); }
-    return out;
+    return ((OWN && OWN.list) || []).map(function (r) { var d = r.data || {}; 
+      // item: a booking of the trip (a hotel). It counts there, under Paid, so it shows here but is not added to the total again
+      var dup = !!d.item && T.items.some(function (it) { return it.id === d.item && it.low !== undefined; });
+      return { id: r.id, kind: "spend", own: true, dup: dup, leg: str(d.leg), part: str(d.part), est: str(d.est), lo: num(d.lo, 0), hi: num(d.hi, 0), date: str(d.date), what: str(d.what), amount: num(d.amt, 0), cat: str(d.cat), cur: "AUD", at: 0 }; });
+  }
+  /* Finished parts of the trip: what each was estimated at (the daily spending range from the plan) next to what it really cost. */
+  function legCard() {
+    var legs = [], by = {}, dup = false;
+    ownSpends().forEach(function (o) { if (!o.leg) return; if (!by[o.leg]) legs.push(by[o.leg] = { name: o.leg, rows: [], sum: 0, lo: 0, hi: 0 }); var g = by[o.leg]; g.rows.push(o); g.sum += o.amount; if (o.dup) dup = true;
+      if (!g.hi && (o.est || o.hi)) { var it = items().filter(function (x) { return x.id === o.est && x.low !== undefined; })[0]; g.lo = it ? it.low : o.lo; g.hi = it ? it.high : o.hi; } });
+    if (!legs.length) return null;
+    function row(name, lo, hi, sum, parts) { return cell({ title: name, sub: [hi ? h("span", { style: "display:block" }, "Estimated " + range(lo, hi)) : null, parts ? h("span", { style: "display:block" }, parts) : null], trail: h("span", { class: "tr", style: "color:var(--ink);font-weight:600" }, money(sum)) }); }
+    var rows = legs.map(function (g) { return row(g.name, g.lo, g.hi, g.sum, g.rows.length > 1 ? g.rows.map(function (o) { return o.part + " " + money(o.amount); }).join(", ") : ""); });
+    function add(k) { return legs.reduce(function (a, g) { return a + g[k]; }, 0); }
+    if (legs.length > 1) rows.push(row("Together", add("lo"), add("hi"), add("sum"), ""));
+    return group("Estimated and spent", null, list(rows), "legs", "The estimate covers food, transport and sights, not shopping or hotels." + (dup ? " The hotel is already under Paid, so the total above doesn't count it twice." : ""));
   }
   function spends() { return addedOf("spend").concat(ownSpends()).sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.at, 0) - num(a.at, 0)); }); }
   function totals() {
     var paid = 0, lo = 0, hi = 0, spentAll = 0, spentBudget = 0, bLo = 0, bHi = 0;
-    spends().forEach(function (s) { var a = num(s.amount, 0); spentAll += a; if (s.cat !== "Shopping") spentBudget += a; });
+    spends().forEach(function (s) { if (s.dup) return; var a = num(s.amount, 0); spentAll += a; if (s.cat !== "Shopping" && s.cat !== "Hotel") spentBudget += a; });
     spAll().forEach(function (e) { var a = myShare(e); spentAll += a; if (e.cat !== "Shopping") spentBudget += a; });
     items().forEach(function (it) {
       if (it.low === undefined) return;
@@ -300,7 +319,7 @@
     if (S.added[id]) { var o = {}; for (var k in S.added[id]) o[k] = S.added[id][k]; for (k in patch) o[k] = patch[k]; S.added[id] = o; paint(); }
     return queue("added/" + id, function () { return S.db.doc("added/" + id).update(patch); });
   }
-  function dropEntry(id) { if (SP.entries[id] && SP.entries[id].kind === "own") { spPut(id, { del: true }); return Promise.resolve(true); } if (!canSave()) return Promise.resolve(false); return queue("added/" + id, function () { return S.db.doc("added/" + id).delete(); }); }
+  function dropEntry(id) { if (OWN.list.some(function (r) { return r.id === id; })) return ownDrop(id); if (!canSave()) return Promise.resolve(false); return queue("added/" + id, function () { return S.db.doc("added/" + id).delete(); }); }
   function setTask(t, v) {
     var p = t.added ? patchEntry(t.id, { done: v }) : saveEdit(t.id, { done: v });
     p.then(function (ok) { if (ok && v) toast("Done: " + t.text, function () { setTask(t, false); }); });
@@ -2855,7 +2874,7 @@
       if (ch === true) paint();
       return sb ? sbPush(sb) : spPush(c, 0);
     }).then(function () {
-      if (sb) { inboxPull(sb); notesPull(sb); tinfoPull(sb); ppPull(sb); rcUpload(sb); }
+      if (sb) { inboxPull(sb); notesPull(sb); ownPull(sb); tinfoPull(sb); ppPull(sb); rcUpload(sb); }
       SP.fails = 0; SP.last = Date.now(); spSave(); var was = SP.status; SP.status = "ok"; SP.msg = ""; if (S.view === "info" && was !== "ok") paint(); else spSoft();
     }, function (err) {
       SP.fails = Math.min(SP.fails + 1, 3); spSave();
@@ -6147,6 +6166,25 @@
      offline. A note shows on its day, and from 5 pm the evening before as "Tomorrow". */
   var NOTES = { list: [], at: 0 };
   try { var nt0 = JSON.parse(localStorage.getItem("wt-notes") || "null"); if (nt0 && Array.isArray(nt0.list)) NOTES = { list: nt0.list, at: 0 }; } catch (e) { /* ignore */ }
+  var OWN = { list: [], at: 0 };
+  try { var ow0 = JSON.parse(localStorage.getItem("wt-own:" + MEID) || "null"); if (ow0 && Array.isArray(ow0.list)) OWN.list = ow0.list; } catch (e) { /* ignore */ }
+  function ownKeep() { try { localStorage.setItem("wt-own:" + MEID, JSON.stringify({ list: OWN.list })); } catch (e) { /* ignore */ } }
+  function ownPull(c) {
+    if (Date.now() - OWN.at < 300000) return;
+    OWN.at = Date.now();
+    supaRpc(c, "own_spend_pull", { p_key: c.key, p_profile: MEID }).then(function (rows) {
+      var next = (rows || []).filter(function (r) { return r && r.id && r.profile === MEID && r.data && num(r.data.amt, 0) > 0; }).slice(0, 60), was = JSON.stringify(OWN.list);
+      OWN.list = next; ownKeep();
+      if (was !== JSON.stringify(next) && S.view === "money" && !S.sheet && !typing(document.activeElement)) paint();
+    }, function () { OWN.at = 0; /* these lines are optional */ });
+  }
+  function ownDrop(id) {
+    var c = supaCfg(), was = OWN.list;
+    if (!c) { toast("Deleting this needs the sync."); return Promise.resolve(false); }
+    OWN.list = was.filter(function (r) { return r.id !== id; }); ownKeep(); paint();
+    return supaRpc(c, "own_spend_drop", { p_key: c.key, p_profile: MEID, p_id: id }).then(function () { return true; },
+      function () { OWN.list = was; ownKeep(); paint(); toast("Couldn't delete it. Try again with signal."); return false; });
+  }
   function notesPull(c) {
     if (Date.now() - NOTES.at < 300000) return;
     NOTES.at = Date.now();
@@ -7970,8 +8008,7 @@
   moneyBudget = function () {
     var c = moneyBudget0(), L = c.children[0], R = c.children[1];
     var kids = Array.prototype.slice.call(L.children), rest = kids.slice(1).concat(R ? Array.prototype.slice.call(R.children) : []);
-    var own = ownSpends().sort(function (x, y) { return y.amount - x.amount; });
-    return h("div", { class: "cz-money" }, kids[0], own.length ? list(own.map(function (o) { return cell({ title: str(o.what), sub: str(o.cat), trail: h("span", { class: "tr" }, money(o.amount)) }); })) : null, czFold("Details", "budget-more", rest));
+    return h("div", { class: "cz-money" }, kids[0], legCard(), czFold("Details", "budget-more", rest));
   };
   var viewMoney0 = VIEWFN.money;
   VIEWFN.money = function () { var k = viewMoney0(), a = k[0] && k[0].querySelector(".acts"); if (a) a.remove(); return k; };
