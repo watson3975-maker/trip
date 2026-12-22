@@ -928,7 +928,16 @@
   /* where you should be right now: the stop the clock is in, how long until the next one, and the way there */
   function npCut(x, n) { x = str(x).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; }
   // "Lunch at Eel House, Oldtown" becomes "Directions to Eel House", so it fits on a button
-  function dirWords(s) { return s[3] === "travel" ? "Directions" : "Directions to " + npCut(str(s[1]).replace(/^(check in at|walk back to|walk to|arrive at|breakfast at|lunch at|dinner at|coffee at|drinks at)\s+/i, "").replace(/\s*[,:(].*$/, ""), 34); }
+  /* the button names the place, never a flight number or half a sentence */
+  function dirWords(s) {
+    var n = str(s[1]).trim(), D = "Directions to ";
+    if (s[3] === "travel") return "Directions";
+    if (/^(flight\b|[A-Z]{2} ?\d{2,4}\b)/.test(n) || /^flight /i.test(n)) return D + "the airport";
+    if (s[3] === "booked" && /\b(express|shinkansen|train|limited)\b/i.test(n)) return D + "the train";
+    if (/^(breakfast|lunch|dinner|coffee|drinks)\b(?! at\b)[^:]*:/i.test(n)) n = n.replace(/^[^:]*:\s*/, "");
+    n = n.replace(/^(check in at|walk back to|walk to|arrive at|breakfast at|lunch at|dinner at|coffee at|drinks at)\s+/i, "").replace(/\s*[,:(].*$/, "");
+    return D + (n.length > 34 ? "the next stop" : n);
+  }
   function inTime(m) { m = Math.max(1, Math.round(m)); var hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + " h" + (mm ? " " + mm + " min" : "") : mm + " min"; }
   function nowPlanEl() {
     var iso = toIso(today()), d = planDay(iso); if (!d) return null;
@@ -1057,13 +1066,13 @@
     function dotY(r) { return r.offsetTop + 21; }
     var y;
     if (!cur) y = Math.max(4, dotY(nxt || rows[0]) - 16);
-    else if (!nxt) y = Math.min(dotY(rows[rows.length - 1]) + 22, sec.querySelector(".dl-list").offsetHeight - 2);
+    else if (!nxt) y = dotY(cur);
     else {
       var a = hmMin(cur.getAttribute("data-t")), b = hmMin(nxt.getAttribute("data-t")), f = b > a ? Math.min(1, Math.max(0, (nowM - a) / (b - a))) : 0;
       y = dotY(cur) + (dotY(nxt) - dotY(cur)) * f;
     }
     var ci = cur ? rows.indexOf(cur) : -1, ni = nxt ? rows.indexOf(nxt) : rows.length;
-    sec.classList.toggle("has-cur", !!cur && !!nxt);
+    sec.classList.toggle("has-cur", !!cur);
     rows.forEach(function (r, i) {
       // the stop you're at stays bright, together with untimed lines that belong to it; earlier ones fade
       var isCur = cur && i >= ci && i < ni, past = cur && i < ci;
@@ -2561,7 +2570,7 @@
       h("p", { class: "k" }, "Whole trip, my share"),
       h("p", { class: "v" }, money(t.paid + t.lo), t.hi > t.lo ? h("small", null, "to " + money(t.paid + t.hi)) : null),
       moneyBar(t),
-      h("p", { class: "legend" }, h("span", { style: "--k:var(--blue)" }, money(t.paid) + " paid"), h("span", { style: "--k:var(--orange)" }, range(t.lo, t.hi) + " to pay"), t.spentAll ? h("span", { style: "--k:var(--ter)" }, money(t.spentAll) + " spent on the road") : null));
+      h("p", { class: "legend" }, h("span", { style: "--k:#4ADE80" }, money(t.paid) + " paid"), h("span", { style: "--k:#FFB340" }, range(t.lo, t.hi) + " to pay"), t.spentAll ? h("span", { style: "--k:rgba(255,255,255,.6)" }, money(t.spentAll) + " spent on the road") : null));
 
     function amountCell(it) {
       return cell({ title: it.title, sub: it.kind === "cost" ? it.price : whenOf(it), trail: h("span", { class: "tr" }, range(it.low, it.high), chev()), onclick: function () { openItem(it.id); } });
@@ -3525,7 +3534,13 @@
     if (!d.open || kb < 80) { d.style.maxHeight = ""; d.style.marginBottom = ""; return; }
     d.style.maxHeight = Math.max(200, vv.height - 10) + "px"; d.style.marginBottom = kb + "px";
   }
-  if (window.visualViewport) { window.visualViewport.addEventListener("resize", fitSheet); window.visualViewport.addEventListener("scroll", fitSheet); }
+  /* the search list ends above the keyboard too, so its last result can be reached */
+  function fitPal() {
+    var d = $("#pal"), l = d && d.querySelector(".pal-list"), vv = window.visualViewport; if (!l || !vv) return;
+    var kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    l.style.maxHeight = d.open && kb >= 80 ? Math.max(120, vv.offsetTop + vv.height - l.getBoundingClientRect().top - 12) + "px" : "";
+  }
+  if (window.visualViewport) ["resize", "scroll"].forEach(function (e) { window.visualViewport.addEventListener(e, function () { fitSheet(); fitPal(); }); });
   function showSheet() { closeMenu(); S.stOpen = null; var d = $("#sheet"); drawSheet(); if (!d.open) d.showModal(); d.scrollTop = 0; }
   function openItem(id) { if (!item(id)) return; S.sheet = { t: "item", id: id }; S.viewer = null; showSheet(); }
   function openDay(iso) { S.sheet = { t: "day", iso: iso }; showSheet(); }
@@ -5086,7 +5101,7 @@
       if (e.key === "Escape") { closeMenu(); if (G.open && !$("#sheet").open && !$("#pal").open) guideClose(); }
     });
     document.addEventListener("click", function (e) { var m = $("#menu"); if (!m.hidden && !m.contains(e.target) && !e.target.closest(".add, .si")) closeMenu(); });
-    var scrolled = false; window.addEventListener("scroll", function () { var on = window.scrollY > 30; if (on !== scrolled) { scrolled = on; document.body.classList.toggle("scrolled", on); } }, { passive: true });
+    var scrolled = false, moved = false; window.addEventListener("scroll", function () { var on = window.scrollY > 30, mv = window.scrollY > 3; if (mv !== moved) { moved = mv; document.body.classList.toggle("moved", mv); } if (on !== scrolled) { scrolled = on; document.body.classList.toggle("scrolled", on); } }, { passive: true });
   }
   function start(saved) {
     if (saved && saved.filter) S.filter = saved.filter;
@@ -5772,7 +5787,7 @@
       return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - ms;
     } catch (e) { return 0; }
   }
-  function zoned(iso, hm, tz) {
+  function zonedMs(iso, hm, tz) {
     var m = /^(\d{1,2})[:.](\d{2})/.exec(str(hm)); if (!m || !iso) return null;
     var d = iso.split("-"), guess = Date.UTC(+d[0], +d[1] - 1, +d[2], +m[1], +m[2]);
     var t = guess - tzOffset(tz, guess); return t - (tzOffset(tz, t) - tzOffset(tz, guess));
@@ -5780,8 +5795,8 @@
   function chTz(it) { var c = chapter(it.ch); return (c && c.tz) || "Australia/Sydney"; }
   function legTimes(it, l) {
     var d0 = l.date || it.date, ftz = AIR_TZ[l.from] || chTz(it), ttz = AIR_TZ[l.to] || ftz;
-    var a = zoned(d0, l.dep, ftz); if (a == null) return null;
-    var dEnd = l.plus ? toIso(addDays(pd(d0), 1)) : d0, b = zoned(dEnd, l.arr, ttz);
+    var a = zonedMs(d0, l.dep, ftz); if (a == null) return null;
+    var dEnd = l.plus ? toIso(addDays(pd(d0), 1)) : d0, b = zonedMs(dEnd, l.arr, ttz);
     if (b == null || b <= a) b = a + (/(\d+)\s*h/.test(str(l.dur)) ? (+/(\d+)\s*h/.exec(l.dur)[1] * 60 + +((/(\d+)\s*m/.exec(str(l.dur)) || [0, 0])[1])) * 60000 : 2 * 3600000);
     return { a: a, b: b, ftz: ftz };
   }
@@ -5797,7 +5812,7 @@
       else ev.push({ uid: it.id + "-" + (l.no || l.from), title: "Flight " + (l.no ? l.no + " " : "") + l.fromName + " to " + l.toName, day: l.date || it.date, desc: [it.carrier, "Time not set yet"].concat(desc).join("\n") });
     });
     else if (it.kind === "train") {
-      var tm = str(it.time).split(/\s+to\s+/), tz = chTz(it), a = zoned(it.date, tm[0], tz), bb = zoned(it.date, tm[1], tz);
+      var tm = str(it.time).split(/\s+to\s+/), tz = chTz(it), a = zonedMs(it.date, tm[0], tz), bb = zonedMs(it.date, tm[1], tz);
       if (a != null) ev.push({ uid: it.id, title: it.title, a: a, b: bb != null && bb > a ? bb : a + 2 * 3600000, where: it.from, desc: [it.carrier, it.fare].filter(Boolean).concat(desc).join("\n") });
       else ev.push({ uid: it.id, title: it.title, day: it.date, desc: desc.join("\n") });
     } else if (it.kind === "stay") ev.push({ uid: it.id, title: "Stay: " + it.title, day: it.date, end: it.end, where: it.map || it.place, desc: ["Check in " + fd(it.date) + ", check out " + fd(it.end)].concat(it.room ? ["Room: " + it.room] : [], desc).join("\n") });
@@ -5851,7 +5866,7 @@
   /* when a flight leaves, counted from now */
   function untilText(it) {
     var l = it.kind === "flight" && it.legs && it.legs[0], t = l ? legTimes(it, l) : null;
-    if (!t && it.kind === "train") { var tz = chTz(it), a = zoned(it.date, str(it.time).split(/\s+to\s+/)[0], tz); if (a != null) t = { a: a }; }
+    if (!t && it.kind === "train") { var tz = chTz(it), a = zonedMs(it.date, str(it.time).split(/\s+to\s+/)[0], tz); if (a != null) t = { a: a }; }
     if (!t) return "";
     var ms = t.a - Date.now(); if (ms < -3600000) return "";
     if (ms < 0) return "Leaving now";
@@ -7087,9 +7102,14 @@
       h("div", { class: "fs-tiles" }, tiles),
       h("p", { class: "fs-src" }, (old ? "Checking again… " : "Updated " + agoText(o.at) + " · ") + "AeroDataBox"));
   }
-  function flightStatus(it) {
+  /* landed more than two hours ago (delays counted): done, Today no longer shows it as the next flight */
+  function legOver(it, l) {
+    var t = null, o = FS.by[fsNo(l.no) + "|" + (l.date || it.date)]; try { t = legTimes(it, l); } catch (e) {}
+    return !!t && nowDate().getTime() > Math.max(+t.b, o && o.aUtc || 0) + 2 * 3600000;
+  }
+  function flightStatus(it, ahead) {
     if (it.kind !== "flight") return null;
-    var legs = (it.legs || []).filter(function (l) { var d = l.date || it.date, dd = gap(today(), pd(d)); return fsNo(l.no) && dd >= -1 && dd <= 2; });
+    var legs = (it.legs || []).filter(function (l) { var d = l.date || it.date, dd = gap(today(), pd(d)); return fsNo(l.no) && dd >= -1 && dd <= 2 && !(ahead && legOver(it, l)); });
     if (!legs.length) return null;
     return h("section", { class: "tk-fs" }, legs.map(function (l) {
       var box = h("div", { class: "fs-box" }), no = fsNo(l.no);
@@ -7628,7 +7648,7 @@
   /* Today shows the live status of a flight leaving within the next two days (or one that left yesterday) */
   function nextFlightCard() {
     var fl = items().filter(function (it) { return it.kind === "flight"; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
-    for (var i = 0; i < fl.length; i++) { var fs = flightStatus(fl[i]); if (fs) return flightGroup(fl[i], fs); }
+    for (var i = 0; i < fl.length; i++) { var fs = flightStatus(fl[i], true); if (fs) return flightGroup(fl[i], fs); }
     return null;
   }
   VIEWFN.today = function () {

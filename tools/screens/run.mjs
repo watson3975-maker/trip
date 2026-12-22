@@ -25,7 +25,7 @@ class Walk {
   async see(name, keep) {
     const { s } = this, a = await s.run(() => __X.audit()), im = await s.shot(), pic = `${this.job}-${String(this.n + 1).padStart(3, '0')}-${slug(name)}`;
     const [tt, r] = await s.run(() => { const t = document.querySelector('#tabs'), b = t && t.getBoundingClientRect(), on = !document.querySelector('dialog[open], #guide:not([hidden])') && b && b.height; return on ? [b.top, b.bottom] : [1e5, 0]; }), list = a.out;
-    const low = a.texts.filter(t => keep && t.b < tt - 34).map(t => [t, faint(im, t)]).filter(x => x[1] < 1.75 && x[0].b - x[0].y > 7);
+    const low = a.texts.filter(t => keep && !this.keys && t.b < tt - 34).map(t => [t, faint(im, t)]).filter(x => x[1] < 1.75 && x[0].b - x[0].y > 7);
     // nothing but plain background may show between the tab bar and the edge of the screen
     
     if (r && r < s.h - 6) { let lo = 255, hi = 0; for (let y = Math.ceil(r) + 14; y < s.h - 1; y++) for (let x = 20; x < s.w - 20; x += 2) { const i = (y * s.w + x) * 3, v = im.d[i] * .3 + im.d[i + 1] * .59 + im.d[i + 2] * .11; lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi - lo > 40) list.push({ kind: 'bars', el: 'nav#tabs', at: '', msg: 'something shows below the tab bar' }); }
@@ -53,17 +53,38 @@ class Walk {
 const seg = t => async s => { await s.run(t => { const b = [...document.querySelectorAll('#view .gseg button, #view .cz-chips button')].find(e => e.textContent.trim().startsWith(t)); if (b) b.click(); }, t); await s.wait(500); };
 const SCREENS = { today: ['#today'], plan: ['#plan', seg('Day')], calendar: ['#plan', seg('Calendar')], map: ['#plan', seg('Map')], wallet: ['#wallet', seg('Upcoming')], past: ['#wallet', seg('Past')], needwallet: ['#wallet', seg('Needs')], shared: ['#money', seg('Split')], budget: ['#money', seg('My budget')], tools: ['#info'], settings: ['#settings'], todo: ['#tasks', seg('To do')], packing: ['#tasks', seg('Packing')], needs: ['#needs'] };
 async function job(name, n, opt, ids, how = {}) {
+  if (how.keys) return keys(name, n, opt);
   const s = await stage({ n, ...opt }), w = new Walk(s, name), t0 = Date.now();
   try {
     if (how.offline) { await s.load(); await s.wait(1500); s.st.off = true; } await s.load(how.now);
     for (const id of ids) { const [hash, prep] = SCREENS[id], open = async () => { await w.home(hash); if (prep) await prep(s); }; await open(); await w.roll(id); if (how.press !== false) { await s.run(() => __X.scroll(0)); await w.tree(id, hash, prep && (() => prep(s))); } }
   } catch (e) { w.found.push({ kind: 'error', el: 'check', at: '', msg: String(e && e.stack || e).slice(0, 400), where: name, more: 0 }); }
+  return finish(s, w, name, t0);
+}
+/* the same with the keyboard open: search, the guide and the forms must end above it and keep the field in view */
+const FORMS = [['#money', '#view button', 'Add expense', '#sheet input[type=text], #sheet input:not([type])', 'expense'], ['#money', '#view button', 'Settle up', '#sheet input[type=number], #sheet input[inputmode=decimal]', 'settle'],
+  ['#tasks', '#view button', '^New$', '#sheet input', 'task'], ['#today', '#top button', 'search', '#pal input', 'search'], ['#today', '#top button', 'guide|claude|ask', '#guide textarea', 'guide']];
+async function keys(name, n, opt) {
+  const s = await stage({ n, ...opt }), w = new Walk(s, name), t0 = Date.now(), top = s.h - (s.h < 700 ? 260 : 336); await s.load();
+  w.keys = true; const bad = (at, msg) => w.found.push({ kind: 'bars', el: 'keyboard', at, msg, where: name, more: 0 });
+  try {
+    for (const [hash, sel, re, field, title] of FORMS) {
+      await s.load(undefined, hash); const ok = await s.run((sel, re) => { const r = new RegExp(re, 'i'), e = [...document.querySelectorAll(sel)].filter(x => x.offsetWidth).find(x => r.test(x.textContent.trim()) || r.test(x.getAttribute('aria-label') || '')); if (e) e.click(); return !!e; }, sel, re); await s.wait(800);
+      const f = ok && await s.run(sel => { const e = [...document.querySelectorAll(sel)].find(x => x.offsetWidth); if (e) e.focus(); return !!e; }, field); if (!f) { bad(title, ok ? 'the field is missing' : 'the button that opens it is missing'); continue; }
+      await s.keyboard(s.h - top); await s.wait(600); await w.look(title + ' keyboard');
+      const r = await s.run(() => { const b = document.activeElement.getBoundingClientRect(), d = [...document.querySelectorAll('dialog[open]')].pop(); return [b.top, b.bottom, d ? d.getBoundingClientRect().bottom : 0]; });
+      if (r[0] < 40 || r[1] > top) bad(title, `the field is at ${Math.round(r[0])} to ${Math.round(r[1])}, the keyboard starts at ${top}`); if (r[2] > top + 1) bad(title, `the card ends at ${Math.round(r[2])}, the keyboard starts at ${top}`);
+    }
+  } catch (e) { w.found.push({ kind: 'error', el: 'check', at: '', msg: String(e && e.stack || e).slice(0, 400), where: name, more: 0 }); }
+  return finish(s, w, name, t0);
+}
+async function finish(s, w, name, t0) {
   await s.close(); for (let i = 0; i < w.pics.length; i += 14) fs.writeFileSync(`${OUT}/sheet-${name}-${String(i / 14 + 1).padStart(2, '0')}.png`, png.encode(png.sheet(w.pics.slice(i, i + 14).map(p => p[2]), 7))); fs.writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ found: w.found, pics: w.pics.map(p => [p[0], p[1]]) }, null, 1));
   console.log(`${name}: ${w.pics.length} pictures, ${w.found.filter(f => FAIL.includes(f.kind)).length} problems, ${Math.round((Date.now() - t0) / 1000)} s`); return w.found.map(f => ({ job: name, ...f }));
 }
 const M = { p: 'main' }, D = { p: 'sam', dark: true }, every = Object.keys(SCREENS), pick = l => l.filter(x => !ONLY.length || ONLY.includes(x));
-let jobs = [['a', M, ['today']], ['e', M, ['needs', 'todo']], ['b', M, ['plan', 'calendar', 'map', 'packing']], ['c', M, ['wallet', 'past', 'needwallet', 'tools']], ['d', M, ['shared', 'budget', 'settings']], ['dark', D, every, { press: false }]];
-if (ALL) jobs = jobs.concat([['darkpress', D, every], ['small', { ...M, w: 375, h: 667 }, every, { press: false }], ['big', { ...M, w: 440, h: 956 }, every, { press: false }], ['offline', M, every, { press: false, offline: true }], ['flightday', { ...M, day: 12, time: '11:20' }, ['today', 'plan', 'needs', 'wallet'], { press: false }], ['landed', { ...M, day: 13, time: '14:20', off: '+02:00', tz: 'Africa/Johannesburg' }, every, { press: false }], ['before', { ...M, day: -5 }, every, { press: false }], ['early', { ...M, day: 11, time: '06:10' }, ['today', 'plan'], { press: false }], ['night', { ...D, day: 11, time: '23:20' }, ['today', 'plan'], { press: false }], ['shortday', { ...M, day: 9 }, ['today', 'plan'], { press: false }]]);
+let jobs = [['keys', M, ['today'], { keys: true }], ['a', M, ['today']], ['e', M, ['needs', 'todo']], ['b', M, ['plan', 'calendar', 'map', 'packing']], ['c', M, ['wallet', 'past', 'needwallet', 'tools']], ['d', M, ['shared', 'budget', 'settings']], ['dark', D, every, { press: false }]];
+if (ALL) jobs = jobs.concat([['smallkeys', { ...D, w: 375, h: 667 }, ['today'], { keys: true }], ['darkpress', D, every], ['small', { ...M, w: 375, h: 667 }, every, { press: false }], ['big', { ...M, w: 440, h: 956 }, every, { press: false }], ['offline', M, every, { press: false, offline: true }], ['flightday', { ...M, day: 12, time: '11:20' }, ['today', 'plan', 'needs', 'wallet'], { press: false }], ['landed', { ...M, day: 13, time: '14:20', off: '+02:00', tz: 'Africa/Johannesburg' }, every, { press: false }], ['before', { ...M, day: -5 }, every, { press: false }], ['early', { ...M, day: 11, time: '06:10' }, ['today', 'plan'], { press: false }], ['night', { ...D, day: 11, time: '23:20' }, ['today', 'plan'], { press: false }], ['shortday', { ...M, day: 9 }, ['today', 'plan'], { press: false }]]);
 jobs = jobs.filter(j => !JOB || JOB.split(',').includes(j[0])).map(j => [j[0], j[1], pick(j[2]), j[3]]).filter(j => j[2].length);
 const res = [], q = jobs.map((j, i) => [j[0], i + 1, j[1], j[2], j[3]]); await Promise.all([...Array(Number(arg('at') || 6))].map(async () => { while (q.length) res.push(...await job(...q.shift())); }));
 const bad = res.filter(f => FAIL.includes(f.kind)); for (const f of bad) console.log(`${f.kind.toUpperCase().padEnd(8)} ${f.where}  ${f.el} in ${f.at}: ${f.msg}${f.more ? ` (+${f.more})` : ''}`);

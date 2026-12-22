@@ -2916,7 +2916,8 @@ html.cz #tabs a[aria-current="page"], html.cz #tabs a[aria-current="page"] .ic, 
 html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
 /* ---------- 2.43, the pass over every screen: nothing runs under a button, nothing is cut off ---------- */
 /* the top bar is solid from the first scrolled pixel: while it faded in, the page showed through behind the clock */
-html.cz .top { transition: none; }
+html.cz .top { transition: none; background: var(--bg); }
+html.cz body.moved .top { box-shadow: 0 .5px 0 var(--sep) !important; }
 /* the top of a sheet is solid, so rows go away under it instead of running through the grabber and Ask */
 html.cz .sbar { background: var(--bg); }
 html.cz .sbar:has(> .s-ask) { min-height: 48px; }
@@ -2928,18 +2929,22 @@ html.cz #vtag { z-index: 7; }
 /* a long name in "About ..." must not push the send button off the screen */
 html.cz .g-dock { grid-template-columns: minmax(0, 1fr); }
 /* Now and Next: the time under the word, so the name of the place gets the room */
-html.cz .now .np-row { grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 3px 12px; align-items: start; }
+html.cz .now .np-row { grid-template-columns: 58px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 3px 10px; align-items: start; }
 html.cz .now .np-l { grid-area: 1 / 1; padding-top: 4px; }
 html.cz .now .np-t { grid-area: 2 / 1; font-size: 14px; }
 html.cz .now .np-m { grid-area: 1 / 2 / span 2; }
 html.cz .now .np-m b { -webkit-line-clamp: 3; }
-html.cz .now .np-bar { margin-left: 64px; }
+html.cz .now .np-bar { margin-left: 68px; }
 html.cz .now .np-go { max-width: 100%; }
 html.cz .cz-pair > :only-child { grid-column: 1 / -1; }
 html.cz .sp-tt { display: inline; }
 html.cz .sp-clip { display: inline-block; vertical-align: -2px; }
 html.cz .frow input { text-overflow: ellipsis; }
 html.cz .tk-bags .tk-h { width: auto; }
+html.cz .calall .btn .ic { color: inherit; }
+/* search is a solid card: the page's colours showed through it */
+html.cz body dialog.pal { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.cz .g-dock textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* arrows sit in the middle of their line */
 html.cz .cz-row > .ic svg, html.cz .cz-fold > summary .r .ic svg, html.cz summary.gh .r .ic svg { display: block; width: 15px; height: 15px; }
 html.cz summary.gh .r { display: inline-flex; align-items: center; gap: 6px; }
@@ -2950,7 +2955,7 @@ html.cz .sheet > .gu-hd, html.cz .sheet > .gu-sec, html.cz .sheet > .gu-walk, ht
 /* a finger needs no focus ring: it showed up around the first button of every card that opened */
 @media (hover: none) and (pointer: coarse) { button:focus, button:focus-visible, a:focus, a:focus-visible, [tabindex]:focus, [tabindex]:focus-visible, summary:focus-visible { outline: none; } }
 </style>
-<link rel="preload" href="app.js?v=57f6d0a482" as="script">
+<link rel="preload" href="app.js?v=f307ad5449" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2964,8 +2969,8 @@ html.cz .sheet > .gu-hd, html.cz .sheet > .gu-sec, html.cz .sheet > .gu-walk, ht
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=57f6d0a482"></script>
-<script src="map.js?v=57f6d0a482"></script>
-<script src="shell.js?v=57f6d0a482"></script>
+<script src="wrapped.js?v=f307ad5449"></script>
+<script src="map.js?v=f307ad5449"></script>
+<script src="shell.js?v=f307ad5449"></script>
 </body>
 </html>
