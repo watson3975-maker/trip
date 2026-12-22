@@ -1002,7 +1002,7 @@
   var BUNDLE = null, APPV = "", RELV = 0, CFG = null;
   /* every file the app needs to open and work with no signal; the last two are this profile's trip data */
   function coreList() {
-    return [["./", "the app"], ["index.html", "the app"], ["shell.js?v=" + APPV, "the app"], ["app.js?v=" + APPV, "the app"], ["wrapped.js?v=" + APPV, "the app"],
+    return [["./", "the app"], ["index.html", "the app"], ["shell.js?v=" + APPV, "the app"], ["app.js?v=" + APPV, "the app"], ["wrapped.js?v=" + APPV, "the app"], ["map.js?v=" + APPV, "the maps"], ["map-lib.js", "the maps"],
       ["d3.min.js", "the map"], ["topojson-client.min.js", "the map"], ["countries-50m.json", "the map"],
       ["icon-512.png", "the app"], ["config.json", "trip data"], [PROFILE === "main" ? "vault.bin" : "vault-sam.bin", "trip data"]]
       .map(function (x) { return [new URL(x[0], location.href).href, x[1]]; });

@@ -1103,6 +1103,7 @@
       requestAnimationFrame(function () {
         var y = dlPlace(sec); if (y == null) return;
         sec.classList.add("on");
+        if (document.querySelector("#view .ms-row")) return; // the line to save the maps sits at the top: stay there until it's done
         var list = sec.querySelector(".dl-list"), abs = list.getBoundingClientRect().top + window.scrollY + y;
         var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
         dlGlide(Math.max(0, Math.min(max, abs - window.innerHeight * .42)));
@@ -1203,7 +1204,7 @@
     S.planIdx = { days: days, i: idx };
     dayPill(d, idx, days.length);
     guCss();
-    if (d.ch === "japan") left.push(dayMapCard(d));
+    left.push(dayMapCard(d));
     if (d.warn) left.push(h("div", { class: "pl-warn" }, d.warn));
     left.push(h("ol", { class: "pl-tl", "data-anchor": "timeline", "data-date": d.date }, d.stops.map(function (s, i) { return planStop(s, i, d); })));
     planThumbs(d);
@@ -1264,10 +1265,10 @@
   }
   var CITY_AT = { Seoul: [37.5665, 126.978], Osaka: [34.6937, 135.5023], Kyoto: [35.0116, 135.7681], Tokyo: [35.6762, 139.6503] };
   var GU_DAY = 864e5;
-  function guGet(store, id) { var all = lsGet(store, {}), x = all[id]; return x && Date.now() - x.at < (x.ttl || 60 * GU_DAY) ? x.v : undefined; }
+  function guGet(store, id) { var all = lsGet(store, {}), x = all[id]; return x && (!navigator.onLine || Date.now() - x.at < (x.ttl || 60 * GU_DAY)) ? x.v : undefined; }
   function guPut(store, id, v, ttl) {
     var all = lsGet(store, {}); all[id] = { at: Date.now(), v: v, ttl: ttl };
-    var ks = Object.keys(all); if (ks.length > 250) ks.sort(function (a, b) { return all[a].at - all[b].at; }).slice(0, ks.length - 250).forEach(function (k) { delete all[k]; });
+    var ks = Object.keys(all), top = store === "wt-wk" ? 1500 : 250; if (ks.length > top) ks.sort(function (a, b) { return all[a].at - all[b].at; }).slice(0, ks.length - top).forEach(function (k) { delete all[k]; });
     lsSet(store, all);
   }
   function guDrop(store, id) { var all = lsGet(store, {}); if (all[id]) { delete all[id]; lsSet(store, all); } }
@@ -1310,25 +1311,28 @@
   /* Wikipedia: a short summary with a picture, and a few more pictures of the place (free, no key) */
   function wikiBig(j) {
     var o = j.originalimage, t = j.thumbnail;
-    if (o && o.width > 1000 && t && /\/\d+px-/.test(t.source)) return t.source.replace(/\/\d+px-/, "/1000px-");
-    return (o && o.source) || (t && t.source) || "";
+    if (o && o.width > 1280 && t && /\/\d+px-/.test(t.source)) return noQ(t.source).replace(/\/\d+px-/, "/1280px-");
+    return noQ((o && o.source) || (t && t.source) || "");
   }
+  /* Wikimedia serves its smaller copies in fixed widths only, and adds tracking words to the address (Dec 22 2026) */
+  function noQ(u) { return str(u).split("?")[0]; }
+  function oldPic(u) { return /upload\.wikimedia\.org\/.*\/thumb\//.test(str(u)); }
   function wikiPath(t) { return encodeURIComponent(str(t).trim().replace(/ /g, "_")); }
   function wikiSum(title) {
     title = str(title).trim(); if (!title) return Promise.resolve(null);
-    var c = guGet("wt-wk", "s:" + title); if (c !== undefined) return Promise.resolve(c || null);
+    var c = guGet("wt-wk", "s:" + title); if (c !== undefined && !(navigator.onLine && c && (!("at" in c) || oldPic(c.img)))) return Promise.resolve(c || null);
     return guOnce("wks:" + title, function () {
       return fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + wikiPath(title) + "?redirect=true").then(function (r) {
         if (r.status === 404) return null; if (!r.ok) throw new Error("wiki"); return r.json();
       }).then(function (j) {
-        var v = !j || j.type === "disambiguation" ? false : { title: str(j.title), text: str(j.extract), img: wikiBig(j) };
-        guPut("wt-wk", "s:" + title, v, 30 * GU_DAY); return v || null;
+        var v = !j || j.type === "disambiguation" ? false : { title: str(j.title), text: str(j.extract), img: wikiBig(j), at: j.coordinates ? [+j.coordinates.lat, +j.coordinates.lon] : null };
+        guPut("wt-wk", "s:" + title, v, 90 * GU_DAY); return v || null;
       });
-    }).catch(function () { return null; });
+    }).catch(function () { return c || null; });
   }
   function wikiPics(title) {
     title = str(title).trim(); if (!title) return Promise.resolve([]);
-    var c = guGet("wt-wk", "m:" + title); if (c !== undefined) return Promise.resolve(c || []);
+    var c = guGet("wt-wk", "m:" + title); if (c !== undefined && !(navigator.onLine && c && c.some(oldPic))) return Promise.resolve(c || []);
     return guOnce("wkm:" + title, function () {
       return fetch("https://en.wikipedia.org/api/rest_v1/page/media-list/" + wikiPath(title) + "?redirect=true").then(function (r) {
         if (r.status === 404) return { items: [] }; if (!r.ok) throw new Error("wiki"); return r.json();
@@ -1336,11 +1340,36 @@
         var v = (j.items || []).filter(function (x) { return x.type === "image" && x.showInGallery !== false && /\.(jpe?g|png|webp)$/i.test(str(x.title)) && !/(map|logo|flag|locator|icon|symbol|emblem|seal|coat_of_arms)/i.test(str(x.title)); })
           .slice(0, 8).map(function (x) {
             var s = (x.srcset || []).slice().sort(function (a, b) { return parseFloat(b.scale) - parseFloat(a.scale); })[0];
-            return s ? (/^\/\//.test(s.src) ? "https:" + s.src : s.src) : null;
+            return s ? noQ(/^\/\//.test(s.src) ? "https:" + s.src : s.src) : null;
           }).filter(Boolean);
-        guPut("wt-wk", "m:" + title, v, 30 * GU_DAY); return v;
+        guPut("wt-wk", "m:" + title, v, 90 * GU_DAY); return v;
       });
-    }).catch(function () { return []; });
+    }).catch(function () { return c || []; });
+  }
+  /* the pictures of a place with the name and licence of whoever took them (most Wikipedia photos ask for that) */
+  function picName(u) { var f = noQ(u).split("/").pop().replace(/^\d+px-/, ""); try { f = decodeURIComponent(f); } catch (e) { /* as it is */ } return f.replace(/_/g, " "); }
+  function wikiCred(title, l) {
+    var id = "c:" + title, c = guGet("wt-wk", id); if (c !== undefined) return Promise.resolve(c || {});
+    if (!l.length || !navigator.onLine) return Promise.resolve({});
+    return guOnce("wkc:" + title, function () {
+      return fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=Artist%7CLicenseShortName&titles=" + encodeURIComponent(l.slice(0, 12).map(function (u) { return "File:" + picName(u); }).join("|")))
+        .then(function (r) { if (!r.ok) throw new Error("wiki"); return r.json(); }).then(function (j) {
+          var o = {}, pg = (j.query && j.query.pages) || {};
+          Object.keys(pg).forEach(function (k) {
+            var m = pg[k].imageinfo && pg[k].imageinfo[0] && pg[k].imageinfo[0].extmetadata; if (!m) return;
+            var who = new DOMParser().parseFromString(str(m.Artist && m.Artist.value), "text/html").body.textContent.replace(/\s+/g, " ").trim().slice(0, 60), lic = str(m.LicenseShortName && m.LicenseShortName.value);
+            o[str(pg[k].title).replace(/^File:/, "")] = [who, lic ? "(" + lic + ")" : ""].filter(Boolean).join(" ");
+          });
+          guPut("wt-wk", id, o, 180 * GU_DAY); return o;
+        });
+    }).catch(function () { return {}; });
+  }
+  function wikiShots(title, n) {
+    if (!str(title).trim()) return Promise.resolve([]);
+    return Promise.all([wikiPics(title), wikiSum(title)]).then(function (w) {
+      var l = (w[0] || []).slice(0, n || 6); if (!l.length && w[1] && w[1].img) l = [w[1].img];
+      return wikiCred(str(title).trim(), l).then(function (c) { return l.map(function (u) { return { src: u, by: c[picName(u)] || "" }; }); });
+    });
   }
 
   /* Claude writes the words: one guide per stay, and one call per planned day for all its stops */
@@ -1378,7 +1407,8 @@
         expect: { type: "array", items: { type: "object", additionalProperties: false, required: ["t", "l"], properties: { t: { type: "string" }, l: { type: "string" } } } },
         areas: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "what"], properties: { name: { type: "string" }, what: { type: "string" } } } } } }, 3000);
   }
-  function stopsKey(d) { return "p:" + d.date + ":" + hashOf(d.city + JSON.stringify(d.stops.map(function (s) { return [s[1], s[2]]; }))); }
+  /* a city's own places (a day without a plan) are the same every day you are there, so their words are kept once */
+  function stopsKey(d) { return "p:" + (d.city0 ? "city" : d.date) + ":" + hashOf(d.city + JSON.stringify(d.stops.map(function (s) { return [s[1], s[2]]; }))); }
   function stopsGuide(d) {
     var c = chapter(d.ch), country = c ? c.name : "";
     var lines = d.stops.map(function (s, i) { return i + ". " + (s[0] ? s[0] + " " : "") + s[1] + (s[2] ? " (" + s[2] + ")" : "") + " [" + (PLAN_TAG[s[3]] || s[3] || "") + "]"; }).join("\n");
@@ -1481,7 +1511,7 @@
     document.querySelectorAll(".dm-msg, .dmc-note").forEach(function (n) { n.hidden = false; n.textContent = guErrText({ code: "auth" }); });
   }
   /* a smaller copy of a Google or Wikipedia photo, for pins, cards and list thumbnails */
-  function thumb(u, w) { return str(u).replace(/([?&]maxWidthPx=)\d+/, "$1" + w).replace(/\/(\d{3,4})px-([^/]+)$/, function (m, n, f) { return +n > w ? "/" + w + "px-" + f : m; }); }
+  function thumb(u, w) { return str(u).replace(/([?&]maxWidthPx=)\d+/, "$1" + w).replace(/\/(\d{3,4})px-([^/]+)$/, function (m, n, f) { var q = [120, 250, 330, 500, 960, 1280].filter(function (x) { return x >= w; })[0] || 1280; return +n > q ? "/" + q + "px-" + f : m; }); }
   function noKey(u) { return str(u).replace(/([?&])key=[^&]*(&|$)/, function (m, a, b) { return b ? a : ""; }); }
   function gUri(u) { return GU.gmKey && /places\.googleapis\.com/.test(u) ? u + (u.indexOf("?") >= 0 ? "&" : "?") + "key=" + encodeURIComponent(GU.gmKey) : u; }
   var GP_FIELDS = ["id", "displayName", "location", "formattedAddress", "rating", "userRatingCount", "photos", "editorialSummary", "regularOpeningHours"];
@@ -1521,11 +1551,7 @@
       return gp.then(function (g) {
         var wt = inf ? inf.wiki : "";
         if (g && g.photos.length && GU.gmKey && navigator.onLine) return { g: g, inf: inf, from: "Google Maps", pics: g.photos.map(function (x) { return { src: gUri(x.u), by: x.by, place: "q:" + placeQ(d, i, inf).toLowerCase() }; }) };
-        return Promise.all([wikiSum(wt), wikiPics(wt)]).then(function (w) {
-          var pics = (w[1] || []).slice(0, 6).map(function (src) { return { src: src }; });
-          if (!pics.length && w[0] && w[0].img) pics = [{ src: w[0].img }];
-          return { g: g, inf: inf, wk: w[0], from: pics.length ? "Wikipedia" : "", pics: pics };
-        });
+        return wikiShots(wt, 6).then(function (pics) { return { g: g, inf: inf, from: pics.length ? "Wikipedia" : "", pics: pics }; });
       });
     }
     var first = d.ch === "japan" && navigator.onLine && !guGet("wt-pg", stopsKey(d)) && isPlace(d, i, null);
@@ -1549,33 +1575,40 @@
     return dirUrl(g ? g.name : inf ? inf.place : d.stops[i][1], g, d.city + (d.ch === "japan" ? ", Japan" : ""));
   }
   var AHEAD = { done: lsGet("wt-ahead", null), busy: false };
-  function aheadDays() { try { var t = today(); return [t, addDays(t, 1)].map(function (x) { return planDay(toIso(x)); }).filter(Boolean); } catch (e) { return []; } }
-  function aheadSig(ds) { return "w," + ds.map(function (d) { return stopsKey(d); }).join(","); }
+  /* today and the next two days, planned or not (Dec 22 2026: maps, pictures and words for "die kommenden 2 Tage") */
+  function aheadDays() { try { var t = today(); return [t, addDays(t, 1), addDays(t, 2)].map(function (x) { return mapDay(toIso(x)); }).filter(function (d) { return d && d.stops.length; }); } catch (e) { return []; } }
+  function aheadSig(ds) { return "x," + ds.map(function (d) { return stopsKey(d); }).join(","); }
   function aheadOk() { var ds = aheadDays(); return !!(ds.length && AHEAD.done && AHEAD.done.sig === aheadSig(ds)); }
-  /* the trip's service worker keeps every Wikipedia picture it fetches; this asks for the day's pictures so they are there before you need them */
-  function picFetch(u) { return u ? fetch(u, { mode: "no-cors", credentials: "omit" }).then(function () { return true; }, function () { return false; }) : Promise.resolve(true); }
+  /* the trip's service worker keeps every Wikipedia picture it fetches; this asks for the pictures so they are there before you need them */
+  function picFetch(u) { return u ? fetch(u, { credentials: "omit" }).then(function (r) { return r.ok; }, function () { return false; }) : Promise.resolve(true); }
+  function picsSave(l) {
+    var o = { n: 0, miss: 0 };
+    return pool(l, 2, function (p, j) {
+      return Promise.all([picFetch(p.src), j === 0 ? picFetch(thumb(p.src, 200)) : true]).then(function (r) { if (r[0] && r[1]) o.n++; else o.miss++; });
+    }).then(function () { return o; });
+  }
   function aheadSave() {
     if (AHEAD.busy || !navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
-    var ds = aheadDays(); if (!ds.length) return;
+    cityReady().then(aheadRun);
+  }
+  function aheadRun() {
+    if (AHEAD.busy) return;
+    var ds = aheadDays(); if (!ds.length) { farSave(); return; }
     var sig = aheadSig(ds);
-    if (AHEAD.done && AHEAD.done.sig === sig && Date.now() - AHEAD.done.at < 6 * 3600e3) return;
+    if (AHEAD.done && AHEAD.done.sig === sig && Date.now() - AHEAD.done.at < 6 * 3600e3) { farSave(); return; }
     AHEAD.busy = true;
     var miss = 0, pics = 0;
     pool(ds, 1, function (d) {
       return stopsGuide(d).then(function (G) {
         return pool(d.stops, 3, function (s, i) {
-          var inf = infoAt(G, i), wt = inf ? inf.wiki : "";
-          return Promise.all([wikiSum(wt), wikiPics(wt)]).then(function (w) {
-            var l = (w[1] || []).slice(0, 6); if (!l.length && w[0] && w[0].img) l = [w[0].img];
-            return pool(l, 2, function (u, j) {
-              return Promise.all([picFetch(u), j === 0 ? picFetch(thumb(u, 200)) : true]).then(function (r) { if (r[0] && r[1]) pics++; else miss++; });
-            });
-          });
+          var inf = infoAt(G, i);
+          return wikiShots(inf ? inf.wiki : "", 6).then(picsSave).then(function (o) { pics += o.n; miss += o.miss; });
         }).then(function () {
-          /* Japan days: each stop's spot on the map, for the day map's pins without signal */
-          if (d.ch === "japan") return dayPoints(d).then(null, function () { miss++; });
+          /* Japan days without a saved street map: each stop's spot, for the plain map */
+          if (d.ch === "japan" && !mapReady(d.date)) return dayPoints(d).then(null, function () { miss++; });
         }).then(function () {
-          /* where to go at each stop, one at a time so the trip's server isn't asked too much at once */
+          /* where to go at each stop, one at a time so the trip's server isn't asked too much at once (a city's own places
+             are the same every day, so theirs are written once per city) */
           return pool(d.stops, 1, function (s, i) {
             var inf = infoAt(G, i); if (!inf || !walkFits(d, i, inf)) return;
             return stopWalk(d, i, inf).then(null, function (e) { if (!e || e.code !== "refused") miss++; });
@@ -1586,8 +1619,191 @@
       AHEAD.busy = false;
       if (!miss) { AHEAD.done = { sig: sig, at: Date.now(), pics: pics }; lsSet("wt-ahead", AHEAD.done); }
       try { offlineRefresh(); } catch (e) { /* not on screen */ }
+      farSave();
     });
   }
+
+  /* ---------- offline: the rest of the trip. Every stay ahead (its guide and pictures, and the pictures of what's there) and every
+     planned day ahead, one after the other while the app is open with signal. Kept until the place is behind you ---------- */
+  var FAR = { by: lsGet("wt-far", {}), busy: false };
+  function farJobs() {
+    var iso = toIso(today()), out = [], seen = {};
+    items().filter(function (it) { return it.kind === "stay" && !it.skip && (it.end || it.date) >= iso; }).sort(function (a, b) { return a.date.localeCompare(b.date); }).forEach(function (it) {
+      var D = destOf(it), k = destKey(D); if (seen[k]) return; seen[k] = 1;
+      out.push({ k: k, stay: true, from: D.from, run: function () {
+        return destGuide(D).then(function (G) {
+          return wikiShots(G.wiki || G.name, 8).then(picsSave).then(function (o) {
+            return pool(G.there || [], 2, function (x) { return x.wiki ? wikiSum(x.wiki).then(function (w) { return w && w.img ? Promise.all([picFetch(thumb(w.img, 250)), picFetch(w.img)]).then(function (q) { if (q[0] && q[1]) o.n++; else o.miss++; }) : null; }) : null; })
+              .then(function () { return gap(today(), pd(D.from)) <= 7 ? destWalk(D).then(null, function () { /* the walk also comes when the stay is opened */ }) : null; }).then(function () { return o; });
+          });
+        });
+      } });
+    });
+    planDays().filter(function (d) { return d.date >= iso; }).forEach(function (d) {
+      out.push({ k: stopsKey(d), from: d.date, run: function () {
+        return stopsGuide(d).then(function (G) {
+          var o = { n: 0, miss: 0 };
+          return pool(d.stops, 2, function (s, i) { var inf = infoAt(G, i); return wikiShots(inf ? inf.wiki : "", 6).then(picsSave).then(function (q) { o.n += q.n; o.miss += q.miss; }); }).then(function () { return o; });
+        });
+      } });
+    });
+    return out;
+  }
+  function farDone(j) { var x = FAR.by[j.k]; return !!(x && !x.miss); }
+  function farState() { var l = farJobs(), st = l.filter(function (j) { return j.stay; }); return { stays: st.length, ready: st.filter(farDone).length, all: l.length, done: l.filter(farDone).length }; }
+  function farSave() {
+    if (FAR.busy || !navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    /* a finished place is looked at again every 3 days, so pictures iOS has cleared come back; what is still here isn't fetched again */
+    var l = farJobs().filter(function (j) { var x = FAR.by[j.k]; return !x || Date.now() - x.at > (x.miss ? 20 * 60000 : 3 * GU_DAY); });
+    var keep = {}; farJobs().forEach(function (j) { keep[j.k] = 1; }); Object.keys(FAR.by).forEach(function (k) { if (!keep[k]) delete FAR.by[k]; });
+    if (!l.length) return;
+    FAR.busy = true;
+    pool(l, 1, function (j) {
+      if (!navigator.onLine || document.hidden) return null;
+      return j.run().then(function (o) { FAR.by[j.k] = { at: Date.now(), n: o.n, miss: o.miss }; lsSet("wt-far", FAR.by); }, function () { /* tried again at the next round */ })
+        .then(function () { try { offlineRefresh(); } catch (e) { /* not on screen */ } return new Promise(function (res) { setTimeout(res, 600); }); });
+    }).then(function () { FAR.busy = false; });
+  }
+
+  /* ---------- the saved street maps (map.js): which places the next 2 days need, saving them with one tap, and finding
+     each stop on them. The stops' places come from the map itself and from Wikipedia, never from Google, whose terms
+     don't allow its places on another map ---------- */
+  function mapPlaces(iso) {
+    var by = {}, out = [];
+    function add(code, kind) {
+      if (!code || !PLACES[code] || code === "SYD") return;
+      if (by[code]) { if (kind === "city") by[code].kind = "city"; return; }
+      out.push(by[code] = { code: code, name: PLACES[code][2], lat: PLACES[code][1], lng: PLACES[code][0], kind: kind });
+    }
+    if (iso > T.end) return out;
+    /* where you wake up and where you sleep; a night in the air is neither */
+    [toIso(addDays(pd(iso), -1)), iso].forEach(function (x) { var s = x >= T.start && x < T.end ? whereOn(x) : null; if (s && s.ch !== "air") add(wxCode(x), "city"); });
+    items().forEach(function (it) {
+      if (it.kind !== "flight" || it.skip) return;
+      (it.legs || []).forEach(function (l) { var dt = l.date || it.date; if (dt === iso) { add(l.from, "air"); if (!l.plus) add(l.to, "air"); } else if (l.plus && toIso(addDays(pd(dt), 1)) === iso) add(l.to, "air"); });
+    });
+    return out;
+  }
+  /* today, tomorrow and the day after: each place once, in the order you get there */
+  function mapWindow() {
+    var by = {}, out = [];
+    try {
+      for (var i = 0; i < 3; i++) { var iso = toIso(addDays(today(), i)); mapPlaces(iso).forEach(function (p) { if (by[p.code]) { if (p.kind === "city") by[p.code].kind = "city"; } else { p.day = iso; out.push(by[p.code] = p); } }); }
+    } catch (e) { return []; }
+    return out;
+  }
+  function mapHas(p) { var x = window.TM && TM.state()[p.code]; return !!(x && x.ok && (x.kind === "city" || p.kind === "air")); }
+  function mapNeed() { return window.TM ? mapWindow().filter(function (p) { return !mapHas(p); }) : []; }
+  function mapReady(iso) { var l = window.TM ? mapPlaces(iso) : []; return l.length > 0 && l.every(mapHas); }
+  /* the last day in a row, from today, whose places are all saved */
+  function mapUntil() { var last = null; for (var i = 0; i < 40; i++) { var iso = toIso(addDays(today(), i)); if (iso > T.end || !mapReady(iso)) break; last = iso; } return last; }
+  function andList(l) { return l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]; }
+  function mapSave() {
+    var l = mapNeed(), J = TM.job(); if (!l.length || MSV.prep || (J && J.on)) return;
+    if (!navigator.onLine) { toast("Saving the maps needs signal."); return; }
+    /* the places still ahead first and today's city last, which then gets all the room that is left (one download stays under 50 MB) */
+    l.sort(function (a, b) { return a.kind !== b.kind ? (a.kind === "air" ? -1 : 1) : a.kind === "air" ? 0 : b.day.localeCompare(a.day); });
+    MSV.prep = true; mapTell();
+    Promise.race([mapWords(), new Promise(function (res) { setTimeout(res, 7000); })]).then(function () { MSV.prep = false; mapSaveRun(l); });
+  }
+  var MSV = { prep: false };
+  /* where the next days' stops are, so the streets around them are saved too, even far out of the centre */
+  function mapWords() {
+    return cityReady().then(function () { return pool(aheadDays(), 3, function (d) { return stopsGuide(d).then(function (G) { return pool(d.stops, 3, function (s, i) { var inf = infoAt(G, i); return inf && inf.wiki ? wikiSum(inf.wiki) : null; }); }); }); }).then(null, function () { /* the city's own streets still come */ });
+  }
+  function mapSaveRun(l) {
+    var near = [];
+    aheadDays().forEach(function (d) { var G = guGet("wt-pg", stopsKey(d)); d.stops.forEach(function (s, i) { var inf = infoAt(G, i), w = inf && inf.wiki ? guGet("wt-wk", "s:" + inf.wiki) : null; if (w && w.at) near.push({ lat: w.at[0], lng: w.at[1] }); }); });
+    l.forEach(function (p) { if (p.kind === "city") p.near = near; });
+    var names = l.slice().sort(function (a, b) { return a.day.localeCompare(b.day); }).map(function (p) { return p.name; });
+    TM.save(l).then(function (J) {
+      OP.by = {}; GU.dmc = {};
+      if (J.err) toast(J.err === "full" ? "The phone is out of space. Free some and tap Save again." : "The signal dropped. What's saved stays, tap Save to go on.");
+      else { toast("Saved: " + (names.length > 1 ? "maps" : "map") + " of " + andList(names)); TM.tidy(mapWindow().map(function (p) { return p.code; })).catch(function () { /* next time */ }); }
+      quietPaint(); try { offlineRefresh(); remindSync(); } catch (e) { /* not on screen */ }
+    });
+  }
+  function mapPct() { var J = window.TM && TM.job(); return MSV.prep ? 1 : J && J.on ? Math.max(1, Math.round(J.pct * 100)) : 0; }
+  /* one line on Today, only while a place in the next 2 days has no saved map */
+  function mapSaveRow() {
+    var l = mapNeed(), pc = mapPct(); if (!l.length && !pc) return null;
+    var nm = l.map(function (p) { return p.name; });
+    return h("button", { type: "button", class: "ms-row", "aria-live": "polite", onclick: mapSave },
+      h("i", { class: "ms-bar", style: "transform:scaleX(" + (pc / 100) + ")" }), ic("pin"),
+      h("span", { class: "ms-t" }, h("b", null, nm.length > 1 ? "Save offline maps" : "Save offline map"), h("small", null, andList(nm) + (navigator.onLine ? "" : ". Needs signal once."))),
+      h("span", { class: "ms-go" }, pc ? pc + "%" : "Save"));
+  }
+  function mapTell() {
+    var pc = mapPct();
+    document.querySelectorAll(".ms-row").forEach(function (b) { b.querySelector(".ms-bar").style.transform = "scaleX(" + (pc / 100) + ")"; b.querySelector(".ms-go").textContent = pc ? pc + "%" : "Save"; });
+  }
+  if (window.TM) TM.on(function (J) {
+    mapTell();
+    if (!J || !J.on) { try { offlineRefresh(); } catch (e) { /* not on screen */ } }
+  });
+  function mapCheck() { if (window.TM) TM.verify().then(function () { if (mapNeed().length) quietPaint("today"); }, function () { /* no storage in a private tab */ }); }
+  setTimeout(mapCheck, 2500);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(mapCheck, 2000); });
+
+  /* a day without a plan still has its city: what's there, from the stay's guide, as places on the map */
+  function cityStay(iso) { var c = wxCode(iso); return stayOn(iso) || items().filter(function (it) { var sg = it.kind === "stay" && !it.skip && nightOf(it.id); return sg && sg.from >= iso && (WXALIAS[sg.code] || sg.code) === c; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0] || null; }
+  function cityDay(iso) {
+    if (iso < T.start || iso >= T.end) return null;
+    var code = wxCode(iso), sg = whereOn(iso), it = cityStay(iso); if (!code) return null;
+    var G = it ? guGet("wt-dg", destKey(destOf(it))) : null, city = PLACES[code][2];
+    var d = { date: iso, city: city, ch: (sg && sg.ch !== "air" ? sg.ch : it && it.ch) || "air", title: "What's in " + city, city0: true, stops: ((G && G.there) || []).slice(0, 8).map(function (x) { return ["", str(x.name), str(x.what), "sight"]; }) };
+    if (d.stops.length && !guGet("wt-pg", stopsKey(d))) guPut("wt-pg", stopsKey(d), { stops: G.there.slice(0, 8).map(function (x, i) { return { i: i, place: str(x.name) + ", " + city, wiki: str(x.wiki), line: "", about: str(x.what), there: [], tips: [] }; }) }, 90 * GU_DAY);
+    return d;
+  }
+  function mapDay(iso) { return planDay(iso) || cityDay(iso); }
+  /* the guide of the stays in the next 2 days, needed before their cities can show what's there */
+  function cityWords(iso) {
+    var it = planDay(iso) || iso >= T.end ? null : cityStay(iso); if (!it) return Promise.resolve(false);
+    var had = !!guGet("wt-dg", destKey(destOf(it)));
+    return destGuide(destOf(it)).then(function () { if (!had) quietPaint("today"); return true; }, function () { return false; });
+  }
+  function cityReady() { return pool([0, 1, 2], 1, function (n) { return cityWords(toIso(addDays(today(), n))); }).then(function () { return null; }, function () { return null; }); }
+  function mapDays() {
+    var l = planDays().slice(), t = today();
+    for (var i = 0; i < 3; i++) { var iso = toIso(addDays(t, i)); if (!l.some(function (d) { return d.date === iso; })) { var c = cityDay(iso); if (c) l.push(c); } }
+    return l.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  }
+  /* where each stop of a day is: {pts, hotel}, from the names on the saved map, else from Wikipedia */
+  var OP = { by: {} };
+  function stopName(t) { return str(t).replace(/^(late |early |quick |optional )?(breakfast|brunch|lunch|dinner|coffee|drinks?|supper|snacks?|sunset|sunrise|shopping|check in|check out|arrive|walk|stroll|visit|explore|tour)\b[^,:]*?\b(at|in|to|through|around|from|of)\s+/i, "").split(/[:,(]/)[0].trim(); }
+  function openPoints(d) {
+    var key = stopsKey(d) + d.date; if (OP.by[key]) return OP.by[key];
+    var G = guGet("wt-pg", stopsKey(d)), st = stayOn(d.date), pl = mapPlaces(d.date), c = PLACES[wxCode(d.date)] || (pl[0] && [pl[0].lng, pl[0].lat]), ctr = pl.filter(function (p) { return p.name === d.city; })[0] || (c ? { lat: c[1], lng: c[0] } : null);
+    if (!ctr) return Promise.resolve({ G: G, pts: [], hotel: null });
+    var centers = pl.length ? pl : [ctr];
+    function far(p) { return Math.min.apply(null, centers.map(function (q) { return kmBetween(q.lat, q.lng, p.lat, p.lng); })); }
+    var pr = Promise.all([pool(d.stops, 2, function (s, i) {
+      var inf = infoAt(G, i); if (!isPlace(d, i, inf)) return null;
+      var wt = inf ? str(inf.wiki) : "", q = [inf ? str(inf.place).split(",")[0] : "", stopName(s[1]), wt.replace(/\s*\(.*\)$/, "")].filter(Boolean);
+      return Promise.all([TM.find({ names: q, drop: d.city, near: ctr, max: 90, kind: s[3] }).catch(function () { return null; }), wt ? wikiSum(wt) : null]).then(function (r) {
+        var f = r[0], w = r[1] && r[1].at ? { lat: r[1].at[0], lng: r[1].at[1], name: r[1].title } : null; if (w && far(w) > 90) w = null;
+        if (f && f.s >= 0.9 && !(w && s[3] !== "food" && kmBetween(w.lat, w.lng, f.lat, f.lng) > 1.5)) return f;
+        if (w && (s[3] !== "food" || TM._score(q[0], w.name) >= 0.5)) return w;
+        return f;
+      });
+    }), st ? TM.find({ names: [str(st.title), str(st.map).replace(/^https?:.*/, "")].filter(Boolean), drop: d.city, near: ctr, max: 60 }).catch(function () { return null; }) : null]).then(function (r) {
+      var pts = []; r[0].forEach(function (f, i) { if (f) pts.push({ i: i, g: null, pos: { lat: f.lat, lng: f.lng } }); });
+      return { G: G, pts: pts, hotel: r[1] && r[1].s >= 0.7 ? { pos: { lat: r[1].lat, lng: r[1].lng }, name: st.title } : null, ctr: ctr };
+    });
+    OP.by[key] = pr; pr.catch(function () { delete OP.by[key]; }); if (!G) pr.then(function () { delete OP.by[key]; });
+    return pr;
+  }
+  function pinEl(d, p, n, tap, small) {
+    var s = d.stops[p.i], M = small ? null : stopMedia.peek(d, p.i), src = M && M.pics[0] ? thumb(M.pics[0].src, 160) : "", im = src ? h("img", { src: src, alt: "", decoding: "async" }) : null;
+    if (im) im.onerror = function () { im.remove(); };
+    var el = h("div", { class: "dm-pin" + (small ? " small" : ""), style: "--k:" + (PLAN_K[s[3]] || "#2F7FD8"), role: "button", "aria-label": (n + 1) + ". " + s[1] },
+      h("div", { class: "bub" }, String(n + 1), im), im ? h("span", { class: "no" }, String(n + 1)) : null, h("span", { class: "tail" }));
+    if (tap) el.addEventListener("click", function (e) { e.stopPropagation(); tap(p.i); });
+    return el;
+  }
+  function hotelEl(name, small) { return h("div", { class: "dm-pin hotel" + (small ? " small" : ""), role: "img", "aria-label": "Your hotel, " + name }, h("div", { class: "bub" }, ic("bed")), h("span", { class: "tail" })); }
+  function mapLocal(d) { return d.ch === "japan" || d.ch === "korea"; }
+
   setTimeout(aheadSave, 9000); setTimeout(aheadSave, 40000);
   setInterval(function () { if (!document.hidden) aheadSave(); }, 20 * 60000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(aheadSave, 6000); });
@@ -1722,6 +1938,8 @@
       ".dmc{position:relative;display:block;border-radius:20px;overflow:hidden;background:var(--card);margin:0 0 12px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05)}",
       ".dmc-map{height:200px;background:color-mix(in srgb,#2F7FD8 10%,var(--fill));pointer-events:none}",
       ".dmc-map[hidden]{display:none}",
+      ".dmc-map{position:relative;overflow:hidden}.dmc-pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}",
+      ".dm-st{isolation:isolate}.dm-st[hidden]{display:none}.dm-st .dm-pin{position:absolute;left:0;top:0}.dm-st .dm-me{position:absolute;left:0;top:0}",
       ".dmc-bar{display:grid;grid-template-columns:24px 1fr 16px;gap:10px;align-items:center;padding:12px 16px}",
       ".dmc-bar>.ic{color:#2F7FD8;width:22px;height:22px}",
       ".dmc-bar b{display:block;font-size:15.5px}.dmc-bar small{display:block;font-size:13px;color:var(--sec);margin-top:1px}",
@@ -1796,7 +2014,7 @@
   }
   function picCredit(M, extra) {
     var by = M && M.pics ? M.pics.map(function (p) { return p.by; }).filter(Boolean) : [];
-    var from = M && M.from ? "Photos from " + M.from + (by.length ? " by " + by.filter(function (x, i) { return by.indexOf(x) === i; }).slice(0, 4).join(", ") : "") + ". " : "";
+    var from = M && M.from ? "Photos from " + M.from + (by.length ? " by " + by.filter(function (x, i) { return by.indexOf(x) === i; }).slice(0, 8).join(", ") : "") + ". " : "";
     return h("p", { class: "gu-cred" }, "Words by Claude, so check anything that matters. " + from + (extra || ""));
   }
   function badPic(p) { if (p.place) guDrop("wt-plc", p.place); GU.media = {}; }
@@ -1888,7 +2106,7 @@
     if (!M) { mp.then(again); if (was && was.done && was.done.pics.length) M = was.done; }
     return stopBody(d, i, G, M, {
       go: function (j) { S.sheet = { t: "stop", iso: iso, i: j }; drawSheet(); $("#sheet").scrollTop = 0; },
-      onMap: d.ch === "japan" ? function () { closeSheet(); openDayMap(iso, i); } : null });
+      onMap: function () { closeSheet(); openDayMap(iso, i); } });
   }
 
   /* one destination (a stay): what the place is, what's there, what to expect, pictures, your days and the booking */
@@ -1902,9 +2120,7 @@
     var pk = "dest|" + key, pics = null;
     if (G) {
       if (GU.media[pk] && GU.media[pk].done) pics = GU.media[pk].done;
-      else if (!GU.media[pk]) GU.media[pk] = wikiPics(G.wiki || G.name).then(function (l) {
-        return l.length ? l : wikiSum(G.wiki || G.name).then(function (w) { return w && w.img ? [w.img] : []; });
-      }).then(function (l) { GU.media[pk].done = l.slice(0, 8).map(function (src) { return { src: src }; }); again(); });
+      else if (!GU.media[pk]) GU.media[pk] = wikiShots(G.wiki || G.name, 8).then(function (l) { GU.media[pk].done = l; again(); });
     }
     var n = gap(pd(D.from), pd(D.to)), c = chapter(it.ch);
     var out = [gallery(G ? pics : (GU.err[key] ? [] : null)),
@@ -1920,7 +2136,7 @@
           var dd = h("details", { class: "gu-hl" }, h("summary", null, th, h("span", null, h("span", { class: "tt" }, x.name), h("span", { class: "st" }, x.what)), chev()), more);
           if (x.wiki) wikiSum(x.wiki).then(function (w) {
             if (!w) return;
-            if (w.img) { th.src = w.img; th.hidden = false; th.onerror = function () { th.hidden = true; }; }
+            if (w.img) { th.src = thumb(w.img, 250); th.hidden = false; th.onerror = function () { th.hidden = true; }; }
             if (w.text) more.textContent = w.text;
           });
           return dd;
@@ -1935,11 +2151,11 @@
     var days = planDays().filter(function (x) { return x.date >= D.from && x.date < D.to; });
     if (days.length) out.push(h("div", { class: "gu-sec gu-days" }, h("h3", null, "Your days here"), list(days.map(function (x) {
       return cell({ title: x.title, sub: fd(x.date) + ", " + plural(x.stops.length, "stop", "stops"),
-        trail: x.ch === "japan" ? h("span", { class: "tr" }, h("button", { type: "button", class: "gu-mapb", onclick: function (e) { e.stopPropagation(); openDayMap(x.date); } }, "Day map"), chev()) : undefined,
+        trail: h("span", { class: "tr" }, h("button", { type: "button", class: "gu-mapb", onclick: function (e) { e.stopPropagation(); openDayMap(x.date); } }, "Day map"), chev()),
         onclick: function () { closeSheet(); S.planDay = x.date; go("plan"); } });
     }))));
     out.push(h("div", { class: "gu-sec gu-days" }, h("h3", null, "Your stay"), list([cell({ lead: tile("bed", it.ch), title: it.title, sub: it.room || "Booking, tickets and check in", map: it.map, onclick: function () { openItem(it.id); } })])));
-    out.push(picCredit(G ? { from: pics && pics.length ? "Wikipedia" : "", pics: [] } : null));
+    out.push(picCredit(G ? { from: pics && pics.length ? "Wikipedia" : "", pics: pics || [] } : null));
     return out;
   }
 
@@ -2047,22 +2263,45 @@
     GU.dmc = GU.dmc || {};
     /* one small map per day, made once and moved into each repaint, so swiping days loads no new map */
     var key = stopsKey(d) + d.date, was = GU.dmc[key] || (GU.dmc[key] = { el: h("div", { class: "dmc-map" }), note: h("p", { class: "dmc-note" }, "Finding today's places…") });
-    var card = h("div", { class: "dmc", role: "button", tabindex: "0", "data-anchor": "daymap", "aria-label": "Open the day map",
+    var card = h("div", { class: "dmc", role: "button", tabindex: "0", "data-anchor": "daymap", "aria-label": d.city0 ? "Open the map of " + d.city : "Open the day map",
       onclick: function () { openDayMap(d.date); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDayMap(d.date); } } },
-      was.el, h("span", { class: "dmc-bar" }, ic("pin"), h("span", null, h("b", null, "Day map"), h("small", null, "Every stop with pictures, in the order of the day")), chev()), was.note);
+      was.el, h("span", { class: "dmc-bar" }, ic("pin"), h("span", null, h("b", null, d.city0 ? "Map of " + d.city : "Day map"), h("small", null, mapReady(d.date) ? "Saved on this phone, works without signal" : d.city0 ? "Streets, sights and where you are" : "Every stop in the order of the day")), chev()), was.note);
     if (was.started) return card;
     was.started = true;
+    if (window.TM && (d.ch !== "japan" || !navigator.onLine)) { setTimeout(function () { streetCard(d, was, key); }, 30); return card; }
+    /* Japan with signal: Google. If it doesn't come within 8 seconds, or fails, the saved street map steps in */
+    var saved = window.TM && mapReady(d.date), over = false;
+    function street() { if (over) return; over = true; was.el.hidden = false; was.el.replaceChildren(); streetCard(d, was, key); }
+    if (saved) setTimeout(function () { if (!was.drawn) street(); }, 8000);
     setTimeout(function () {
       dayPoints(d).then(function (P) {
+        if (over) return; was.drawn = true;
         if (!P.pts.length) { was.el.hidden = true; was.note.textContent = "No places to pin on this day."; return; }
         return drawDayMap(was.el, d, P, { still: true }).then(function () { was.note.hidden = true; });
-      }).catch(function (e) { was.el.hidden = true; was.note.textContent = guErrText(e); delete GU.dmc[key]; });
+      }).catch(function (e) { if (window.TM && (saved || navigator.onLine)) { street(); return; } was.el.hidden = true; was.note.textContent = guErrText(e); delete GU.dmc[key]; });
     }, 30);
     return card;
   }
+  /* the small picture of the saved street map, with the day's pins on it */
+  function streetCard(d, was, key) {
+    openPoints(d).then(function (P) {
+      var all = P.pts.map(function (p) { return p.pos; }).concat(P.hotel ? [P.hotel.pos] : []), w = Math.min(window.innerWidth - 32, 720), H = 200;
+      if (!P.ctr) throw { code: "err" };
+      var la = all.map(function (p) { return p.lat; }), lo = all.map(function (p) { return p.lng; });
+      var o = { w: w, h: H, dark: isDark(), local: mapLocal(d), spots: all, route: d.city0 ? null : P.pts.map(function (p) { return p.pos; }), pad: { top: 48, bottom: 14, left: 30, right: 30 } };
+      if (all.length > 1) o.bounds = [[Math.min.apply(null, lo), Math.min.apply(null, la)], [Math.max.apply(null, lo), Math.max.apply(null, la)]];
+      else { o.center = all.length ? [all[0].lng, all[0].lat] : [P.ctr.lng, P.ctr.lat]; o.zoom = 12.5; }
+      return TM.still(o).then(function (S) {
+        was.el.replaceChildren(h("img", { class: "dmc-pic", src: S.src, alt: "" }));
+        S.spots.forEach(function (q, j) { var e = j < P.pts.length ? pinEl(d, P.pts[j], j, null, true) : hotelEl(P.hotel.name, true); e.style.left = q.x + "%"; e.style.top = q.y + "%"; was.el.appendChild(e); });
+        was.el.appendChild(TM.credit("4px"));
+        was.note.hidden = true;
+      });
+    }).catch(function () { was.el.hidden = true; was.note.textContent = navigator.onLine ? "The map picture didn't load. Tap to open the map." : "This map isn't saved on the phone yet."; if (GU.dmc) delete GU.dmc[key]; });
+  }
   function openDayMap(iso, focus) {
     guCss();
-    var days = planDays().filter(function (x) { return x.ch === "japan"; }), dlg = h("dialog", { class: "docview daymap", "aria-label": "Day map", "data-ch": "japan" });
+    var days = mapDays(), dlg = h("dialog", { class: "docview daymap", "aria-label": "Day map" });
     var keep = {}, CUR = {}, LOC = { pos: null, acc: 0, id: null, err: 0, want: false };
     /* your live location: asked for once, followed only while the day map is open */
     var meBtn = h("button", { type: "button", class: "dm-loc", "aria-label": "Show where I am", onclick: function () { LOC.want = true; if (LOC.pos) goMe(); else if (LOC.err === 1) locOff(); else locStart(); } }, ic("locate"));
@@ -2083,6 +2322,7 @@
       var V = CUR.V; if (!LOC.pos || !V) return;
       meBtn.classList.add("on");
       if (V.plain) V.plain.me(LOC.pos, LOC.acc);
+      if (V.tm) { V.tm.me(LOC.pos, LOC.acc, h("div", { class: "dm-me", role: "img", "aria-label": "You are here" })); return; }
       if (V.map && V.lib) {
         var ll = new V.lib.C.LatLng(LOC.pos.lat, LOC.pos.lng), r = Math.min(LOC.acc, 1500);
         if (!keep.me) {
@@ -2095,11 +2335,12 @@
     }
     function goMe() {
       var V = CUR.V; LOC.want = false; if (!LOC.pos || !V) return;
-      if (V.map) { V.map.panTo(LOC.pos); if (V.map.getZoom() < 15) V.map.setZoom(16); }
+      if (V.tm) V.tm.go(LOC.pos, 15.5);
+      else if (V.map) { V.map.panTo(LOC.pos); if (V.map.getZoom() < 15) V.map.setZoom(16); }
       else if (V.plain && V.plain.far()) toast("You're about " + V.plain.far() + " km from this day's stops.");
     }
     function onUp() { if (CUR.V && CUR.V.plain && CUR.d) draw(CUR.d); }
-    function close() { locStop(); window.removeEventListener("online", onUp); dlg.close(); dlg.remove(); }
+    function close() { locStop(); window.removeEventListener("online", onUp); dlg._stamp = null; if (keep.tm) keep.tm.then(function (H) { H.remove(); }, function () { /* never drawn */ }); dlg.close(); dlg.remove(); }
     dlg.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
     dlg._close = close;
     document.body.appendChild(dlg);
@@ -2111,7 +2352,13 @@
       (keep.ov || []).forEach(function (x) { if (x.setMap) x.setMap(null); }); keep.ov = [];
       var mapEl = keep.el || (keep.el = h("div", { class: "dm-map", "data-noswipe": "" })), msg = h("p", { class: "dm-msg" }, "Finding the places on the map…");
       var plainEl = h("div", { class: "dm-plain", "data-noswipe": "", hidden: true });
+      var stEl = keep.st || (keep.st = h("div", { class: "dm-map dm-st", "data-noswipe": "" })); stEl.hidden = true;
       var cards = h("div", { class: "dm-cards", "data-noswipe": "" }), det = h("div", { class: "dm-det", hidden: true, role: "dialog", "aria-label": "Stop details" });
+      /* a city whose places aren't written yet: they come in while the map is open */
+      if (d.city0 && !d.stops.length && navigator.onLine) cityWords(d.date).then(function (ok) {
+        if (dlg._stamp !== stamp || !ok) return;
+        var c = cityDay(d.date); if (!c || !c.stops.length) return; days[days.indexOf(d)] = c; draw(c);
+      });
       var V = { pins: {}, map: null, on: -1, nums: {}, G: guGet("wt-pg", stopsKey(d)), pos: {}, gs: {} };
       CUR.V = V; CUR.d = d;
       var goTx = h("span"), go = h("a", { class: "dm-go", target: "_blank", rel: "noopener", hidden: true }, ic("route"), goTx);
@@ -2159,7 +2406,8 @@
         Object.keys(V.pins).forEach(function (k) { V.pins[k].classList.toggle("on", +k === i); });
         cards.querySelectorAll(".dm-c").forEach(function (c) { c.classList.toggle("on", +c.dataset.i === i); });
         var c = cards.querySelector('.dm-c[data-i="' + i + '"]'); if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-        if (V.map && V.pos[i]) V.map.panTo(V.pos[i]);
+        if (V.tm && V.pos[i]) V.tm.go(V.pos[i]);
+        else if (V.map && V.pos[i]) V.map.panTo(V.pos[i]);
         setGo();
         if (open) showDet(i);
       }
@@ -2177,16 +2425,51 @@
         if (focusI !== undefined) focusOn(focusI, true);
         return true;
       }
+      /* the street map kept on the phone: always outside Japan, and in Japan whenever Google can't be reached */
+      function streetPins(first) {
+        return openPoints(d).then(function (P) {
+          if (dlg._stamp !== stamp || !V.tm) return;
+          V.nums = {}; V.pos = {}; takePts(P);
+          V.tm.clear(); V.pins = {};
+          if (!d.city0) V.tm.route(P.pts.map(function (p) { return p.pos; }), "#2F7FD8");
+          P.pts.forEach(function (p, n) { var el = pinEl(d, p, n, function (i) { focusOn(i, true); }); V.pins[p.i] = el; V.tm.pin(p.pos, el); });
+          if (P.hotel) V.tm.pin(P.hotel.pos, hotelEl(P.hotel.name));
+          var all = P.pts.map(function (p) { return p.pos; }).concat(P.hotel ? [P.hotel.pos] : []);
+          if (first) { if (all.length > 1) V.tm.fit(all, { top: 100, bottom: 190, left: 44, right: 44 }, true); else V.tm.map.jumpTo({ center: all.length ? [all[0].lng, all[0].lat] : [P.ctr.lng, P.ctr.lat], zoom: all.length ? 14 : 12 }); }
+          if (V.on >= 0 && V.pins[V.on]) V.pins[V.on].classList.add("on");
+          d.stops.forEach(function (s, i) { if (!V.pins[i]) return; stopMedia(d, i).then(function (m) { if (dlg._stamp !== stamp || !m.pics.length || !V.pins[i] || V.pins[i].querySelector("img")) return; var im = h("img", { src: thumb(m.pics[0].src, 160), alt: "", decoding: "async" }); im.onerror = function () { im.remove(); }; V.pins[i].querySelector(".bub").appendChild(im); V.pins[i].insertBefore(h("span", { class: "no" }, String(V.nums[i])), V.pins[i].querySelector(".tail")); }); });
+        });
+      }
+      function streetNow(why) {
+        var pl = mapPlaces(d.date), c = pl.filter(function (p) { return p.name === d.city; })[0] || pl[0], has = pl.some(mapHas);
+        if (!navigator.onLine && !has) { if (!plainNow("No signal, and the map of " + d.city + " isn't saved on this phone yet.")) msg.textContent = "No signal, and the map of " + d.city + " isn't saved on this phone yet. The cards below still open each stop."; if (focusI !== undefined) focusOn(focusI, true); return; }
+        stEl.hidden = false; mapEl.style.visibility = "hidden"; msg.hidden = !why; msg.textContent = why; if (why) setTimeout(function () { if (dlg._stamp === stamp) msg.hidden = true; }, 5000);
+        if (!keep.tm) { keep.tm = TM.view(stEl, { center: c ? [c.lng, c.lat] : [0, 0], zoom: 12, dark: isDark(), local: mapLocal(d), creditAt: "top" }); keep.tm.catch(function () { keep.tm = null; }); }
+        keep.tm.then(function (H) {
+          if (dlg._stamp !== stamp) return;
+          V.tm = H; H.map.resize(); if (!keep.tap) { keep.tap = true; H.map.on("click", function () { if (CUR.shut) CUR.shut(); }); }
+          streetPins(true).then(function () { if (dlg._stamp !== stamp) return; showMe(); if (focusI !== undefined) focusOn(focusI, true); }, function () { V.ready = true; fillCards(); });
+        }, function (e) {
+          if (dlg._stamp !== stamp) return;
+          stEl.hidden = true; console.warn("street map", e && e.message);
+          openPoints(d).then(function (P) { if (dlg._stamp !== stamp) return; takePts(P); plainEl.hidden = false; msg.hidden = false; msg.textContent = "The map couldn't be drawn on this phone, so here are the places on a plain one."; V.plain = plainMap(plainEl, d, P, { tap: function (i) { focusOn(i, true); } }); V.pins = V.plain.pins; showMe(); });
+        });
+      }
+      mapEl.style.visibility = "";
+      CUR.shut = closeDet;
       var nav = h("div", { class: "dm-nav" },
         h("button", { type: "button", disabled: idx <= 0, onclick: function () { draw(days[idx - 1]); } }, "‹ " + (idx > 0 ? fds(days[idx - 1].date) : "")),
         h("span", null, d.title),
         h("button", { type: "button", disabled: idx < 0 || idx >= days.length - 1, onclick: function () { draw(days[idx + 1]); } }, (idx >= 0 && idx < days.length - 1 ? fds(days[idx + 1].date) : "") + " ›"));
       dlg.replaceChildren();
-      put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done x-btn", onclick: close }, "Done"), h("b", null, "Day map · " + d.city + ", " + fds(d.date)), h("span", { class: "dv-sp" })),
-        nav, h("div", { class: "dm-body" }, mapEl, plainEl, msg, h("div", { class: "dm-tools" }, go, meBtn), cards, det)]);
+      put(dlg, [h("div", { class: "dv-h" }, h("button", { type: "button", class: "dv-done x-btn", onclick: close }, "Done"), h("b", null, (d.city0 ? "Map of " : "Day map · ") + d.city + ", " + fds(d.date)), h("span", { class: "dv-sp" })),
+        nav, h("div", { class: "dm-body" }, mapEl, plainEl, stEl, msg, h("div", { class: "dm-tools" }, go, meBtn), cards, det)]);
       fillCards();
       locStart();
-      if (!V.G) stopsGuide(d).then(function (G) { if (dlg._stamp !== stamp) return; V.G = G; fillCards(); }, function () { /* the cards keep the plan's own words */ });
+      if (!V.G && d.stops.length) stopsGuide(d).then(function (G) { if (dlg._stamp !== stamp) return; V.G = G; fillCards(); if (V.tm) streetPins(); }, function () { /* the cards keep the plan's own words */ });
+      if (window.TM && (d.ch !== "japan" || !navigator.onLine)) { streetNow(""); return; }
+      /* Google first in Japan. With hardly any signal the saved street map takes over after 6 seconds */
+      if (window.TM && mapReady(d.date)) setTimeout(function () { if (dlg._stamp === stamp && !V.map && !V.tm) streetNow("Hardly any signal, so this is your saved map."); }, 6000);
       if (!navigator.onLine) {
         if (!plainNow("No signal, so the map background is missing. The pins, their order and your blue dot still work.")) {
           msg.textContent = "No signal, and this day's places weren't saved on the phone yet. The cards below still open each stop.";
@@ -2195,25 +2478,26 @@
         return;
       }
       dayPoints(d).then(function (P) {
-        if (dlg._stamp !== stamp) return;
+        if (dlg._stamp !== stamp || V.tm) return;
         V.G = P.G || V.G; takePts(P);
         if (!P.pts.length && !P.hotel) { msg.textContent = "None of this day's stops is one place on the map. The cards below still open each stop."; return; }
         return drawDayMap(mapEl, d, P, { keep: keep, live: function () { return dlg._stamp === stamp; }, tap: function (i) { focusOn(i, true); } }).then(function (r) {
-          if (dlg._stamp !== stamp || !r) return;
+          if (dlg._stamp !== stamp || !r || V.tm) return;
           V.map = r.map; V.pins = r.pins; V.lib = r.lib; msg.hidden = true;
           r.map.addListener("click", closeDet);
           showMe();
           if (focusI !== undefined) focusOn(focusI, true);
         });
       }).catch(function (e) {
-        if (dlg._stamp !== stamp) return;
+        if (dlg._stamp !== stamp || V.tm) return;
+        if (window.TM && (navigator.onLine || mapReady(d.date))) { streetNow(""); return; }
         if (!e || (e.code !== "offline" && e.code !== "nokey")) gReport("daymap", e && e.code ? { detail: e.code + ": " + str(e.detail || GU.gErr) } : e);
         if (plainNow(e && e.code === "offline" ? "No signal, so the map background is missing. The pins, their order and your blue dot still work." : "The Google map didn't load, so here are the saved pins on a plain map.")) return;
         msg.textContent = guErrText(e) + " Tap a card below for each stop.";
         if (focusI !== undefined) focusOn(focusI, true);
       });
     }
-    var d0 = planDay(iso); if (!d0) { close(); return; }
+    var d0 = days.filter(function (x) { return x.date === iso; })[0]; if (!d0) { close(); return; }
     draw(d0, focus);
     dlg.showModal();
   }
@@ -6194,8 +6478,14 @@
     var out = [], days = wxDays(), wxOk = days.length && days.filter(wxOf).length;
     if (days.length) out.push([!!wxOk, wxOk ? "Weather saved " + agoText(Math.min.apply(null, Object.keys(WX.by).map(function (c) { return WX.by[c].at; }))) : "No weather saved yet"]);
     out.push([!!FX.rates, FX.rates ? "Exchange rates saved " + agoText(FX.at) : "No exchange rates saved yet"]);
+    if (window.TM) {
+      var win = mapWindow(), need = mapNeed(), unt = mapUntil(), pc = mapPct();
+      if (win.length) out.push([!need.length, pc ? "Saving the maps, " + pc + "%" : need.length ? "No saved map yet of " + andList(need.map(function (p) { return p.name; })) + ". Tap Save on Today" : "Street maps of " + andList(win.map(function (p) { return p.name; })) + " saved, enough to " + fd(unt)]);
+    }
     var ad = aheadDays();
-    if (ad.length) { var aok = aheadOk(), nm = ad.length > 1 ? "Today's and tomorrow's" : "Today's"; out.push([aok, aok ? nm + " stops, walks, pictures and map pins saved " + agoText(AHEAD.done.at) : nm + " stops and pictures save by themselves when there's signal"]); }
+    if (ad.length) { var aok = aheadOk(); out.push([aok, aok ? "Stops, walks and pictures of the next days saved " + agoText(AHEAD.done.at) : "Stops and pictures of the next days save by themselves while the app is open"]); }
+    var fs = farState();
+    if (fs.stays) out.push([fs.done === fs.all, fs.done === fs.all ? "Guides and pictures of all " + plural(fs.stays, "stay", "stays") + " ahead saved" : "Guides and pictures of " + fs.ready + " of " + plural(fs.stays, "stay", "stays") + " ahead saved, the rest follows by itself while the app is open"]);
     var st = taxiStays(), withT = st.filter(function (it) { return taxiFor(it); }).length;
     if (st.length) out.push([withT === st.length, withT === st.length ? "Taxi cards for all " + plural(st.length, "hotel", "hotels") : "Taxi cards for " + withT + " of " + plural(st.length, "hotel", "hotels") + ". Add the rest in Tools > Taxi cards"]);
     return out;
@@ -6214,11 +6504,20 @@
       ok ? null : h("button", { class: "btn sm", type: "button", disabled: OFF.busy || !navigator.onLine || null, onclick: function () { offlineRun(true); } },
         OFF.busy ? "Downloading…" : navigator.onLine ? "Download now" : "Needs signal to download"));
   }
+  /* one line that says whether you can lose the signal, and until when */
+  function offSum() {
+    var r = OFF.res, core = !r || (!r.missing.length && r.app), unt = window.TM ? mapUntil() : null, need = window.TM ? mapNeed() : [];
+    if (mapPct()) return { ok: false, text: "Saving the maps, " + mapPct() + "%" };
+    if (need.length) return { ok: false, text: "Maps not saved yet" };
+    if (!core || (aheadDays().length && !aheadOk())) return { ok: false, text: navigator.onLine ? "Still saving, keep the app open" : "Not everything is saved" };
+    return { ok: true, text: unt ? "Works without signal to " + fd(unt) : "Works without signal" };
+  }
   /* swap only the offline lines in place, so a result never rebuilds the page under your finger */
   function offlineRefresh() {
     var r = OFF.res, ok = r && !r.missing.length && r.app;
     Array.prototype.forEach.call(document.querySelectorAll("#view .off-b"), function (el) { el.replaceWith(offlineBody()); });
     Array.prototype.forEach.call(document.querySelectorAll("#view .off"), function (el) { el.classList.toggle("good", !!ok); });
+    var sm = offSum(); Array.prototype.forEach.call(document.querySelectorAll("#view .off-sum"), function (el) { el.querySelector(".cz-t").textContent = sm.text; el.querySelector(".cz-dot").className = "cz-dot " + (sm.ok ? "ok" : "warn"); });
   }
   function offlineCard() {
     var nx = departures().filter(function (d) { return d.at - Date.now() > -3600e3; })[0];
@@ -7067,6 +7366,16 @@
           body: (stay ? stay.title + ", night " + (gap(pd(seg.from), pd(iso)) + 1) + " of " + seg.n + ". " : "") + (bits.length ? bits.join(". ") + "." : "A free day. Enjoy it.") });
       }
     }
+    if (window.TM) {
+      var askd = {}; mapWindow().forEach(function (p) { askd[p.code] = 1; });
+      for (var mi = 3; mi < 16; mi++) {
+        var mIso = toIso(addDays(today(), mi)); if (mIso >= T.end) break;
+        mapPlaces(mIso).filter(function (p) { return !askd[p.code] && !mapHas(p); }).forEach(function (p) {
+          askd[p.code] = 1; var dayB = toIso(addDays(pd(mIso), -2)), sB = whereOn(dayB), mAt = zoned(dayB, "10:00", (sB && sB.tz) || (activeChapter() || {}).tz || "Australia/Sydney"); if (!mAt) return;
+          out.push({ id: "map-" + p.code, at: mAt.getTime(), title: "Save the map of " + p.name, body: "You're there " + fd(mIso) + ". Open the app and tap Save, so it works without signal." });
+        });
+      }
+    }
     return out.filter(function (x) { return x.at > now + 60000; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 60);
   }
   var RMSENT = "";
@@ -7144,7 +7453,7 @@
       })), "taxi") : null,
       dis("lens", "trip", "Menu & signs", SC.list.length ? SC.list.length + (SC.list.length === 1 ? " photo" : " photos") + " read, kept for offline" : "Menus, signs and machines read by Claude",
         h("div", null, scRecent(null) || h("p", { class: "gf", style: "margin:4px 2px" }, "Nothing read yet."), h("button", { class: "btn sm", type: "button", onclick: function () { openScan(null); } }, ic("camera"), "Read a photo")), "scans"),
-      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
+      dis("wifi", "trip", "Offline check", "What is saved on this phone", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
     var keys = window.TRIPAPP && window.TRIPAPP.keyForm;
     var settings = group("Settings", null, list([
       keys ? dis("spark", "trip", "Claude", "Built in: guide, taxi cards, receipt and menu scan", keys(h), "claudekey") : null,
@@ -7484,9 +7793,11 @@
       out.push(h("section", { class: "now cz-now", "data-anchor": "now", "data-ch": ch },
         stayIt ? h("p", { class: "cz-stay" }, "Night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n + " · " + stayIt.title) : seg ? h("p", { class: "cz-stay" }, "Overnight flight tonight") : null,
         np || h("p", { class: "cz-empty" }, "No plan for today. Enjoy the day.")));
-      var dln = dayLineEl(); if (dln) out.push(dln);
+      var ms = mapSaveRow(); if (ms) out.push(ms);
+      var dln = dayLineEl(), cd = dln || planDay(P.iso) ? null : cityDay(P.iso); if (dln) out.push(dln); else if (cd) out.push(dayMapCard(cd));
       if (!flToday && flCard) out.push(flCard);
     } else if (window.TW && TW.ready) out.push(TW.todayCard());
+    if (P.phase !== "during" && mapNeed().length) out.push(mapSaveRow());
     var nd = czNeedsList();
     if (nd.n) out.push(czRow({ href: "#needs", cls: "cz-needs", dot: "warn", title: plural(nd.n, "thing needs you", "things need you") }));
     var openT = todos().filter(function (t) { return !t.done; }).length;
@@ -7544,11 +7855,16 @@
     requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
     return h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el);
   }
+  function streetList() {
+    if (!window.TM) return null;
+    var l = mapDays().filter(function (d) { var n = gap(today(), pd(d.date)); return n >= 0 && n < 3; }); if (!l.length) return null;
+    return group("Street maps", null, list(l.map(function (d) { var ok = mapReady(d.date); return czRow({ dot: ok ? "ok" : "warn", title: fds(d.date) + ", " + d.city, right: ok ? "Saved" : "Not saved", onclick: function () { openDayMap(d.date); } }); })), "streetmaps");
+  }
   var viewPlan0 = viewPlan;
   VIEWFN.plan = function () {
     var m = S.planMode || "day";
     if (m === "cal") { S.planIdx = null; return [large("Plan", fd(T.start) + " to " + fd(T.end)), planSeg()].concat(calendar(), [calWholeTrip()]); }
-    if (m === "map") { S.planIdx = null; return [large("Plan", plural(totalNights(), "night", "nights") + ", " + plural(T.chapters.length, "country", "countries")), planSeg(), viewMap()]; }
+    if (m === "map") { S.planIdx = null; return [large("Plan", plural(totalNights(), "night", "nights") + ", " + plural(T.chapters.length, "country", "countries")), planSeg(), viewMap(), streetList()].filter(Boolean); }
     var out = viewPlan0();
     if (out.length < 4) return [large("Plan", "No day plans in this profile yet"), planSeg()];
     var d = planPick(), cols = out[3], L = cols.children[0], R = cols.children[1];
@@ -7621,8 +7937,8 @@
       })), "taxi") : null,
       dis("lens", "trip", "Menu & signs", SC.list.length ? plural(SC.list.length, "photo", "photos") + " read" : "Menus, signs and machines",
         h("div", null, scRecent(null) || h("p", { class: "gf", style: "margin:4px 2px" }, "Nothing read yet."), h("button", { class: "btn sm", type: "button", onclick: function () { openScan(null); } }, ic("camera"), "Read a photo")), "scans"),
-      dis("wifi", "trip", "Offline check", "Are the tickets saved on this phone?", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
-    return [large("Tools", null, [h("a", { class: "nb cz-gear", href: "#settings", "aria-label": "Settings" }, ic("gear"))]), czTools(),
+      dis("wifi", "trip", "Offline check", "What is saved on this phone", h("div", null, offlineBody(), OFF.res ? null : h("button", { class: "btn sm", type: "button", onclick: function () { offlineRun(false); } }, "Check now")), "offline-i")].filter(Boolean)), "tools");
+    return [large("Tools", null, [h("a", { class: "nb cz-gear", href: "#settings", "aria-label": "Settings" }, ic("gear"))]), czTools(), (function () { var o = offSum(); if (!OFF.busy && (!OFF.res || (OFF.res.missing.length || !OFF.res.app) && Date.now() - OFF.at > 4000)) setTimeout(function () { offlineRun(false); }, 400); return czRow({ cls: "off-sum", dot: o.ok ? "ok" : "warn", title: o.text, onclick: function () { go("info/offline-i"); } }); })(),
       czFold("Good to know", "know", [road].concat(k.slice(1)))];
   };
   VIEWFN.settings = function () {
@@ -7636,7 +7952,7 @@
       aboutDis()].filter(Boolean)), "settings");
     var acct = window.TRIPAPP ? group(null, null, list([
       window.TRIPAPP.lock ? czRow({ title: "Switch profile", onclick: function () { window.TRIPAPP.lock(); } }) : null].filter(Boolean)), "account") : null;
-    return [czBack("Tools"), large("Settings", window.TRIPAPP && window.TRIPAPP.version ? "Preview of the simpler app, " + window.TRIPAPP.version() : "Preview of the simpler app"), settings, acct].filter(Boolean);
+    return [czBack("Tools"), large("Settings", window.TRIPAPP && window.TRIPAPP.version ? "Version " + window.TRIPAPP.version() : null), settings, acct].filter(Boolean);
   };
 
   /* ---------- a booking: the main facts and the big buttons first, everything else under More ---------- */
