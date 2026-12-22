@@ -2758,7 +2758,8 @@ html.cz {
 }
 html.cz body { background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; }
 html.cz body::before { background: var(--bg) !important; opacity: 1; }
-html.cz #vtag { display: none !important; }
+/* version and go-live time at the top left on every screen, small and quiet (Bob, Dec 22 2026: "add the update thing at the top left corner again") */
+html.cz #vtag { left: 18px; top: calc(env(safe-area-inset-top, 0px) + 3px); font: 500 10.5px/1 var(--font); letter-spacing: 0; color: var(--sec); opacity: 1; }
 
 /* ---------- type: five sizes, the serif only for big titles ---------- */
 html.cz .lt { padding-top: 4px; align-items: center; }
@@ -2898,7 +2899,7 @@ html.cz .off-sum { margin: 0 0 14px; border-radius: var(--cz-r); background: var
 html.cz #tabs a[aria-current="page"], html.cz #tabs a[aria-current="page"] .ic, html.cz #tabs a[aria-current="page"] svg { color: var(--acc) !important; }
 html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
 </style>
-<link rel="preload" href="app.js?v=c0f4c7912e" as="script">
+<link rel="preload" href="app.js?v=57b7ef22aa" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -2912,8 +2913,8 @@ html.cz .gseg button[aria-selected="true"] { color: var(--acc); }
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=c0f4c7912e"></script>
-<script src="map.js?v=c0f4c7912e"></script>
-<script src="shell.js?v=c0f4c7912e"></script>
+<script src="wrapped.js?v=57b7ef22aa"></script>
+<script src="map.js?v=57b7ef22aa"></script>
+<script src="shell.js?v=57b7ef22aa"></script>
 </body>
 </html>

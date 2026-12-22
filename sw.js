@@ -2,7 +2,7 @@
 // phone's copy straight away; a few seconds later all of them are fetched again together, so the next opening
 // is current. Update checks (no-store) always ask the network and never change the saved copy on their own.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-c0f4c7912e-25871da390af';
+const CACHE = 'eoytrip-57b7ef22aa-25871da390af';
 const FILES = 'eoytrip-files';
 // Wikipedia pictures of the trip's stops and places, kept so they show without signal (newest 2500)
 const PICS = 'eoytrip-pics';
@@ -15,7 +15,7 @@ function trimPics(c) {
   trimAt = Date.now();
   c.keys().then((ks) => Promise.all(ks.slice(0, Math.max(0, ks.length - 2500)).map((k) => c.delete(k)))).catch(() => {});
 }
-const SHELL = ['./', 'index.html', 'shell.js?v=c0f4c7912e', 'app.js?v=c0f4c7912e', 'wrapped.js?v=c0f4c7912e', 'map.js?v=c0f4c7912e', 'map-lib.js', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
+const SHELL = ['./', 'index.html', 'shell.js?v=57b7ef22aa', 'app.js?v=57b7ef22aa', 'wrapped.js?v=57b7ef22aa', 'map.js?v=57b7ef22aa', 'map-lib.js', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const GROUP = ['./', 'index.html', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const V = CACHE.split('-')[1];
