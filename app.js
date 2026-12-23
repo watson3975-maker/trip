@@ -2952,6 +2952,13 @@
     if (w && !/^(You paid .+|.+ paid you)$/.test(w)) return w;
     return e.paidBy === MEID ? "You paid " + OTHER : OTHER + " paid you";
   }
+  /* The day and the type's picture at the start of a shared expense's row. */
+  function spLead(e) {
+    var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || "");
+    return h("span", { class: "sp-lead" },
+      h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
+      h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
+  }
   function spCell(e) {
     var own = spOwn(e), mine = e.paidBy === MEID, amt = mine ? own[OTID] : own[MEID];
     var orig = spAmt(e.orig, e.cur);
@@ -2962,15 +2969,12 @@
       : !amt ? h("span", { class: "tr sp-amt n" }, "Not involved")
       : h("span", { class: "tr sp-amt " + (mine ? "plus" : "minus") }, h("small", null, mine ? "you lent" : "you owe"), spAmt(amt, e.cur));
     var title = h("span", { class: "sp-tt" }, e.kind === "pay" ? payTitle(e) : str(e.what) || "Expense", e.rcpt ? ["\u00a0", ic("clip", "sp-clip")] : null, e.note ? ["\u00a0", ic("doc", "sp-clip")] : null);
-    var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.date || ""), lead = h("span", { class: "sp-lead" },
-      h("span", { class: "sp-date" }, h("small", null, dm ? MO[+dm[2] - 1] : ""), h("b", null, dm ? String(+dm[3]) : "")),
-      h("span", { class: "sp-cat c-" + (e.kind === "pay" ? "pay" : (e.cat || "Other").toLowerCase()) }, ic(e.kind === "pay" ? "check" : CAT_IC[e.cat] || "coins")));
     function edit() { e.kind === "pay" ? openSettle(e.id) : openSplit(e.id); }
     function del() {
       spPut(e.id, { del: true });
       toast(e.kind === "pay" ? "Deleted the payment" : "Deleted " + (str(e.what) || "the expense"), function () { spPut(e.id, { del: false }); });
     }
-    var c = cell({ lead: lead, title: title, sub: sub, trail: trail, onclick: edit });
+    var c = cell({ lead: spLead(e), title: title, sub: sub, trail: trail, onclick: edit });
     c.classList.add("sp-row");
     var w = h("div", { class: "sr", "data-q": [e.what, e.note, e.cat, e.cur, e.date ? fd(e.date) : "", e.kind === "pay" ? "settled payment" : ""].join(" ").toLowerCase() },
       h("div", { class: "sr-acts", "aria-hidden": "true" },
@@ -8021,8 +8025,56 @@
 
   /* ---------- Money: the balance and the last few, the rest one tap away ---------- */
   splitBody = function () {
-    return [h("div", { class: "cz-money" }, splitCard(), splitGroup(5), czFold("More", "split-more", [splitTotals(), splitMore()]))];
+    return [h("div", { class: "cz-money" }, splitCard(), splitGroup(5), oldCosts(), czFold("More", "split-more", [splitTotals(), splitMore()]))];
   };
+  /* The shared list of Seoul and Japan, settled and cleared on 22 Dec, to look things up in. On Philipp's profile only.
+     The clearing marked every entry as deleted in the same moment, and that moment picks them out here. For reading only:
+     spAll() skips deleted entries, so nothing in it counts in the balance, the totals, the budget or the export. */
+  var CLEARED_AT = 1797942977113;
+  function oldCostList() {
+    var out = [];
+    if (MEID !== "phil") return out;
+    Object.keys(SP.entries).forEach(function (id) {
+      var e = SP.entries[id];
+      if (e && e.del && (e.kind === "exp" || e.kind === "pay") && (e.log || []).some(function (l) { return l.a === "del" && l.t === CLEARED_AT; })) out.push(spWith(id, e));
+    });
+    return out.sort(function (a, b) { return str(b.date).localeCompare(str(a.date)) || (num(b.made, 0) - num(a.made, 0)); });
+  }
+  function oldCostRow(e) {
+    var mine = e.paidBy === MEID, pay = e.kind === "pay", who = (mine ? "You" : OTHER) + " paid", title = pay ? payTitle(e) : str(e.what) || "Expense", amt = spAmt(e.orig, e.cur);
+    var c = cell({ lead: spLead(e), title: title, trail: h("span", { class: "tr sp-amt" }, amt),
+      sub: pay ? "Settled up" : e.mode === "full" ? who + ", all for " + (mine ? OTHER : "you") : !e.mode || e.mode === "half" ? who + ", half each" : who + ", " + OTHER + "'s part " + spAmt(spOwn(e)[OTID], e.cur) });
+    c.classList.add("sp-row");
+    c.setAttribute("data-q", [title, who, e.note, e.cat, amt, e.orig, e.date ? fd(e.date) : "", pay ? "settled payment" : ""].join(" ").toLowerCase());
+    return c;
+  }
+  function oldCosts() {
+    var all = oldCostList(); if (!all.length) return null;
+    function fill(d) {
+      if (d.children.length > 1) return;
+      var rows = all.map(oldCostRow), none = h("p", { class: "gf", hidden: true, style: "padding:14px 16px" }, "Nothing matches."), q;
+      function find() {
+        var v = q.value.trim().toLowerCase(), n = 0; S.oldQ = q.value;
+        rows.forEach(function (r) { r.hidden = !!v && r.getAttribute("data-q").indexOf(v) < 0; if (!r.hidden) n++; });
+        none.hidden = n > 0; box.classList.toggle("find", !!v); // keeps the page long enough that the field doesn't slide under the keyboard
+      }
+      q = h("input", { type: "search", class: "sp-search", placeholder: "Search a name, a day or an amount", "aria-label": "Search the settled costs",
+        oninput: function () { find(); if (q.value && q.getBoundingClientRect().top > 260) q.scrollIntoView({ block: "start" }); } });
+      var box = h("div", null, q, list(rows.concat(none)), h("p", { class: "gf" }, "Settled on 22 Dec, so none of it counts in the balance any more."));
+      q.value = S.oldQ || ""; if (S.oldQ) find();
+      put(d, [box]);
+    }
+    // the rows are made when the fold opens, and right away when the page redraws while it is open
+    var d = h("details", { class: "dis group cz-fold", "data-anchor": "old-costs", ontoggle: function () { S.oldOpen = d.open; if (d.open) fill(d); } },
+      // it sits low on the page, so opening it brings it to the top; otherwise the list opens unseen behind the tab bar
+      h("summary", { class: "gh", onclick: function () {
+        if (d.open) return;
+        S.oldQ = ""; if (d.children[1]) d.children[1].remove(); // every opening starts with the whole list
+        setTimeout(function () { d.scrollIntoView({ block: "start", behavior: CALM ? "auto" : "smooth" }); }, 40);
+      } }, h("h2", null, "Seoul and Japan, settled"), h("span", { class: "r" }, plural(all.filter(function (e) { return e.kind === "exp"; }).length, "cost", "costs"), " ", chev())));
+    if (S.oldOpen) fill(d);
+    return d;
+  }
   var moneyBudget0 = moneyBudget;
   moneyBudget = function () {
     var c = moneyBudget0(), L = c.children[0], R = c.children[1];

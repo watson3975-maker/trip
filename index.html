@@ -1763,6 +1763,11 @@ body[data-view="trip"] .trip-body .list, body[data-view="trip"] .trip-body .mont
 @media (prefers-reduced-motion: reduce) { .sr-acts button { transition: none; } }
 .sp-mon { padding: 14px 16px 6px; font: 700 12px/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--sec); }
 .sp-mon:first-child { padding-top: 12px; }
+[data-anchor="old-costs"] .sp-row .tt { overflow-wrap: anywhere; }
+[data-anchor="old-costs"] .cell.sp-row .tr.sp-amt { color: var(--ink); }
+[data-anchor="old-costs"], [data-anchor="old-costs"] .sp-search { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 64px); }
+[data-anchor="old-costs"] .find { min-height: 100vh; }
+[data-anchor="old-costs"] .list + .gf { margin-top: 10px; }
 .sp-empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 22px 24px; color: var(--sec); font-size: 15px; }
 .sp-empty b { color: var(--ink); font-size: 17px; margin-top: 6px; }
 /* add sheet */
@@ -3189,7 +3194,7 @@ html.cz body .top .nb.ask-btn:has(+ .nb).gpress, html.cz body .top .nb.ask-btn +
   html.cz body #tabs.press .lens::after, html.cz .gseg.lift .thumb::after, html.cz .gseg.drag .thumb::after { background: var(--card) !important; }
 }
 </style>
-<link rel="preload" href="app.js?v=e65f870321" as="script">
+<link rel="preload" href="app.js?v=ab7127dd2d" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3203,8 +3208,8 @@ html.cz body .top .nb.ask-btn:has(+ .nb).gpress, html.cz body .top .nb.ask-btn +
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=e65f870321"></script>
-<script src="map.js?v=e65f870321"></script>
-<script src="shell.js?v=e65f870321"></script>
+<script src="wrapped.js?v=ab7127dd2d"></script>
+<script src="map.js?v=ab7127dd2d"></script>
+<script src="shell.js?v=ab7127dd2d"></script>
 </body>
 </html>
