@@ -4,18 +4,20 @@
 //   1. checks the webhook signature (RESEND_WEBHOOK_SECRET),
 //   2. keeps only mail forwarded by you or Sam (ALLOWED_FROM),
 //   3. fetches the full email from Resend (RESEND_API_KEY),
-//   4. asks Claude to pull out the booking facts (ANTHROPIC_API_KEY),
+//   4. asks the AI to pull out the booking facts (OPENROUTER_API_KEY, else ANTHROPIC_API_KEY),
 //   5. saves the result to the inbox table for your trip (TRIP_KEY).
 // The app shows it on the Today screen under "From your email", and nothing changes
 // in your trip until you tap Save to booking or Add as task.
 //
 // Secrets (set them in Supabase > Edge Functions > Secrets, never in this file):
-//   RESEND_API_KEY, RESEND_WEBHOOK_SECRET, ANTHROPIC_API_KEY, TRIP_KEY, ALLOWED_FROM
+//   RESEND_API_KEY, RESEND_WEBHOOK_SECRET, TRIP_KEY, ALLOWED_FROM, and OPENROUTER_API_KEY or ANTHROPIC_API_KEY.
+// With OPENROUTER_API_KEY set (Dec 24 2026, Bob said yes: the Claude account ran out of credit) the email goes to
+// OpenRouter the same way ai-proxy sends the guide's questions: Claude's request format, AI_MODEL (default
+// openai/gpt-6-luna), and only providers that don't keep or train on what they're sent. Remove that secret to go back.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 // Deploy with JWT verification off (Resend can't send a Supabase token):
 //   supabase functions deploy resend-inbound --no-verify-jwt
 
-import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -127,18 +129,35 @@ const SYSTEM = [
 ].join(" ");
 
 async function extract(subject: string, sender: string, text: string) {
-  const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
-  const response = await client.messages.create({
-    model: "claude-haiku-5-5",
+  const router = !!env("OPENROUTER_API_KEY");
+  const body: Record<string, unknown> = {
+    model: router ? env("AI_MODEL") || "openai/gpt-6-luna" : "claude-haiku-5-5",
     max_tokens: 16000,
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM,
     messages: [{ role: "user", content: `Subject: ${subject}\nFrom: ${sender}\n\n<email>\n${text}\n</email>` }],
-  } as any);
+  };
+  const headers: Record<string, string> = { "content-type": "application/json", "anthropic-version": "2023-06-01" };
+  if (router) {
+    headers.authorization = "Bearer " + env("OPENROUTER_API_KEY");
+    body.provider = { data_collection: "deny", sort: "throughput" };
+  } else headers["x-api-key"] = env("ANTHROPIC_API_KEY");
+  const up = await fetch(router ? "https://openrouter.ai/api/v1/messages" : "https://api.anthropic.com/v1/messages",
+    { method: "POST", headers, body: JSON.stringify(body) });
+  const t = await up.text();
+  console.log("inbound_ai", JSON.stringify({ status: up.status, via: router ? "OpenRouter" : "Claude" }));
+  if (!up.ok) throw new Error(`${up.status} ${t.slice(0, 160)}`);
+  const response = JSON.parse(t);
   if (response.stop_reason === "refusal") throw new Error("refused");
-  const block = response.content.find((b: { type: string }) => b.type === "text") as { text?: string } | undefined;
-  return JSON.parse(block?.text ?? "{}");
+  const block = (response.content ?? []).find((b: { type: string }) => b.type === "text") as { text?: string } | undefined;
+  const raw = String(block?.text ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  const out = JSON.parse(raw || "{}");
+  if (typeof out !== "object" || out === null || typeof out.summary !== "string") throw new Error("the answer wasn't in the booking shape");
+  if (!Array.isArray(out.flight_numbers)) out.flight_numbers = [];
+  return out;
 }
+
+const FAILED = "I couldn't read the details of this email.";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: true });
@@ -171,19 +190,28 @@ Deno.serve(async (req) => {
     parsed = await extract(subject, sender, text);
   } catch (e) {
     // Save it anyway so it still shows in the app as an email to look at.
-    parsed = { is_booking: true, summary: "I couldn't read the details of this email.", kind: "other", flight_numbers: [], notes: String((e as Error).message ?? e).slice(0, 200) };
+    parsed = { is_booking: true, summary: FAILED, kind: "other", flight_numbers: [], notes: String((e as Error).message ?? e).slice(0, 200) };
   }
   if (cut) parsed.notes = `${parsed.notes ? parsed.notes + " " : ""}(Only the first part of a very long email was read.)`;
   if (parsed.is_booking === false) return json({ ignored: "not a booking" });
 
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-  const { error } = await db.from("inbox").insert({
-    trip_hash: await sha256Hex(env("TRIP_KEY")),
-    sender,
-    subject: subject.slice(0, 300),
-    parsed,
-    raw_text: text.slice(0, 50000),
-  });
+  const trip_hash = await sha256Hex(env("TRIP_KEY")), raw_text = text.slice(0, 50000), subj = subject.slice(0, 300);
+  // The same email again (sent twice, or Resend retrying): never a second card, so no booking is updated twice.
+  // An earlier copy that couldn't be read gets this reading instead and shows again.
+  const { data: dup } = await db.from("inbox").select("id, parsed, state").eq("trip_hash", trip_hash).eq("subject", subj).eq("raw_text", raw_text).order("received_at", { ascending: false }).limit(1);
+  const old = dup && dup[0];
+  if (old) {
+    const oldFailed = (old.parsed as Record<string, unknown> | null)?.summary === FAILED;
+    if (!oldFailed || parsed.summary === FAILED) {
+      console.log("inbound_dup", JSON.stringify({ kind: parsed.kind, read: parsed.summary !== FAILED, ref: !!parsed.ref, date: parsed.date ?? "" }));
+      return json({ ignored: "already in the inbox" });
+    }
+    const { error } = await db.from("inbox").update({ parsed, state: "new" }).eq("id", old.id);
+    if (error) return json({ error: error.message }, 500);
+    return json({ ok: true, replaced: true });
+  }
+  const { error } = await db.from("inbox").insert({ trip_hash, sender, subject: subj, parsed, raw_text });
   if (error) return json({ error: error.message }, 500);
   return json({ ok: true });
 });
