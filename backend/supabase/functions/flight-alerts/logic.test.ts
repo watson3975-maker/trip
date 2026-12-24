@@ -141,15 +141,15 @@ test("after departure, nothing more", () => {
 });
 
 test("nextIn paces the lookups", () => {
-  assert.equal(nextIn(S(), "2026-12-20", DEP - 3 * HOUR), 10 * MIN);
-  assert.equal(nextIn(S(), "2026-12-20", DEP - 30 * HOUR), 6 * HOUR);
-  assert.equal(nextIn(S(), "2026-12-20", DEP - 26 * HOUR), 2 * HOUR);
+  assert.equal(nextIn(S(), "2026-12-20", DEP - 3 * HOUR), 19 * MIN);
+  assert.equal(nextIn(S(), "2026-12-20", DEP - 30 * HOUR), 6 * HOUR - MIN);
+  assert.equal(nextIn(S(), "2026-12-20", DEP - 26 * HOUR), 2 * HOUR - MIN);
   assert.equal(nextIn(S(), "2026-12-20", DEP - 5 * 24 * HOUR), 3 * 24 * HOUR);
   assert.equal(nextIn(S({ status: "Departed" }), "2026-12-20", DEP), null);
   assert.equal(nextIn(S({ status: "Canceled" }), "2026-12-20", FAR), null);
-  assert.equal(nextIn(null, "2026-12-20", Date.parse("2026-12-20T02:00:00Z")), 10 * MIN);
+  assert.equal(nextIn(null, "2026-12-20", Date.parse("2026-12-20T02:00:00Z")), 2 * HOUR - MIN);
   assert.equal(nextIn(null, "2026-12-18", Date.parse("2026-12-20T02:00:00Z")), null);
-  assert.equal(nextIn(S(), "2026-12-20", DEP - 3 * HOUR, { nearMin: 15, farHours: 6 }), 15 * MIN);
+  assert.equal(nextIn(S(), "2026-12-20", DEP - 3 * HOUR, { nearMin: 15, farHours: 6 }), 14 * MIN);
 });
 
 test("merge makes one push from several alerts", () => {

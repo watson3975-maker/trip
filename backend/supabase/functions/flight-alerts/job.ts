@@ -54,7 +54,7 @@ export async function runOnce(d: Deps): Promise<Report> {
         rep.looked++;
         if (r.status === 204) body = "[]";
         else if (r.status >= 200 && r.status < 300) { body = r.text; await d.store.saveCache(k, body); }
-        else { rep.errors.push(`${k}: flight service ${r.status}`); await d.store.saveTrack(t, { next_at: now + 10 * MIN, done: false, checked: true }); continue; }
+        else { rep.errors.push(`${k}: flight service ${r.status}`); await d.store.saveTrack(t, { next_at: now + 19 * MIN, done: false, checked: true }); continue; }
       }
       let answer: unknown = []; try { answer = JSON.parse(body); } catch { /* treat as no data */ }
       const cur = snap(answer);

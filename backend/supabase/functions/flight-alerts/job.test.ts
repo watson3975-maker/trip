@@ -43,7 +43,7 @@ test("a delay is looked up once, logged, pushed once; the next round is quiet", 
   assert.deepEqual(pushes, ["aa:KE123 delayed 45 min"], "only the watching profile's phone");
   assert.equal(s.devices[0].sandbox, false, "the environment that worked is remembered");
   const saved = s.saved.at(-1) as { next_at: number; done: boolean };
-  assert.equal(saved.next_at, now + 10 * MIN); assert.equal(saved.done, false);
+  assert.equal(saved.next_at, now + 59 * MIN); assert.equal(saved.done, false);
 
   rep = await runOnce(deps); // within 4 minutes: from the shared cache, nothing new
   assert.equal(rep.fromCache, 1); assert.equal(lookups, 1); assert.equal(rep.alerts, 0); assert.equal(pushes.length, 1);
@@ -83,13 +83,13 @@ test("dead tokens are dropped, the daily cap holds, nobody watching ends the tra
   assert.equal((f.s.saved[0] as { done: boolean }).done, true);
 });
 
-test("a failed lookup is retried in 10 minutes, not counted as news", async () => {
+test("a failed lookup is retried in 19 minutes, not counted as news", async () => {
   now = DEP - 5 * HOUR;
   const t: Track = { trip_hash: "h", no: "KE9", date: "2026-12-20", snap: null, told: null };
   const { s, store } = fake([t], []);
   const rep = await runOnce({ store, now: () => now, lookup: async () => ({ status: 500, text: "" }), push: null });
   assert.equal(rep.errors.length, 1); assert.deepEqual(s.logged, []);
-  assert.equal((s.saved[0] as { next_at: number }).next_at, now + 10 * MIN);
+  assert.equal((s.saved[0] as { next_at: number }).next_at, now + 19 * MIN);
 });
 
 // APNs: the provider token must verify with the key's public half

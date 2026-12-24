@@ -174,22 +174,27 @@ export function diff(no: string, told0: Told | null, cur: Snap, now: number): { 
 }
 
 export type Pace = { nearMin: number; farHours: number };
-export const PACE: Pace = { nearMin: 10, farHours: 6 };
+export const PACE: Pace = { nearMin: 20, farHours: 12 };
 
 /**
  * How long to wait before looking at this flight again, or null to stop watching it.
- * Within 24 h of departure: every 10 minutes. A day or two out: every 6 hours (a cancellation or a
- * big retime can come early). Further out: not until two days before. Done once it has left.
+ * Sized for the free RapidAPI plan (400 units a month, 2 a lookup): about 20 lookups a flight.
+ * Last 3 h before departure: every 20 minutes. 3 to 8 h: every hour. 8 to 24 h: every 4 hours.
+ * A day or two out: every 12 hours. Further out: not until two days before. Done once it has left.
+ * No wait runs past the start of the next, closer step, and each is a minute short so it meets the 10 minute cron.
  */
 export function nextIn(cur: Snap | null, dateIso: string, now: number, pace: Pace = PACE): number | null {
   if (cur && (isCancelled(cur.status) || isGone(cur.status))) return null;
   // without an answer yet, use noon on the flight's date as a rough departure
   const dep = cur?.dep || Date.parse(dateIso + "T12:00:00Z");
   if (!Number.isFinite(dep)) return null;
-  const until = dep - now;
+  const until = dep - now, near = 3 * HOUR + 5 * MIN; // the "leave for the airport" alert is due 3 h 05 before
   if (until < -HOUR) return null;                    // long gone
-  if (until <= 24 * HOUR) return pace.nearMin * MIN;
-  if (until <= 48 * HOUR) return Math.min(pace.farHours * HOUR, until - 24 * HOUR);
+  const step = (w: number, edge: number) => Math.max(9 * MIN, Math.min(w, until - edge) - MIN);
+  if (until <= near) return pace.nearMin * MIN - MIN;
+  if (until <= 8 * HOUR) return step(HOUR, near);
+  if (until <= 24 * HOUR) return step(4 * HOUR, 8 * HOUR);
+  if (until <= 48 * HOUR) return step(pace.farHours * HOUR, 24 * HOUR);
   return until - 48 * HOUR;
 }
 

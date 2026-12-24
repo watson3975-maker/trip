@@ -1,20 +1,21 @@
 // Supabase Edge Function: flight-alerts (2.19, Dec 2026)
 //
 // Run every 10 minutes by pg_cron (supabase/flight_alerts_cron.sql). Looks at each watched flight when it is due
-// (every 10 min within 24 h of departure, every 6 h a day or two out, not at all before), and pushes an alert to the
+// (every 20 min in the last 3 h, then every 1, 4 and 12 h further out, not at all before two days), and pushes an alert to the
 // iPhone app when the gate or terminal changes, the departure time moves or the flight is cancelled, ~40 min before
 // boarding, and when it is time to leave for the airport (3 h before international flights, 2 h before domestic).
 // Every alert is also logged (flight_alert_log), so the app shows it as a banner on Today even without pushes.
 //
 // Secrets (Supabase > Edge Functions > Secrets):
 //   ALERTS_CRON_SECRET  random text; pg_cron sends it in x-alerts-secret (store the same text in Vault)
-//   AERODATABOX_KEY     the api.market key flight-status already uses
+//   RAPIDAPI_KEY        the RapidAPI key for AeroDataBox (free Basic plan), shared with flight-status
+//   AERODATABOX_KEY     the older api.market key, used only while RAPIDAPI_KEY is not set
 //   APNS_KEY            the whole text of the AuthKey_XXXXXXXXXX.p8 file from developer.apple.com
 //   APNS_KEY_ID         its 10 character key id
 //   APNS_TEAM_ID        the 10 character Apple team id
 // Optional: APNS_TOPIC (default com.contracapital.eoytrip), APNS_SANDBOX=1 (try the sandbox first: Xcode debug builds),
-//   WATCH_PER_DAY (lookups a day, default 300), WATCH_PER_MONTH (default 0 = none), WATCH_NEAR_MIN (default 10),
-//   WATCH_FAR_HOURS (default 6).
+//   WATCH_PER_DAY (lookups a day, default 300), WATCH_PER_MONTH (default 0 = none), WATCH_NEAR_MIN (default 20),
+//   WATCH_FAR_HOURS (default 12).
 // Deploy with JWT verification off (it checks ALERTS_CRON_SECRET itself):
 //   supabase functions deploy flight-alerts --no-verify-jwt
 // Test push to every phone with alerts on: POST {"test": true} with the x-alerts-secret header.
@@ -62,8 +63,10 @@ Deno.serve(async (req) => {
   }
 
   await db.from("flight_alert_job").upsert({ id: 1, ran_at: new Date().toISOString(), note: apns ? "push" : "no APNs key: banner only" });
-  const api = env("AERODATABOX_KEY");
-  if (!api) return json(503, { error: "AERODATABOX_KEY is missing." });
+  const rapid = env("RAPIDAPI_KEY").trim(), api = rapid || env("AERODATABOX_KEY").trim();
+  if (!api) return json(503, { error: "RAPIDAPI_KEY is missing." });
+  const base = rapid ? "https://aerodatabox.p.rapidapi.com" : "https://prod.api.market/api/v1/aedbx/aerodatabox";
+  const auth: Record<string, string> = rapid ? { "x-rapidapi-key": rapid, "x-rapidapi-host": "aerodatabox.p.rapidapi.com" } : { "x-api-market-key": api };
 
   const store: Store = {
     async due(limit) {
@@ -105,15 +108,22 @@ Deno.serve(async (req) => {
     async deviceGone(token) { await db.from("push_devices").delete().eq("token", token); },
   };
 
+  let last = 0; // the free plan takes one request a second
   const rep = await runOnce({
     store,
     lookup: async (no, date) => {
-      const r = await fetch(`https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/${encodeURIComponent(no)}/${date}?dateLocalRole=Departure`,
-        { headers: { "x-api-market-key": api, Accept: "application/json" } });
-      return { status: r.status, text: r.status === 204 ? "[]" : await r.text() };
+      const gap = last + 1300 - Date.now();
+      if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+      last = Date.now();
+      const r = await fetch(`${base}/flights/number/${encodeURIComponent(no)}/${date}?dateLocalRole=Departure`, { headers: { ...auth, Accept: "application/json" } });
+      const text = r.status === 204 ? "[]" : await r.text();
+      // which service answered, and its own reason when it refuses a lookup (never the key)
+      console.log("flight_up", rapid ? "rapidapi" : "api.market", `${no}|${date}`, r.status, "units left", r.headers.get("x-ratelimit-api-units-remaining") ?? "?",
+        r.ok ? "" : text.split(api).join("<key>").replace(/\s+/g, " ").slice(0, 400));
+      return { status: r.status, text };
     },
     push: apns ? (token, p, sandbox) => send(apns, token, p, sandbox) : null,
-    pace: { nearMin: num("WATCH_NEAR_MIN", 10) || 10, farHours: num("WATCH_FAR_HOURS", 6) || 6 },
+    pace: { nearMin: num("WATCH_NEAR_MIN", 20) || 20, farHours: num("WATCH_FAR_HOURS", 12) || 12 },
   });
   if (rep.errors.length) console.error("flight-alerts", JSON.stringify(rep.errors.slice(0, 10)));
   return json(200, rep);

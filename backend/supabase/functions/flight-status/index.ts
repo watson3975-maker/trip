@@ -1,21 +1,23 @@
 // Supabase Edge Function: flight-status
 //
-// Live gates, delays and bag belts for the app's flight cards, from AeroDataBox through API.market,
-// with the AERODATABOX_KEY secret kept here so nobody pastes a key into their phone. Answers are
-// kept for 4 minutes (table flight_cache), so both phones looking at the same flight cost one lookup.
+// Live gates, delays and bag belts for the app's flight cards, from AeroDataBox through RapidAPI,
+// with the RAPIDAPI_KEY secret kept here so nobody pastes a key into their phone. Answers are
+// kept for 10 minutes (table flight_cache), so both phones looking at the same flight cost one lookup, and flights
+// more than two days off are not looked up at all: the free plan has 400 units a month, 2 a lookup.
 //
 // Only the trip's phones can use it: each request is signed with the trip key (checked against the
 // TRIP_KEY secret), and lookups are capped (table proxy_use, see supabase/proxy.sql).
 //
-// Secrets (Supabase > Edge Functions > Secrets): AERODATABOX_KEY (the api.market key), TRIP_KEY.
-// Optional limits: FLIGHT_PER_MINUTE (default 10), FLIGHT_PER_DAY (default 60), FLIGHT_PER_MONTH (default 0 = none).
+// Secrets (Supabase > Edge Functions > Secrets): RAPIDAPI_KEY (AeroDataBox on RapidAPI), TRIP_KEY.
+// AERODATABOX_KEY (the older api.market key) is used only while RAPIDAPI_KEY is not set.
+// Optional limits: FLIGHT_PER_MINUTE (default 10), FLIGHT_PER_DAY (default 20), FLIGHT_PER_MONTH (default 0 = none).
 // Deploy with JWT verification off: supabase functions deploy flight-status --no-verify-jwt
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
-const KEEP_MS = 4 * 60_000;
+const KEEP_MS = 10 * 60_000;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -66,13 +68,18 @@ Deno.serve(async (req) => {
   const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
   const { data: hit } = await db.from("flight_cache").select("at, status, body").eq("k", k).maybeSingle();
   const age = hit ? Date.now() - new Date(hit.at).getTime() : Infinity;
-  if (hit && age < (b.fresh ? 60_000 : KEEP_MS)) return json(hit.status, hit.body, { "X-Cache": "hit" });
+  if (hit && age < (b.fresh ? 2 * 60_000 : KEEP_MS)) return json(hit.status, hit.body, { "X-Cache": "hit" });
 
-  const api = env("AERODATABOX_KEY");
-  if (!api) return fail(503, "no_flight_key", "Live flight status isn't switched on yet: the AERODATABOX_KEY secret is missing.");
+  // too early for gates and delays: say "no live data yet" without spending a lookup
+  if (Date.parse(date + "T00:00:00Z") - Date.now() > 48 * 3600_000) return json(200, "[]", { "X-Cache": "early" });
+
+  const rapid = env("RAPIDAPI_KEY").trim(), api = rapid || env("AERODATABOX_KEY").trim();
+  if (!api) return fail(503, "no_flight_key", "Live flight status isn't switched on yet: the RAPIDAPI_KEY secret is missing.");
+  const base = rapid ? "https://aerodatabox.p.rapidapi.com" : "https://prod.api.market/api/v1/aedbx/aerodatabox";
+  const auth: Record<string, string> = rapid ? { "x-rapidapi-key": rapid, "x-rapidapi-host": "aerodatabox.p.rapidapi.com" } : { "x-api-market-key": api };
 
   const { data: took, error } = await db.rpc("proxy_take", {
-    p_kind: "flight", p_min: num("FLIGHT_PER_MINUTE", 10), p_day: num("FLIGHT_PER_DAY", 60), p_month: num("FLIGHT_PER_MONTH", 0),
+    p_kind: "flight", p_min: num("FLIGHT_PER_MINUTE", 10), p_day: num("FLIGHT_PER_DAY", 20), p_month: num("FLIGHT_PER_MONTH", 0),
   });
   if (error) { console.error("proxy_take", error.message); return fail(500, "server", "The trip server couldn't count this lookup."); }
   if (took !== "ok") {
@@ -80,17 +87,20 @@ Deno.serve(async (req) => {
     return fail(429, "rate_limited", took === "minute" ? "Lots of lookups this minute. Try again shortly." : took === "day" ? "The trip has used today's flight lookups." : "The trip has used this month's flight lookups.");
   }
 
+  const ask = () => fetch(`${base}/flights/number/${encodeURIComponent(no)}/${date}?dateLocalRole=Departure`, { headers: { ...auth, Accept: "application/json" } });
   let up: Response;
   try {
-    up = await fetch(`https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/${encodeURIComponent(no)}/${date}?dateLocalRole=Departure`,
-      { headers: { "x-api-market-key": api, Accept: "application/json" } });
+    up = await ask();
+    if (up.status === 429) { await up.body?.cancel(); await new Promise((r) => setTimeout(r, 1500)); up = await ask(); } // the free plan takes one request a second
   } catch (e) {
     if (hit) return json(hit.status, hit.body, { "X-Cache": "stale" });
     return fail(502, "upstream", "The trip server couldn't reach the flight service (" + String(e).slice(0, 120) + ").");
   }
-  if (up.status === 401 || up.status === 403) return fail(502, "server_key", "The flight service refused the AERODATABOX_KEY on the server.");
-  if (up.status === 429) return hit ? json(hit.status, hit.body, { "X-Cache": "stale" }) : fail(429, "limit", "The flight service's monthly lookups are used up.");
   const text = up.status === 204 ? "[]" : await up.text();
+  // keep the service's own reason in the logs when it refuses a lookup (never the key)
+  if (!up.ok) console.error("flight_up", rapid ? "rapidapi" : "api.market", k, up.status, text.split(api).join("<key>").replace(/\s+/g, " ").slice(0, 400));
+  if (up.status === 401 || up.status === 403) return fail(502, "server_key", "The flight service refused the key on the server.");
+  if (up.status === 429) return hit ? json(hit.status, hit.body, { "X-Cache": "stale" }) : fail(429, "limit", "The flight service's monthly lookups are used up.");
   const status = up.status === 204 ? 200 : up.status;
   if (up.ok) await db.from("flight_cache").upsert({ k, at: new Date().toISOString(), status, body: text });
   return json(status, up.ok ? text : { error: { type: "upstream", message: `Flight service answered ${up.status}.` } });
