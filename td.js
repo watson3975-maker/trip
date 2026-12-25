@@ -574,14 +574,15 @@
     function pseudo(e) { return e._p || (e._p = { id: "ev-" + e.id, t: e.t, p: e.p, n: e.n }); }
     function whatsOn(o) {
       var l = evs(o); if (!l.length) return null; saveEv(l);
-      return h("section", { class: "td-on", "data-anchor": "whatson" }, h("div", { class: "td-sh" }, h("h2", null, "What's on"), h("span", { class: "td-n" }, "Until you leave")),
-        h("div", { class: "td-rail", "data-noswipe": "" }, l.map(function (x) {
+      var rail = h("div", { class: "td-rail", "data-noswipe": "" }, l.map(function (x) {
           var e = x.e, p = x.p || pseudo(e);
           var c = shot(p, "tev" + (x.p ? x.i : ""), "", [h("h3", null, e.n), h("p", { class: "td-m" }, h("span", null, x.d[3] || e.at))], function () { if (x.p) kit().open(e.place, x.d[0]); else { S.sheet = { t: "td", ev: e.id, i: x.i }; A.showSheet(); } }, h("span", { class: "td-date" + (x.d[0] === o.iso ? " t" : "") }, h("b", null, when(x.d[0], o)), h("i", null, x.d[1])));
           c.classList.add("ev"); return c;
-        })));
+        }));
+      if (window.IntersectionObserver && kit().near) { NEAR = NEAR || new IntersectionObserver(function (es) { es.forEach(function (n) { if (n.isIntersecting) { NEAR.unobserve(n.target); kit().near(n.target); } }); }, { rootMargin: "500px 0px" }); NEAR.observe(rail); }
+      return h("section", { class: "td-on", "data-anchor": "whatson" }, h("div", { class: "td-sh" }, h("h2", null, "What's on"), h("span", { class: "td-n" }, "Until you leave")), rail);
     }
-    var evT = 0;
+    var NEAR = null, evT = 0;
     function saveEv(l) { // the pictures of what is on stay on the phone too
       if (evT || navigator.onLine === false || !navigator.serviceWorker || !navigator.serviceWorker.controller) return; evT = 1; var i = 0;
       setTimeout(function go() { var x = l[i++]; if (!x) return; if (x.p) { go(); return; } A.picFetch(CT.pic(pseudo(x.e), 500)).then(function () { setTimeout(go, 400); }); }, 9000);

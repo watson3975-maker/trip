@@ -193,6 +193,9 @@ window.CTUI = function (A) {
     if (!IO && window.IntersectionObserver) IO = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { IO.unobserve(e.target); Q.push(e.target); } }); pump(); }, { rootMargin: "500px 600px" });
     if (IO) IO.observe(im); else setTimeout(function () { Q.push(im); pump(); }, 0);
   }
+  function near(box) { // a row that slides: its pictures are ready before you slide to them
+    Array.prototype.forEach.call(box.querySelectorAll(".ct-img"), function (im) { if (im._ok || im.onload || !im._u || Q.indexOf(im) >= 0) return; if (IO) IO.unobserve(im); Q.push(im); }); pump();
+  }
   function pic(p, slot, cls) { // slot: where on the page, so the same place can show twice
     var k = slot + ":" + p.id; if (KEPT[k]) return KEPT[k];
     var im = h("img", { class: "ct-img", alt: "", decoding: "async", draggable: "false" }); im._u = CT.pic(p, 500); if (cls === "ct-wide" || slot === "big") im._hi = CT.pic(p, 960);
@@ -831,7 +834,7 @@ window.CTUI = function (A) {
   return {
     view: view, sheet: function () { return S.sheet.th ? themeSheet() : placeSheet(); }, entry: entry,
     /* what Today (td.js) borrows. put: adds to exactly that day, always says so, with a way back */
-    kit: { ctx: ctx, res: res, rec: rec, has: has, limitOf: limitOf, days: function () { return active() ? days() : []; }, pic: pic, copyOf: copyOf, open: open, mapsUrl: mapsUrl, page: page,
+    kit: { ctx: ctx, res: res, rec: rec, has: has, limitOf: limitOf, days: function () { return active() ? days() : []; }, pic: pic, near: near, copyOf: copyOf, open: open, mapsUrl: mapsUrl, page: page,
       put: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { add(id, iso); } finally { ST.mode = f; } }, drop: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { drop(id, iso); } finally { ST.mode = f; } },
       show: function (iso) { ST.day = S.planDay = iso; ST.want = has(iso) ? "day" : "find"; A.go("plan"); }, wx: function () { return WX; } }, active: active, planDays: planDays, open: open, pull: pull,
     covers: covers, days: function () { return active() ? days() : []; }, now: function () { var s = stay(); return s && isoNow() >= s.from && isoNow() <= s.to ? curDay() : null; }, strip: strip,
