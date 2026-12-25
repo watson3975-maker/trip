@@ -945,7 +945,7 @@
     if (p.sub) o.sub = str(p.sub).slice(0, 160);
     return o;
   }
-  var PDC = { v: -1, src: null, days: [] }, CTU = null; // CTU: the Cape Town planner (ct-ui.js)
+  var PDC = { v: -1, src: null, days: [] }, CTU = null, TDU = null; // CTU: the Cape Town planner (ct-ui.js), TDU: the parts of Today (td.js)
   function planDays() {
     var raw = (T.plan && T.plan.days) || [], ct = CTU ? CTU.stamp() : "";
     if (PDC.v === PPATCH.v && PDC.src === raw && PDC.ct === ct) return PDC.days;
@@ -3601,7 +3601,7 @@
   function drawSheet() {
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
-    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : t === "scan" ? scanSheet() : t === "ct" ? CTU.sheet() : itemSheet(item(S.sheet.id));
+    var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : t === "scan" ? scanSheet() : t === "ct" ? CTU.sheet() : t === "td" ? TDU.sheet() : itemSheet(item(S.sheet.id));
     d.replaceChildren(put(h("div", { class: "sheet" + (d.open ? " again" : "") }), [sbar()].concat(kids))); // only a sheet that opens slides up
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
@@ -5426,7 +5426,7 @@
   }
   /* 2.50: the glass buttons (top bar, Now card, sheet Ask) light up where the finger is and swell a little while held,
      the way iOS 26 glass reacts to touch. Only two CSS variables and one class change: no layout is read while it moves. */
-  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .cz-chip, .cz-whole, .cz-gear, .cz-wxb, .tg-b, .ms-row, .cz-past, .off-sum";
+  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .cz-chip, .cz-whole, .cz-gear, .tg-b, .ms-row, .cz-past, .off-sum, .td-pill, .td-more, .td-day, .td-duo button, .td-days";
   function glassPress() {
     var on = null, r = null;
     function spot(e) { if (!on || !r) return; on.style.setProperty("--gx", (e.clientX - r.left).toFixed(0) + "px"); on.style.setProperty("--gy", (e.clientY - r.top).toFixed(0) + "px"); }
@@ -7895,22 +7895,22 @@
   function czHeader(title, line, ch, tz, extra) {
     return h("header", { class: "lt cz-head", "data-ch": ch || null }, h("div", null, h("h1", null, title), line ? h("p", { class: "cz-line" }, line, tz ? [" ·\u00a0", h("span", { "data-tz": tz }, clock(tz))] : null) : null), extra || null);
   }
+  /* ---------- Today (Dec 25 2026). Bob: "Come up with better more informative stuff for the today page, since the plan stuff is already on
+     the page 2", "Make it look nicer though". The sky over the place you are in, three places that fit this hour, what is on, good to know.
+     A day with a plan starts with the next stop. The planner and the map live on Plan. The parts are in td.js ---------- */
   VIEWFN.today = function () {
-    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ach = activeChapter();
-    var ch = seg && seg.ch !== "air" ? seg.ch : ach ? ach.id : null, tz = seg && seg.tz ? seg.tz : null, out = [];
-    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (seg.ch === "air" ? "Travel day" : seg.label) : (ENDS ? "Last day" : "Going home")) : "Home";
-    var dateW = nowDate().toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
-    var wxOpen = !!S.czWx;
-    var head = czHeader("Today", place + " · " + dateW, ch, tz,
-      h("button", { type: "button", class: "nb cz-wxb", "aria-expanded": String(wxOpen), "aria-label": "Weather and Sydney time", onclick: function () { S.czWx = !S.czWx; paint(true); } }, ic(wxOpen ? "x" : "sun")));
-    out.push(head);
-    if (wxOpen) {
-      var wx = weatherCard();
-      out.push(h("div", { class: "cz-wx" }, h("p", { class: "cz-sub" }, "Sydney ", h("span", { "data-tz": "Australia/Sydney" }, clock("Australia/Sydney"))), wx || h("p", { class: "gf" }, "No forecast yet.")));
+    var P = phaseNow(), seg = P.phase === "during" ? whereOn(P.iso) : null, ach = activeChapter(), air = seg && seg.ch === "air";
+    if (P.phase === "during" && TDU) { // on the day you move on, the place is still the old one until you leave
+      var was = whereOn(toIso(addDays(P.now, -1))), mv = was && was.ch !== "air" && was !== seg ? movesOn(P.iso)[0] : null, dt = mv ? depTime(mv) : "";
+      if (/^\d\d:\d\d$/.test(dt) && dt !== "99:99" && (was.tz ? clock(was.tz) : "00:00") < dt) { seg = was; air = false; }
     }
+    var ch = seg && !air ? seg.ch : ach ? ach.id : null, tz = seg && seg.tz ? seg.tz : null, out = [];
+    var place = P.phase === "before" ? stops()[0].label : P.phase === "during" ? (seg ? (air ? "Travel day" : seg.label) : (ENDS ? "Last day" : "Going home")) : "Home";
+    var dateW = nowDate().toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+    out.push(czHeader("Today", place + " · " + dateW, ch, tz, h("div", { class: "td-syd", "aria-label": "Sydney time" }, h("small", null, "Sydney"), h("b", { "data-tz": "Australia/Sydney" }, clock("Australia/Sydney")))));
     var fab = faBanner(); if (fab) out.push(fab); // a flight change can't wait, so it is the one banner
     var flToday = items().filter(function (it) { return it.kind === "flight" && it.date === P.iso; })[0];
-    var flCard = nextFlightCard();
+    var flCard = nextFlightCard(), nd = czNeedsList();
     if (P.phase === "before") {
       var allT = todos(), doneN = allT.filter(function (t) { return t.done; }).length;
       out.push(h("section", { class: "cz-count", "data-ch": T.chapters[0].id },
@@ -7918,27 +7918,37 @@
         h("p", { class: "v" }, h("b", null, String(-P.day)), h("span", null, -P.day === 1 ? "day to go" : "days to go")),
         h("p", { class: "s" }, Math.round(doneN / (allT.length || 1) * 100) + "% ready")));
       if (flCard) out.push(flCard);
-    } else if (P.phase === "during") {
-      if (flToday && flCard) out.push(flCard);
-      var stayIt = seg && seg.ch !== "air" ? item(seg.item) : null;
-      var np = nowPlanEl();
-      out.push(h("section", { class: "now cz-now", "data-anchor": "now", "data-ch": ch },
-        stayIt ? h("p", { class: "cz-stay" }, "Night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n + " · " + stayIt.title) : seg ? h("p", { class: "cz-stay" }, "Overnight flight tonight") : null,
-        np || h("p", { class: "cz-empty" }, seg && seg.code === "CPT" && CTU ? "Nothing planned for today yet." : "No plan for today. Enjoy the day.")));
-      var cte = seg && seg.code === "CPT" && CTU ? CTU.entry("today") : null, dln = dayLineEl(); if (cte && !dln) out.push(cte);
-      var ms = mapSaveRow(); if (ms) out.push(ms);
-      var cd = dln || planDay(P.iso) ? null : cityDay(P.iso); if (dln) out.push(dln); else if (cd) out.push(dayMapCard(cd));
-      if (cte && dln) out.push(cte);
-      if (!flToday && flCard) out.push(flCard);
-    } else if (window.TW && TW.ready) out.push(TW.todayCard());
-    if (P.phase !== "during" && mapNeed().length) out.push(mapSaveRow());
-    var nd = czNeedsList();
-    if (nd.n) out.push(czRow({ href: "#needs", cls: "cz-needs", dot: "warn", title: plural(nd.n, "thing needs you", "things need you") }));
-    var openT = todos().filter(function (t) { return !t.done; }).length;
-    var pk = T.packing ? packItems() : [], pkLeft = pk.filter(function (x) { return !x.done; }).length;
-    out.push(h("div", { class: "cz-pair" },
-      h("button", { type: "button", class: "cz-chip", onclick: function () { go("tasks"); } }, ic("check2"), h("span", null, "To do"), h("b", null, String(openT))),
-      T.packing ? h("button", { type: "button", class: "cz-chip", onclick: function () { go("packing"); } }, ic("bag"), h("span", null, "Packing"), h("b", null, String(pkLeft))) : null));
+    } else if (P.phase === "during" && flToday && flCard) out.push(flCard);
+    else if (P.phase === "after" && window.TW && TW.ready) out.push(TW.todayCard());
+
+    // where the sky is: the place of today, on a travel day the next one, before the trip the first stop
+    var nx = P.phase === "before" ? stops()[0] : air ? stops().filter(function (x) { return x.from > P.iso; })[0] : seg, code = nx ? WXALIAS[nx.code] || nx.code : null, X = null, cpt = false;
+    if (TDU && code && PLACES[code]) {
+      var stz = nx.tz || null, l = TDU.local(stz), last = nx.to && P.phase === "during" ? nx.to : null, next = [];
+      cpt = P.phase === "during" && seg && seg.code === "CPT" && !!CTU && !!CTU.kit && CTU.covers(P.iso);
+      for (var i = 1; i <= 6; i++) { var di = toIso(addDays(pd(l.iso), i)), dc = P.phase === "before" ? code : wxCode(di); if (dc && di < T.end) next.push([di, dc]); }
+      X = S.tdNow = { iso: l.iso, m: l.m, tz: stz, code: code, last: last, next: next, extra: [] };
+      TDU.fresh([code].concat(next.map(function (x) { return x[1]; })).filter(function (c, j, a) { return a.indexOf(c) === j; }));
+    }
+    var np = P.phase === "during" ? nowPlanEl() : null, first = cpt ? TDU.next(X) : null;
+    if (first) out.push(first); // the day has a plan: the next stop comes first
+    else if (np) out.push(h("section", { class: "now cz-now", "data-anchor": "now", "data-ch": ch }, np));
+    if (X) out.push(TDU.sky({ code: code, tz: X.tz, label: P.phase === "during" && !air ? "" : PLACES[code][2] }));
+    var openT = todos().filter(function (t) { return !t.done; }).length, pkLeft = T.packing ? packItems().filter(function (x) { return !x.done; }).length : 0;
+    var pl = [nd.n ? { ic: "alert", n: nd.n, t: nd.n === 1 ? "needs you" : "need you", warn: true, label: plural(nd.n, "thing needs you", "things need you"), fn: function () { go("needs"); } } : null,
+      { ic: "check2", n: openT, t: "to do", label: openT + " to do", fn: function () { go("tasks"); } }, T.packing ? { ic: "bag", n: pkLeft, t: "to pack", label: pkLeft + " to pack", fn: function () { go("packing"); } } : null];
+    if (TDU) out.push(TDU.pills(pl));
+    if (cpt) { var gn = TDU.now(X), on = TDU.on(X); if (gn) out.push(gn); if (on) out.push(on); }
+    if (!first) { var dln = P.phase === "during" ? dayLineEl() : null; if (dln) out.push(dln); }
+    if (X) {
+      var stayIt = P.phase === "during" && seg && !air ? item(seg.item) : null;
+      if (stayIt) X.extra.push([50, "bed", "#6B78C8", P.iso < seg.to ? "Night " + (gap(pd(seg.from), P.now) + 1) + " of " + seg.n : "You leave today", stayIt.title, function () { openItem(stayIt.id); }]);
+      var up = P.phase === "during" ? items().filter(function (it) { return !it.skip && (/^(flight|stay|train|car)$/.test(it.kind) || /^\d\d:\d\d/.test(depTime(it)) && depTime(it) !== "99:99" && it.kind !== "cost") && it.date > P.iso && gap(P.now, pd(it.date)) <= 12; }).sort(function (a, b) { return (a.date + depTime(a)).localeCompare(b.date + depTime(b)); })[0] : null;
+      if (up) { var ut = depTime(up); X.extra.push([16, up.kind === "flight" ? "plane" : up.kind === "stay" ? "bed" : up.kind === "train" ? "train" : up.kind === "car" ? "car" : "ticket", "#3F6FD0", "Next booking: " + fd(up.date) + (/^\d\d:\d\d$/.test(ut) && ut !== "99:99" ? ", " + ut : ""), up.title, function () { openItem(up.id); }]); }
+      var gk = TDU.know(X); if (gk) out.push(gk);
+    }
+    if (P.phase === "during" && !flToday && flCard) out.push(flCard);
+    if (P.phase === "during" || mapNeed().length) { var ms = mapSaveRow(); if (ms) out.push(ms); }
     setTimeout(widgetSync, 800);
     return out;
   };
@@ -7984,7 +7994,10 @@
      In Cape Town the page is the planner itself. A past day, or a day in another place, shows its plan under the same strip of days.
      Calendar and Map belong to the whole trip and have their own page, behind the round button next to the title ---------- */
   var PLAN_MODES = [["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
-  function wholeBtn() { return h("button", { type: "button", class: "nb cz-whole", "aria-label": "Whole trip: calendar and map", onclick: function () { go("whole"); } }, ic("cal")); }
+  function wholeBtn() { // two buttons in one pane of glass: the map and the calendar of the whole trip
+    return h("div", { class: "td-duo" }, [["map", "pin", "Map of the whole trip"], ["cal", "cal", "Calendar of the whole trip"]].map(function (x) {
+      return h("button", { type: "button", "aria-label": x[2], onclick: function () { if (S.planMode === "map" && x[0] !== "map") stopPlay(); S.planMode = x[0]; go("whole"); } }, ic(x[1])); }));
+  }
   function pastFold() { S.planPast = S.calPast = S.mapPast = false; S.planDay = null; }
   S.planPast = S.calPast = S.mapPast = false; // from the start, so a page kept for coming back still fits
   /* the day turns over by itself, in the local time of the phone: Plan and Today move on to the new day */
@@ -8054,6 +8067,10 @@
       mapCard: function (iso) { var d = planDay(iso); return d && d.ct ? dayMapCard(d) : null; },
       go: function (t) { go(t); }, paint: function (f) { paint(f); }, quietPaint: function () { quietPaint(); }, showSheet: showSheet, closeSheet: closeSheet, drawSheet: drawSheet, guCss: guCss });
   } catch (e) { CTU = null; console.error(e); }
+  if (window.TDUI && window.CT && window.CTD) try {
+    TDU = window.TDUI({ h: h, S: S, ICONS: ICONS, ic: ic, put: put, clickable: clickable, plural: plural, lsGet: lsGet, lsSet: lsSet, nowDate: nowDate, today: today, toIso: toIso, clock: clock, places: PLACES, picFetch: picFetch,
+      ctu: function () { return CTU; }, go: function (t) { go(t); }, quietPaint: function () { quietPaint("today"); }, showSheet: showSheet });
+  } catch (e) { TDU = null; console.error(e); }
 
   /* ---------- Wallet: every booking, one line each like an airport board ---------- */
   VIEWFN.wallet = function () {
