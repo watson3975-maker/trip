@@ -60,7 +60,26 @@
     var h = Math.max(0, Math.min(23.999, m / 60)), i = Math.floor(h), f = h - i, a = d[i], b = d[i + 1] || (w.days[dayAdd(iso, 1)] || [])[0] || a; if (!a) return null;
     function n(k) { return a[k] == null ? null : b[k] == null ? a[k] : a[k] + (b[k] - a[k]) * f; }
     var x = Math.sin(a[4] * RAD) * (1 - f) + Math.sin((b[4] || 0) * RAD) * f, y = Math.cos(a[4] * RAD) * (1 - f) + Math.cos((b[4] || 0) * RAD) * f;
-    return { t: n(0), app: n(1), w: n(2), g: n(3), dir: (Math.atan2(x, y) / RAD + 360) % 360, r: n(5) || 0, code: a[6], cl: (n(7) || 0) / 100, uv: n(8) || 0 };
+    return { t: n(0), app: n(1) == null ? n(0) : n(1), w: n(2), g: n(3), dir: a[4] == null ? null : (Math.atan2(x, y) / RAD + 360) % 360, r: n(5) || 0, code: a[6], cl: (n(7) || 0) / 100, uv: n(8) || 0 };
+  }
+  /* the second forecast service (MET Norway) in the same shape. off: minutes ahead of UTC at the place */
+  function fromMet(j, off, lat, lon) {
+    var L = j.properties.timeseries, H = {}, o = { days: {}, d: {}, src: "MET Norway" }, i, k, iso, h;
+    function code(s) { return !s ? null : /thunder/.test(s) ? 95 : /snow/.test(s) ? (/showers/.test(s) ? 85 : 73) : /sleet/.test(s) ? 67 : /rainshowers/.test(s) ? 80 : /heavyrain/.test(s) ? 65 : /lightrain/.test(s) ? 61 : /rain/.test(s) ? 63 : /^fog/.test(s) ? 45 : /^cloudy/.test(s) ? 3 : /^partly/.test(s) ? 2 : /^fair/.test(s) ? 1 : 0; }
+    L.forEach(function (t) {
+      var v = t.data.instant.details, n = t.data.next_1_hours || t.data.next_6_hours || {}, six = !t.data.next_1_hours, mm = (n.details || {}).precipitation_amount || 0, w = v.wind_speed * 3.6, T0 = v.air_temperature, app = T0 <= 10 && w > 5 ? 13.12 + .6215 * T0 - 11.37 * Math.pow(w, .16) + .3965 * T0 * Math.pow(w, .16) : T0;
+      H[Math.round(Date.parse(t.time) / 36e5)] = [T0, app, w, null, v.wind_from_direction || 0, mm >= (six ? 3 : .8) ? 80 : mm >= (six ? .8 : .2) ? 60 : mm > 0 ? 35 : 5, code((n.summary || {}).symbol_code), v.cloud_area_fraction, null];
+    });
+    k = Object.keys(H).map(Number).sort(function (a, b) { return a - b; }); if (!k.length) return null;
+    for (i = 0; i < k.length - 1; i++) for (h = k[i] + 1; h < k[i + 1]; h++) { var a = H[k[i]], b = H[k[i + 1]], f = (h - k[i]) / (k[i + 1] - k[i]); H[h] = a.map(function (x, q) { return x == null || b[q] == null ? x : q === 6 ? x : q === 4 ? x : x + (b[q] - x) * f; }); }
+    Object.keys(H).forEach(function (q) { var m = +q * 60 + off, d = new Date(m * 6e4).toISOString(), y = d.slice(0, 10), x = H[q]; if (x[6] == null) x[6] = 2; (o.days[y] = o.days[y] || [])[+d.slice(11, 13)] = x.map(function (v) { return v == null ? null : Math.round(v * 10) / 10; }); });
+    Object.keys(o.days).forEach(function (y) {
+      var l = o.days[y], g = 0, first = null; for (i = 0; i < 24; i++) if (l[i]) { g++; if (!first) first = l[i]; } if (g < 5) { delete o.days[y]; return; } // the hours that are over stand like the first one that is known
+      for (i = 0; i < 24; i++) l[i] = l[i] || l[i - 1] || first;
+      var ts = l.map(function (x) { return x[0]; }), wet = l.slice(8, 21).filter(function (x) { return x[6] >= 51; }), s = sunTimes(y, lat, lon, off);
+      o.d[y] = [wet.length > 2 ? wet[0][6] : l[14][6] >= 51 ? 3 : l[14][6], Math.max.apply(null, ts), Math.min.apply(null, ts), Math.max.apply(null, l.map(function (x) { return x[5]; })), s[0], s[1], Math.max.apply(null, l.map(function (x) { return x[2]; }))];
+    });
+    return o;
   }
   function kind(x) {
     var wetC = x.code >= 51;
@@ -180,7 +199,7 @@
     return ["clock", close >= 1425 ? "Open until late" : "Open until " + T(close)];
   }
 
-  root.TD = { T: T, hm: hm, dayAdd: dayAdd, wd: wd, DAYN: DAYN, sunAlt: sunAlt, sunTimes: sunTimes, moonAge: moonAge, sky: sky, mix: mix, css: css, at: at, kind: kind, words: words, shortWords: shortWords, dayWords: dayWords, calm: calm, dirName: dirName, part: part, fits: fits, three: three, why: why, grp: grp, rnd: rnd, BAD: BAD };
+  root.TD = { fromMet: fromMet, T: T, hm: hm, dayAdd: dayAdd, wd: wd, DAYN: DAYN, sunAlt: sunAlt, sunTimes: sunTimes, moonAge: moonAge, sky: sky, mix: mix, css: css, at: at, kind: kind, words: words, shortWords: shortWords, dayWords: dayWords, calm: calm, dirName: dirName, part: part, fits: fits, three: three, why: why, grp: grp, rnd: rnd, BAD: BAD };
   if (typeof module !== "undefined") module.exports = root.TD;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -289,7 +308,18 @@
 
     /* ---------- the forecast hour by hour, one small file for each city, kept for when there is no signal ---------- */
     var W = A.lsGet("wt-sky", null) || {}, BUSY = {}, TRY = {};
-    function wx(code) { return W[code] || null; }
+    var SEED = null;
+    function wx(code) { // until the first answer is there, Cape Town starts with what the planner already saved on this phone
+      if (W[code]) return W[code]; if (code !== "CPT") return null; var K = kit(), c = K && K.wx && K.wx(); if (!c || !c.z || !c.z.city || Date.now() - c.at > 48 * 36e5) return null;
+      if (SEED && SEED.at === c.at) return SEED; SEED = { at: c.at, days: {}, d: {}, src: "Open-Meteo" };
+      Object.keys(c.z.city).forEach(function (y) { var l = c.z.city[y]; if (!l || l.length < 24 || !l[12]) return; var t = l.map(function (x) { return x[0]; }), r = Math.max.apply(null, l.map(function (x) { return x[3]; })), s = c.sun[y] || TD.sunTimes(y, -33.92, 18.42, 120);
+        SEED.days[y] = l.map(function (x) { return [x[0], x[0], x[1], x[2], null, x[3], x[3] >= 60 ? 61 : x[3] >= 30 ? 3 : 1, x[3] >= 30 ? 80 : 20, null]; }); SEED.d[y] = [r >= 60 ? 61 : r >= 30 ? 3 : 1, Math.max.apply(null, t), Math.min.apply(null, t), r, s[0], s[1], Math.max.apply(null, l.map(function (x) { return x[1]; }))]; });
+      return SEED;
+    }
+    var FAILED = {};
+    function keep(code, o) { delete FAILED[code]; W[code] = o; Object.keys(W).forEach(function (c) { if (Date.now() - W[c].at > 20 * 864e5) delete W[c]; }); A.lsSet("wt-sky", W); if (SK && SK.code === code) SK.fill(true); A.quietPaint(); }
+    var ZONE = { CPT: "Africa/Johannesburg", GRJ: "Africa/Johannesburg", HDS: "Africa/Johannesburg", SAF: "Africa/Johannesburg", JNB: "Africa/Johannesburg", ZRH: "Europe/Zurich", STR: "Europe/Berlin", MIL: "Europe/Rome", LON: "Europe/London", AUH: "Asia/Dubai", DOH: "Asia/Qatar", DPS: "Asia/Makassar", HAN: "Asia/Ho_Chi_Minh", SGN: "Asia/Ho_Chi_Minh", SYD: "Australia/Sydney", SEL: "Asia/Seoul", ICN: "Asia/Seoul", OSA: "Asia/Tokyo", KYO: "Asia/Tokyo", TYO: "Asia/Tokyo" };
+    function tzOff(code) { return local(ZONE[code] || null).off; }
     function fresh(codes) {
       codes.forEach(function (code) {
         var p = A.places[code], w = W[code]; if (!p || BUSY[code] || w && Date.now() - w.at < 55 * 60e3 || Date.now() - (TRY[code] || 0) < 5 * 60e3) return;
@@ -300,9 +330,11 @@
           H.time.forEach(function (t, n) { var d = t.slice(0, 10); (o.days[d] = o.days[d] || [])[+t.slice(11, 13)] = K.map(function (k) { var v = H[k] && H[k][n]; return v == null ? null : Math.round(v * 10) / 10; }); });
           L.time.forEach(function (d, n) { o.d[d] = [L.weather_code[n], L.temperature_2m_max[n], L.temperature_2m_min[n], (L.precipitation_probability_max || [])[n], TD.hm(L.sunrise[n].slice(11, 16)), TD.hm(L.sunset[n].slice(11, 16)), (L.wind_speed_10m_max || [])[n]]; });
           Object.keys(o.days).forEach(function (d) { if (o.days[d].length < 24 || o.days[d][12] == null || o.days[d][12][0] == null) delete o.days[d]; });
-          W[code] = o; Object.keys(W).forEach(function (c) { if (Date.now() - W[c].at > 20 * 864e5) delete W[c]; }); A.lsSet("wt-sky", W);
-          if (SK && SK.code === code) SK.fill(true); A.quietPaint();
-        }).catch(function () { /* what is saved stays */ }).then(function () { BUSY[code] = 0; });
+          o.src = "Open-Meteo"; keep(code, o);
+        }).catch(function () { // the first service is busy or has had enough questions for the day: ask the second one
+          var ow = W[code]; if (ow && Date.now() - ow.at < 3 * 36e5) return null;
+          return fetch("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" + p[1].toFixed(2) + "&lon=" + p[0].toFixed(2), { credentials: "omit" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { var o = TD.fromMet(j, tzOff(code), p[1], p[0]); if (!o) throw 0; o.at = Date.now(); keep(code, o); });
+        }).catch(function () { /* what is saved stays */ FAILED[code] = 1; if (SK && SK.code === code) SK.fill(true); }).then(function () { BUSY[code] = 0; });
       });
     }
 
@@ -369,7 +401,7 @@
         t = HX.map(function (k) { return '<text x="' + X(k).toFixed(1) + '" y="70" data-m="' + k + '">' + T(k) + "</text>"; }).join("");
         e.curve.setAttribute("viewBox", "0 0 " + M.w + " 78");
         e.curve.innerHTML = '<defs><linearGradient id="' + g + '" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="' + WY(56).toFixed(1) + '" y2="' + WY(18).toFixed(1) + '"><stop offset="0" stop-color="#FF8D6B"/><stop offset=".45" stop-color="#FFC876"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="' + g + 'f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
-          (c ? '<path d="' + c + "L" + X(M.b).toFixed(1) + " 54L" + X(M.a).toFixed(1) + ' 54z" fill="url(#' + g + 'f)"/><path d="' + c + '" class="wa" stroke="url(#' + g + ')"/>' : '<text class="no" x="' + M.w / 2 + '" y="38">' + (navigator.onLine === false ? "No forecast without signal yet" : "The forecast is on its way") + "</text>") + t;
+          (c ? '<path d="' + c + "L" + X(M.b).toFixed(1) + " 54L" + X(M.a).toFixed(1) + ' 54z" fill="url(#' + g + 'f)"/><path d="' + c + '" class="wa" stroke="url(#' + g + ')"/>' : '<text class="no" x="' + M.w / 2 + '" y="38">' + (navigator.onLine === false ? "No forecast without signal yet" : FAILED[code] ? "No forecast right now" : "The forecast is on its way") + "</text>") + t;
         self.tx = Array.prototype.slice.call(e.curve.querySelectorAll("text[data-m]"));
       }
       function text(n, v) { if (n._v !== v) { n._v = v; n.textContent = v; } }
@@ -406,14 +438,14 @@
           var wy = WY(self.cu(m)) + GH - 86; e.dot.style.transform = "translate3d(" + px.toFixed(1) + "px," + wy.toFixed(1) + "px,0)"; 
           var y1 = a > -1 ? sy + 20 : my + 20; e.line.style.transform = "translate3d(" + px.toFixed(1) + "px," + y1.toFixed(1) + "px,0) scaleY(" + Math.max(0, wy - 6 - y1).toFixed(1) + ")";
           
-          text(e.temp, Math.round(x.t) + "°"); text(e.wn, Math.round(x.w) + " km/h"); text(e.wg, "gusts " + Math.round(x.g)); e.wd.style.transform = "rotate(" + Math.round(x.dir + 180) + "deg)";
+          text(e.temp, Math.round(x.t) + "°"); text(e.wn, Math.round(x.w) + " km/h"); text(e.wg, x.g ? "gusts " + Math.round(x.g) : ""); e.wd.hidden = x.dir == null; e.wd.style.transform = "rotate(" + Math.round(x.dir + 180) + "deg)";
           e.winds.style.opacity = Math.max(.12, Math.min(.95, (x.w - 4) / 34)).toFixed(2); rate(x.w);
           if (q.cz) q.cz.style.opacity = (Math.max(0, Math.min(1, (x.w - 24) / 14)) * (x.dir > 95 && x.dir < 190 ? 1 : 0) * (a > -5 ? .92 : .3)).toFixed(2);
         }
-        if (!x) text(e.temp, T(m)); e.dot.hidden = e.line.hidden = !x; e.pane.classList.toggle("no", !x);
+        if (!x) { text(e.temp, T(m)); e.winds.style.opacity = ".3"; } e.dot.hidden = e.line.hidden = !x; e.pane.classList.toggle("no", !x);
         self.tx.forEach(function (t) { var k = +t.getAttribute("data-m"); t.style.opacity = Math.abs(X(k) - px) < (held ? 26 : 35) ? 0 : 1; });
         if (held) { if (x) { text(e.head, T(Math.round(m / 5) * 5)); text(e.sub, TD.shortWords(x) + ", feels like " + Math.round(x.app) + "°" + (x.r >= 15 ? ", rain " + Math.round(x.r / 5) * 5 + "%" : "")); } }
-        else { text(e.head, info ? info.h : a > 0 ? "The sun is up" : "Good evening"); text(e.sub, info ? info.s : ""); }
+        else { text(e.head, info ? info.h : loc.m < sun[0] || loc.m > sun[1] ? "A quiet night" : sun[1] - loc.m < 90 ? "Almost sunset" : "Daylight until " + T(sun[1])); text(e.sub, info ? info.s : loc.m < sun[0] || loc.m > sun[1] ? "The sun is up at " + T(loc.m < sun[0] ? sun[0] : tomorrowRise()) + "." : ""); }
         if (!held) nowTag(px);
       }
       function nowTag(px) { if (!self.nt) { self.nt = h("span", { class: "td-nt" }, "Now"); e.pane.appendChild(self.nt); } self.nt.style.transform = "translate3d(" + (Math.max(30, Math.min(M.w - 30, px)) - 8).toFixed(1) + "px,0,0)"; self.nt.hidden = !wx(code) || !wx(code).days[loc.iso]; }
@@ -492,11 +524,12 @@
       var K = kit(), iso = o.iso, plan = false, m = o.m, end = K.limitOf(iso), sun = K.ctx(iso).sun;
       if (m > 1275 || end && m > end.at - 75) { plan = true; iso = TD.dayAdd(iso, 1); if (K.days().indexOf(iso) < 0) return null; m = Math.max(510, K.ctx(iso).start || 0); }
       else if (m < 420) m = Math.max(450, m);
-      var c = K.ctx(iso), x = { date: iso, m: m, sun: c.sun || sun, wx: c.wx, base: c.base, limit: K.limitOf(iso), plan: plan || o.m < 420, tomorrow: plan, skip: {} };
+      var c = K.ctx(iso), x = { date: iso, m: m, sun: c.sun || sun, wx: c.wx || own(), base: c.base, limit: K.limitOf(iso), plan: plan || o.m < 420, tomorrow: plan, skip: {} };
       if (!plan && K.has(iso)) { var st = K.res(iso).r.stops, last = null; st.forEach(function (v) { if (v.s <= m) last = v; }); if (last) x.base = { at: last.p.at, a: last.p.a }; }
       K.days().forEach(function (d) { (K.rec(d).picks || []).forEach(function (id) { x.skip[id] = 1; }); });
       return x;
     }
+    function own() { var w = wx("CPT"), z = {}; if (!w) return null; Object.keys(w.days).forEach(function (y) { z[y] = w.days[y].map(function (x) { return [x[0], x[2], x[3] || x[2] * 1.4, x[5]]; }); }); return { at: w.at, z: { city: z }, sun: {} }; }
     function goodNow(o, swap) {
       var K = kit(); if (!K || !D) return null; var x = pickCtx(o); if (!x) return null;
       var key = x.date + "|" + Math.floor(x.m / 60) + "|" + (x.wx ? x.wx.at : 0), keep = {};
@@ -507,7 +540,7 @@
         PK = { key: key, ids: l.map(function (c) { return c.id; }), l: l, x: x, seen: PK.seen };
       }
       if (PK.l.length < 2) return null; x = PK.x;
-      var title = x.tomorrow ? "Good tomorrow morning" : o.m < 420 ? "Good this morning" : "Good right now", box = h("div", { class: "td-three" });
+      var title = x.tomorrow ? "Good tomorrow morning" : o.m < 420 ? "Good this morning" : "Good right now", box = h("div", { class: "td-three" + (PK.l.length === 2 ? " two" : "") });
       A.put(box, PK.l.map(function (c, i) {
         var p = c.p, w = TD.why(CT, c, x), on = (K.rec(x.date).picks || []).indexOf(p.id) >= 0, dark = c.v.s > x.sun[1] + 10 || c.v.e > x.sun[1] + 40, ride = c.l.mode === "walk" && (!dark || c.l.min < 6) ? c.l.min + " min walk" : (c.l.mode === "walk" ? "5" : c.l.min) + " min Uber";
         var b = h("button", { type: "button", class: "ct-add td-add" + (on ? " on" : ""), "aria-pressed": String(on), "aria-label": (on ? "Remove " : "Add ") + p.n + (on ? " from " : " to ") + (x.tomorrow ? "tomorrow" : "today"), onclick: function (e) {
@@ -582,12 +615,14 @@
     }
     function days(o) { // o.next: [[iso, code]] the places of the next days
       var l = o.next.filter(function (x) { var w = wx(x[1]); return w && w.d[x[0]]; }).slice(0, 6); if (l.length < 2) return null; var last = o.code, K = kit();
-      return h("div", { class: "td-days" }, l.map(function (x) {
+      var src = wx(o.code); return h("div", null, h("div", { class: "td-days" }, l.map(function (x) {
         var w = wx(x[1]), d = w.d[x[0]], c = TD.calm(w, x[0]), mx = c ? c.max : d[6] || 0, city = x[1] !== last ? A.places[x[1]][2] : "", go = K && K.days().indexOf(x[0]) >= 0; last = x[1];
         return h(go ? "button" : "div", { type: go ? "button" : null, class: "td-dy" + (mx >= 34 ? " wi" : ""), "aria-label": TD.DAYN[TD.wd(x[0])] + ", " + Math.round(d[1]) + " degrees, wind up to " + Math.round(mx), onclick: go ? function () { K.show(x[0]); } : null },
           h("b", null, WX3[TD.wd(x[0])]), h("small", { class: "ci" }, city), svg(glyph(d[0], d[3]), "td-gl", "0 0 24 24"), h("span", { class: "hi" }, Math.round(d[1]) + "°"), h("span", { class: "lo" }, Math.round(d[2]) + "°"), h("span", { class: "wn" }, ic("wind"), String(Math.round(mx))));
-      }));
+      })), src ? h("p", { class: "td-src" }, "Wind in km/h. Forecast from " + (src.src || "Open-Meteo") + ", " + ago(src.at)) : null);
     }
+
+    function ago(t) { var m = Math.round((Date.now() - t) / 60000); return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + (m < 2160 ? " day ago" : " days ago"); }
 
     /* ---------- good to know ---------- */
     function know(o) {

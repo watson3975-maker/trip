@@ -19,6 +19,11 @@ for (const k of ["calm", "wind", "rain", "hot", null]) for (let d = 25; d < 35; 
     if (o.limit && x.back > o.limit.at) no("limit", x.id); if (x.leave < m) no("too soon", x.id, TD.T(m), TD.T(x.leave));
     const w = TD.why(CT, x, o); if (!w[1] || w[1].length > 34) no("why", x.id, w[1]); }
   if (new Set(t.map(x => x.id)).size !== t.length) no("twice", t.map(x => x.id)); if (t.filter(x => x.sunset).length > 1) no("two sunsets"); }
+// the second forecast service: hourly for two days, then every six hours
+{ const t0 = Date.UTC(2026, 11, 26, 10), ts = []; for (let h = 0; h < 200; h += h < 56 ? 1 : 6) ts.push({ time: new Date(t0 + h * 36e5).toISOString(), data: { instant: { details: { air_temperature: 20 + 5 * Math.sin((h + 1) / 24 * 6.283), wind_speed: 6, wind_from_direction: 170, cloud_area_fraction: 30 } }, [h < 56 ? "next_1_hours" : "next_6_hours"]: { summary: { symbol_code: h > 30 && h < 40 ? "rain" : "fair_day" }, details: { precipitation_amount: h > 30 && h < 40 ? 2 : 0 } } } });
+  const w = TD.fromMet({ properties: { timeseries: ts } }, 120, -33.92, 18.42), D = Object.keys(w.days); n++; if (D[0] !== "2026-12-26" || D.length < 8) no("met days", D);
+  for (const d of D) { if (w.days[d].length !== 24 || w.days[d].some(x => !x || x[0] == null || Math.round(x[2]) !== 22)) no("met hours", d); if (!w.d[d] || w.d[d][1] < w.d[d][2]) no("met day", d, w.d[d]); }
+  const x = TD.words(w, "2026-12-26", 780, [335, 1200]); if (!x || !x.h) no("met words"); if (TD.calm(w, "2026-12-27").wet == null) no("met rain", TD.calm(w, "2026-12-27")); }
 // the words, for made-up hours of every kind
 const W = f => { const o = { days: {}, d: {} }; for (let d = 24; d < 30; d++) { const iso = "2026-12-" + d; o.days[iso] = Array.from({ length: 24 }, (_, h) => f(h, d)); o.d[iso] = [f(14, d)[6], f(14, d)[0], f(4, d)[0], 0, 335, 1200, 20]; } return o; };
 const K = { calm: () => [24, 24, 12, 18, 160, 0, 0, 10, 5], windy: h => [24, 23, h > 11 ? 44 : 14, h > 11 ? 66 : 20, 160, 0, 1, 20, 5], rain: h => [18, 17, 16, 24, 300, h > 14 ? 80 : 5, h > 14 ? 61 : 2, 80, 2], hot: h => [h > 10 && h < 17 ? 36 : 25, h > 10 && h < 17 ? 37 : 25, 10, 14, 160, 0, 0, 0, 9], snow: () => [0, -4, 12, 20, 0, 80, 73, 100, 0], storm: () => [22, 22, 40, 70, 0, 90, 95, 100, 0], cold: () => [3, 0, 8, 12, 0, 10, 3, 90, 1], fog: () => [9, 8, 4, 6, 0, 5, 45, 100, 1] };

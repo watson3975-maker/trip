@@ -833,7 +833,7 @@ window.CTUI = function (A) {
     /* what Today (td.js) borrows. put: adds to exactly that day, always says so, with a way back */
     kit: { ctx: ctx, res: res, rec: rec, has: has, limitOf: limitOf, days: function () { return active() ? days() : []; }, pic: pic, copyOf: copyOf, open: open, mapsUrl: mapsUrl, page: page,
       put: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { add(id, iso); } finally { ST.mode = f; } }, drop: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { drop(id, iso); } finally { ST.mode = f; } },
-      show: function (iso) { ST.day = S.planDay = iso; ST.want = has(iso) ? "day" : "find"; A.go("plan"); }, weather: weather }, active: active, planDays: planDays, open: open, pull: pull,
+      show: function (iso) { ST.day = S.planDay = iso; ST.want = has(iso) ? "day" : "find"; A.go("plan"); }, wx: function () { return WX; } }, active: active, planDays: planDays, open: open, pull: pull,
     covers: covers, days: function () { return active() ? days() : []; }, now: function () { var s = stay(); return s && isoNow() >= s.from && isoNow() <= s.to ? curDay() : null; }, strip: strip,
     on: function () { return !!(G.el && G.el.isConnected); }, again: again1, pane: function () { return G.pane; },
     tag: function () { return G.iso ? WX3[A.pd(G.iso).getDay()] + " " + A.fds(G.iso) : ""; },
