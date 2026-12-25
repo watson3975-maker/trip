@@ -2,7 +2,7 @@
 // phone's copy straight away; a few seconds later all of them are fetched again together, so the next opening
 // is current. Update checks (no-store) always ask the network and never change the saved copy on their own.
 // Files you attach in the app live in their own cache and are served from _blob/<id>.
-const CACHE = 'eoytrip-1aa7fb9163-25871da390af';
+const CACHE = 'eoytrip-013b0bde06-25871da390af';
 const FILES = 'eoytrip-files';
 // Wikipedia pictures of the trip's stops and places, kept so they show without signal (newest 2500)
 const PICS = 'eoytrip-pics';
@@ -15,7 +15,7 @@ function trimPics(c) {
   trimAt = Date.now();
   c.keys().then((ks) => Promise.all(ks.slice(0, Math.max(0, ks.length - 2500)).map((k) => c.delete(k)))).catch(() => {});
 }
-const SHELL = ['./', 'index.html', 'shell.js?v=1aa7fb9163', 'app.js?v=1aa7fb9163', 'wrapped.js?v=1aa7fb9163', 'map.js?v=1aa7fb9163', 'ct-data.js?v=1aa7fb9163', 'ct.js?v=1aa7fb9163', 'ct-ui.js?v=1aa7fb9163', 'map-lib.js', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
+const SHELL = ['./', 'index.html', 'shell.js?v=013b0bde06', 'app.js?v=013b0bde06', 'wrapped.js?v=013b0bde06', 'map.js?v=013b0bde06', 'ct-data.js?v=013b0bde06', 'ct.js?v=013b0bde06', 'ct-ui.js?v=013b0bde06', 'map-lib.js', 'd3.min.js', 'topojson-client.min.js', 'countries-50m.json',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const GROUP = ['./', 'index.html', 'config.json', 'vault.bin', 'vault-sam.bin'];
 const V = CACHE.split('-')[1];

@@ -143,8 +143,8 @@ window.CTUI = function (A) {
     }, function () { lastPull = Date.now() - 20000; });
   }
   function weather() {
-    if (!active() || navigator.onLine === false || WX && Date.now() - WX.at < 2 * 3600e3 || weather.b) return;
-    weather.b = true;
+    if (!active() || WX && Date.now() - WX.at < 2 * 3600e3 || weather.b || Date.now() - (weather.t || 0) < 40000) return;
+    weather.b = true; weather.t = Date.now(); // asked even when the phone says it is offline: that flag can be wrong, and a try costs nothing
     var Z = [["city", -33.93, 18.42], ["blouberg", -33.80, 18.46], ["false", -34.12, 18.46], ["point", -34.30, 18.42], ["wine", -33.93, 18.86]];
     fetch("https://api.open-meteo.com/v1/forecast?latitude=" + Z.map(function (z) { return z[1]; }).join(",") + "&longitude=" + Z.map(function (z) { return z[2]; }).join(",") +
       "&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability&daily=sunrise,sunset&timezone=Africa%2FJohannesburg&forecast_days=12", { credentials: "omit" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
@@ -173,7 +173,7 @@ window.CTUI = function (A) {
   function load(im, n) {
     im.onload = function () {
       im._ok = 1; im.classList.add("on"); im.onload = im.onerror = null; done(im);
-      if (im._hi && navigator.onLine !== false) { var b = new Image(); b.onload = function () { im.src = b.src; }; b.src = im._hi; }
+      if (im._hi) { var b = new Image(); b.onload = function () { im.src = b.src; }; b.src = im._hi; }
     };
     im.onerror = function () {
       im.removeAttribute("src");
