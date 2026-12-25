@@ -3640,14 +3640,15 @@ html.cz .td-kt { flex: 1; min-width: 0; } html.cz .td-kt b { display: block; fon
 
 /* Plan: the map and the calendar of the whole trip, both one tap away */
 html.cz .lt:has(> .acts > .td-duo) { flex-wrap: nowrap; gap: 12px; } html.cz .lt:has(> .acts > .td-duo) > div:first-child { flex: 1; min-width: 0; }
-html.cz .td-duo { display: flex; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim-s); padding: 0 3px; } html.cz .td-duo button { width: 42px; height: 44px; border: 0; background: none; color: var(--ink); display: grid; place-items: center; transition: transform .3s var(--snap); } html.cz .td-duo button:active { transform: scale(.84); } html.cz .td-duo .ic, html.cz .td-duo svg { width: 21px; height: 21px; }
+html.cz .lt:has(> .acts > .td-duo) p { font-size: 14px; letter-spacing: -.005em; text-wrap: balance; }
+html.cz .td-duo { display: flex; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim-s); padding: 0 3px; } html.cz .td-duo button { width: 39px; height: 44px; border: 0; background: none; color: var(--ink); display: grid; place-items: center; transition: transform .3s var(--snap); } html.cz .td-duo button:active { transform: scale(.84); } html.cz .td-duo .ic, html.cz .td-duo svg { width: 21px; height: 21px; }
 
 html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4, 8, 20, .3), rgba(4, 8, 20, .16)); } html.cz[data-theme="dark"] .td-k { color: color-mix(in srgb, var(--k) 46%, #fff); }
 @media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .td-dim { background: linear-gradient(180deg, rgba(4, 8, 20, .3), rgba(4, 8, 20, .16)); } html.cz:not([data-theme="light"]) .td-k { color: color-mix(in srgb, var(--k) 46%, #fff); } }
 @media (prefers-reduced-motion: reduce) { html.cz .td-rain { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { html.cz .td-chip, html.cz .td-date { background: #1A2130; } html.cz .td-gt { background: var(--card); } }
 </style>
-<link rel="preload" href="app.js?v=177200125d" as="script">
+<link rel="preload" href="app.js?v=333d093504" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3661,12 +3662,12 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=177200125d"></script>
-<script src="map.js?v=177200125d"></script>
-<script src="ct-data.js?v=177200125d"></script>
-<script src="ct.js?v=177200125d"></script>
-<script src="ct-ui.js?v=177200125d"></script>
-<script src="td.js?v=177200125d"></script>
-<script src="shell.js?v=177200125d"></script>
+<script src="wrapped.js?v=333d093504"></script>
+<script src="map.js?v=333d093504"></script>
+<script src="ct-data.js?v=333d093504"></script>
+<script src="ct.js?v=333d093504"></script>
+<script src="ct-ui.js?v=333d093504"></script>
+<script src="td.js?v=333d093504"></script>
+<script src="shell.js?v=333d093504"></script>
 </body>
 </html>

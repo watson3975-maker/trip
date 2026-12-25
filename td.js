@@ -64,13 +64,13 @@
   }
   /* the second forecast service (MET Norway) in the same shape. off: minutes ahead of UTC at the place */
   function fromMet(j, off, lat, lon) {
-    var L = j.properties.timeseries, H = {}, o = { days: {}, d: {}, src: "MET Norway" }, i, k, iso, h;
+    var L = j.properties.timeseries, H = {}, o = { days: {}, d: {}, src: "MET Norway", lo: null }, i, k, iso, h;
     function code(s) { return !s ? null : /thunder/.test(s) ? 95 : /snow/.test(s) ? (/showers/.test(s) ? 85 : 73) : /sleet/.test(s) ? 67 : /rainshowers/.test(s) ? 80 : /heavyrain/.test(s) ? 65 : /lightrain/.test(s) ? 61 : /rain/.test(s) ? 63 : /^fog/.test(s) ? 45 : /^cloudy/.test(s) ? 3 : /^partly/.test(s) ? 2 : /^fair/.test(s) ? 1 : 0; }
     L.forEach(function (t) {
       var v = t.data.instant.details, n = t.data.next_1_hours || t.data.next_6_hours || {}, six = !t.data.next_1_hours, mm = (n.details || {}).precipitation_amount || 0, w = v.wind_speed * 3.6, T0 = v.air_temperature, app = T0 <= 10 && w > 5 ? 13.12 + .6215 * T0 - 11.37 * Math.pow(w, .16) + .3965 * T0 * Math.pow(w, .16) : T0;
       H[Math.round(Date.parse(t.time) / 36e5)] = [T0, app, w, null, v.wind_from_direction || 0, mm >= (six ? 3 : .8) ? 80 : mm >= (six ? .8 : .2) ? 60 : mm > 0 ? 35 : 5, code((n.summary || {}).symbol_code), v.cloud_area_fraction, null];
     });
-    k = Object.keys(H).map(Number).sort(function (a, b) { return a - b; }); if (!k.length) return null;
+    k = Object.keys(H).map(Number).sort(function (a, b) { return a - b; }); if (!k.length) return null; o.lo = [new Date((k[0] * 60 + off) * 6e4).toISOString().slice(0, 10), +new Date((k[0] * 60 + off) * 6e4).toISOString().slice(11, 13) * 60]; // it knows nothing about the hours before this one
     for (i = 0; i < k.length - 1; i++) for (h = k[i] + 1; h < k[i + 1]; h++) { var a = H[k[i]], b = H[k[i + 1]], f = (h - k[i]) / (k[i + 1] - k[i]); H[h] = a.map(function (x, q) { return x == null || b[q] == null ? x : q === 6 ? x : q === 4 ? x : x + (b[q] - x) * f; }); }
     Object.keys(H).forEach(function (q) { var m = +q * 60 + off, d = new Date(m * 6e4).toISOString(), y = d.slice(0, 10), x = H[q]; if (x[6] == null) x[6] = 2; (o.days[y] = o.days[y] || [])[+d.slice(11, 13)] = x.map(function (v) { return v == null ? null : Math.round(v * 10) / 10; }); });
     Object.keys(o.days).forEach(function (y) {
@@ -242,9 +242,6 @@
     { id: "wav", t: "night", n: "WAV Festival", at: "Green Point Track", l: "R&B in the open air with Ty Dolla $ign and Kwn", on: [["2027-01-02", "12:00", "23:00"]], c: "From R849", age: "18 and over",
       d: "A full day of R&B next to the stadium, with Ty Dolla $ign from Los Angeles and Kwn from London on the main stage.", tip: "The big names play in the evening. Bring your ID.",
       u: "https://wavglobal.howler.co.za/wavct", q: "Green Point Track, Cape Town", p: ["TyDolla, Wiz and Chevy of TaylorGang.jpg", "8e", "Carl Pocket", "CC BY-SA 2.0", "", 4402, 1.57] },
-    { id: "oliver", t: "culture", n: "Oliver!", at: "Artscape Opera House", l: "The big musical of the summer", on: [["2026-12-29", "19:30", "22:10"], ["2026-12-30", "19:30", "22:10"], ["2027-01-01", "19:30", "22:10"], ["2027-01-02", "19:30", "22:10"]], c: "R220 to R620",
-      d: "The London classic about the boy who asks for more, with a full cast and orchestra. It plays until 17 January.", tip: "Most evenings start at 19:30, but check the time of your day on the page.",
-      u: "https://www.artscape.co.za/event/oliver-cpt/", ul: "Dates and tickets", q: "Artscape Theatre Centre, Cape Town", p: ["Kirstenbosch Gardens Concert Stage-58.jpg", "59", "Lantus", "CC BY-SA 3.0", "x", 3520, 3.55], hide: 1 },
     { id: "simphiwe", t: "culture", n: "Simphiwe Dana at Kirstenbosch", at: "Kirstenbosch Garden", l: "The last sunset concert of the holidays", on: [["2027-01-03", "17:15", "19:00"]], c: "R260 to R370",
       d: "Simphiwe Dana and Selaelo Selota share the evening at the summer sunset concerts.", tip: "Gates open at 16:00. Bring a picnic and a warm layer.",
       u: "https://www.webtickets.co.za/", q: "Kirstenbosch National Botanical Garden, Cape Town", p: ["Kirstenbosch Concert Fans.jpg", "46", "EGilham", "CC BY-SA 4.0", "", 6000, 1.5] }
@@ -387,21 +384,22 @@
       function Y(a) { var hi = Math.max(34, (SG - TOP) * Math.min(1, Math.pow(sun[2] / 72, .36))); return a >= 0 ? SG - hi * Math.pow(Math.min(1, a / sun[2]), .62) : SG + Math.min(80, -a * 6); }
       var WM = 32; function WY(w) { return 50 - Math.min(1, w / WM) * 42; }
       var HX = [];
+      function low() { var w = wx(code); return w && w.lo && w.lo[0] === loc.iso ? Math.max(M.a, Math.min(w.lo[1], loc.m)) : M.a; }
       function shape() { // the lines that belong to one day and one width
-        var m, d = "", c = "", w = wx(code), day = w && w.days[loc.iso], x;
+        var m, lo = low(), d = "", c = "", w = wx(code), day = w && w.days[loc.iso], x;
         for (m = Math.max(M.a, sun[0] - 30); m <= Math.min(M.b, sun[1] + 30); m += 10) d += (d ? "L" : "M") + X(m).toFixed(1) + " " + Y(alt(m)).toFixed(1);
         e.arc.setAttribute("viewBox", "0 0 " + M.w + " " + GH); q.b.setAttribute("d", d); q.d.setAttribute("d", d);
         var g = id + "w", t = "", P = [];
         if (day) {
           var sm = day.map(function (h, i) { var a = day[i - 1] || h, b = day[i + 1] || h; return (a[2] + 2 * h[2] + b[2]) / 4; }); WM = 32; sm.forEach(function (v) { WM = Math.max(WM, v * 1.14); }); self.sm = function (k) { var i = Math.max(0, Math.min(22, Math.floor(k / 60))), f = Math.min(1, k / 60 - i); return sm[i] + (sm[i + 1] - sm[i]) * f; }; self.cu = function (k) { var i = Math.max(0, Math.min(22, Math.floor(k / 60))), f = Math.min(1, k / 60 - i); return sm[i] + (sm[i + 1] - sm[i]) * f * f * (3 - 2 * f); };
-          for (m = M.a; m <= M.b; m += 60) { P.push([X(m), WY(self.sm(m))]); }
+          for (m = lo; m <= M.b; m = Math.floor(m / 60) * 60 + 60) { P.push([X(m), WY(self.cu(m))]); }
           c = "M" + P[0][0].toFixed(1) + " " + P[0][1].toFixed(1); for (m = 1; m < P.length; m++) { var a = P[m - 1], b = P[m], mx = (a[0] + b[0]) / 2; c += "C" + mx.toFixed(1) + " " + a[1].toFixed(1) + " " + mx.toFixed(1) + " " + b[1].toFixed(1) + " " + b[0].toFixed(1) + " " + b[1].toFixed(1); }
         }
         HX = []; for (m = Math.ceil(M.a / 180) * 180; m < M.b - 30; m += 180) if (X(m) > 33) HX.push(m);
         t = HX.map(function (k) { return '<text x="' + X(k).toFixed(1) + '" y="70" data-m="' + k + '">' + T(k) + "</text>"; }).join("");
         e.curve.setAttribute("viewBox", "0 0 " + M.w + " 78");
         e.curve.innerHTML = '<defs><linearGradient id="' + g + '" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="' + WY(56).toFixed(1) + '" y2="' + WY(18).toFixed(1) + '"><stop offset="0" stop-color="#FF8D6B"/><stop offset=".45" stop-color="#FFC876"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="' + g + 'f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
-          (c ? '<path d="' + c + "L" + X(M.b).toFixed(1) + " 54L" + X(M.a).toFixed(1) + ' 54z" fill="url(#' + g + 'f)"/><path d="' + c + '" class="wa" stroke="url(#' + g + ')"/>' : '<text class="no" x="' + M.w / 2 + '" y="38">' + (navigator.onLine === false ? "No forecast without signal yet" : FAILED[code] ? "No forecast right now" : "The forecast is on its way") + "</text>") + t;
+          (c ? '<path d="' + c + "L" + X(M.b).toFixed(1) + " 54L" + X(lo).toFixed(1) + ' 54z" fill="url(#' + g + 'f)"/><path d="' + c + '" class="wa" stroke="url(#' + g + ')"/>' : '<text class="no" x="' + M.w / 2 + '" y="38">' + (navigator.onLine === false ? "No forecast without signal yet" : FAILED[code] ? "No forecast right now" : "The forecast is on its way") + "</text>") + t;
         self.tx = Array.prototype.slice.call(e.curve.querySelectorAll("text[data-m]"));
       }
       function text(n, v) { if (n._v !== v) { n._v = v; n.textContent = v; } }
@@ -476,7 +474,7 @@
       var P0 = null, goal = 0, hold = 0;
       function step() { raf = 0; if (!held) return; var d = goal - V.m; if (Math.abs(d) < .4) { if (V.m !== goal) paint(goal); return; } paint(V.m + d * .34); raf = requestAnimationFrame(step); }
       function start(ev) { if (held || !wx(code) || !wx(code).days[loc.iso]) return; held = true; clearTimeout(back.t); cancelAnimationFrame(back.r || 0); back.r = 0; self.el.classList.add("held"); try { self.el.setPointerCapture(P0.id); } catch (x) { /* gone */ } if (navigator.vibrate) try { navigator.vibrate(5); } catch (x) { /* ignore */ } to(ev || P0); }
-      function to(ev) { goal = Mn(ev.clientX - self.el.getBoundingClientRect().left); if (!raf) raf = requestAnimationFrame(step); }
+      function to(ev) { goal = Math.max(low(), Mn(ev.clientX - self.el.getBoundingClientRect().left)); if (!raf) raf = requestAnimationFrame(step); }
       function back() { // glide back to now
         var a = V.m, b = loc.m, t0 = 0; held = false; cancelAnimationFrame(raf); raf = 0; self.el.classList.remove("held"); if (CALM) { paint(b); return; }
         back.r = requestAnimationFrame(function f(t) { if (!t0) t0 = t; var k = Math.min(1, (t - t0) / 620), z = 1 - Math.pow(1 - k, 3.4); paint(a + (b - a) * z); back.r = k < 1 && !held ? requestAnimationFrame(f) : 0; });
@@ -562,7 +560,7 @@
     function evs(o) {
       var K = kit(), l = []; if (!K) return l;
       EV.forEach(function (e) {
-        if (e.hide) return; var p = e.place ? CT.P[e.place] : null;
+        var p = e.place ? CT.P[e.place] : null;
         for (var i = 0; i < e.on.length; i++) {
           var d = e.on[i], end = TD.hm(d[2]); if (d[0] < o.iso || d[0] === o.iso && end - 30 < o.m || K.days().indexOf(d[0]) < 0) continue;
           var lim = K.limitOf(d[0]); if (lim && (d[0] === "2026-12-31" || Math.min(end, TD.hm(d[1]) + 120) + 40 > lim.at)) continue;
