@@ -26,7 +26,7 @@ window.CTUI = function (A) {
 
   /* ---------- what is saved ---------- */
   var DB = A.lsGet("wt-ct", null) || {}; DB.days = DB.days || {}; DB.cfg = DB.cfg || {}; DB.dirty = DB.dirty || {};
-  var ST = S.ct = S.ct || { mode: "find", type: "all", day: null };
+  var ST = S.ct = S.ct || { type: "all", to: null }; // to: the day "Add a place" was tapped on, otherwise the app finds the day
   function save() { A.lsSet("wt-ct", DB); }
   function now() { return A.nowDate(); }
   function isoNow() { return A.toIso(A.today()); }
@@ -44,7 +44,6 @@ window.CTUI = function (A) {
   function active() { var s = stay(); return !!s && isoNow() <= s.to; }
   function curDay() {
     var l = days(); if (!l.length) return null;
-    if (ST.day && l.indexOf(ST.day) >= 0) return ST.day;
     var t = isoNow();
     // late in the evening the next day is the one to plan, unless today already has something
     if (l[0] === t && nowMin() >= 19 * 60 && !has(t) && l[1]) return l[1];
@@ -92,27 +91,38 @@ window.CTUI = function (A) {
     var old = l.map(function (x) { return [x[0], DB.days[x[0]] ? copy(DB.days[x[0]]) : { picks: [] }]; });
     l.forEach(function (x) { var d = copy(rec(x[0])); d.picks = d.picks || []; var keep = x[1](d); settle(x[0], d, keep); touch(x[0], d); });
     save(); push(); redraw();
-    if (msg) A.toast(msg, function () { old.forEach(function (o) { touch(o[0], copy(o[1])); }); save(); push(); redraw(); });
+    function back() { old.forEach(function (o) { touch(o[0], copy(o[1])); }); save(); push(); redraw(); }
+    if (msg) A.toast(msg, back); return back;
   }
   function dayWord(iso) { var t = isoNow(); return iso === t ? "today" : iso === A.toIso(A.addDays(A.today(), 1)) ? "tomorrow" : CT.dName(iso); }
   function dayShort(iso) { return WX3[A.pd(iso).getDay()] + " " + A.pd(iso).getDate(); }
   function late(d) { var x = soon(); if (x > 540) d.start = x; }
-  function add(id, iso) {
-    iso = iso || curDay(); var p = P[id], k = locked(iso);
-    buzz();
-    change([[iso, function (d) {
-      if (d.picks.indexOf(id) >= 0) return true;
-      if (!d.picks.length && iso === isoNow() && !d.start) late(d);
-      if (k || d.man) { d.order = CT.insert(d.order || d.picks, id, d, ctx(iso), k); d.picks.push(id); return true; }
-      d.picks.push(id); return false;
-    }]], S.sheet || ST.mode === "find" ? null : "Done: " + p.n + " is on " + dayWord(iso));
+  /* a day as people say it: Today, Tomorrow, Sun 27 Dec */
+  function dayN(iso) { var w = dayWord(iso); return w === "today" ? "Today" : w === "tomorrow" ? "Tomorrow" : WX3[A.pd(iso).getDay()] + " " + A.fds(iso); }
+  function dayP(iso) { var w = dayWord(iso); return w === "today" || w === "tomorrow" ? w : CT.dName(iso) + " " + A.fds(iso); } // in the middle of a sentence
+  function dayL(iso) { var w = dayWord(iso); return w === "today" ? "Today" : w === "tomorrow" ? "Tomorrow" : CT.dName(iso) + " " + A.fds(iso); }
+  function r15(m) { return Math.min(1290, Math.ceil(m / 15) * 15); }
+  function put1(d, id, iso) { // one place more on a day. Today only what is still ahead can move
+    if (d.picks.indexOf(id) >= 0) return true;
+    var k = locked(iso); if (iso === isoNow() && !k) { if (!d.picks.length) { d.start = 0; late(d); } else if ((d.start || 540) < nowMin()) d.start = r15(nowMin()); }
+    if (k || d.man) { d.order = CT.insert(d.order || d.picks, id, d, ctx(iso), k); d.picks.push(id); return true; }
+    d.picks.push(id); return false;
   }
-  function drop(id, iso) {
-    buzz();
-    change([[iso, function (d) { d.picks = d.picks.filter(function (x) { return x !== id; }); if (d.pins) delete d.pins[id]; if (d.order) d.order = d.order.filter(function (x) { return x !== id; }); return !!(d.man || locked(iso)); }]], S.sheet || ST.mode === "find" ? null : "Removed: " + P[id].n);
-  }
+  function out1(d, id, iso) { d.picks = d.picks.filter(function (x) { return x !== id; }); if (d.pins) delete d.pins[id]; if (d.order) d.order = d.order.filter(function (x) { return x !== id; }); return !!(d.man || locked(iso)); }
+  function add(id, iso, msg) { buzz(); return change([[iso, function (d) { return put1(d, id, iso); }]], msg); }
+  function drop(id, iso, msg) { buzz(); return change([[iso, function (d) { return out1(d, id, iso); }]], msg); }
+  function moveTo(id, from, to, msg) { buzz(); return change([[from, function (d) { return out1(d, id, from); }], [to, function (d) { return put1(d, id, to); }]], msg); }
   function buzz() { if (navigator.vibrate) try { navigator.vibrate(6); } catch (e) { /* ignore */ } }
   function dayOf(id) { return days().filter(function (iso) { return (rec(iso).picks || []).indexOf(id) >= 0; }); }
+  /* the best day for a place, out of all the days that are left. It takes a few thousandths of a second, so plus can answer at once */
+  function when(id) {
+    var t = isoNow(), l = days().map(function (x) {
+      var d = copy(rec(x)), k = locked(x), c = ctx(x); d.picks = (d.picks || []).filter(function (y) { return y !== id; }); if (d.order) d.order = d.order.filter(function (y) { return y !== id; });
+      if (x === t && !k) { d.start = Math.max(d.picks.length ? d.start || 540 : 540, d.picks.length ? r15(nowMin()) : soon()); }
+      return { date: x, day: d, ctx: c, from: d.picks.length ? k : 0 };
+    });
+    return CT.when(id, l);
+  }
 
   /* ---------- both phones ---------- */
   var pT = null, pBusy = false, lastPull = 0;
@@ -217,80 +227,60 @@ window.CTUI = function (A) {
   /* ---------- small parts ---------- */
   function tint(t) { return "--k:" + CT.types[t].c; }
   function meta(p) { return dur(p.m) + " · " + p.c.split(", ")[0]; }
-  function flag(p, iso, c) {
-    if (!iso) return null;
-    if (!CT.hours(p, iso)) return { k: "bad", t: p.on ? "Only " + CT.list(p.on.map(A.fds)) : "Closed " + (iso === isoNow() ? "today" : CT.dName(iso)) };
-    if (p.wmax) { var b = p.b.split("-").map(CT.hm), x = CT.wxSpan(c || ctx(iso), p, b[0], b[0] + p.m); if (x && x.w > p.wmax) return { k: "warn", t: "Too windy " + (iso === isoNow() ? "today" : CT.dName(iso)) }; }
-    return null;
-  }
   function anim(el, from, ms, ease) { if (CALM || !el.animate) return null; return el.animate([from, { opacity: 1, transform: "none" }], { duration: ms, easing: ease || SPRING, fill: "backwards" }); }
-  var CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches), SPRING = "cubic-bezier(.3,1.22,.42,1)", EASE = "cubic-bezier(.32,.72,0,1)";
+  var CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches), SPRING = "cubic-bezier(.3,1.22,.42,1)", EASE = "cubic-bezier(.32,.72,0,1)", SOFT = "cubic-bezier(.3,1.1,.4,1)";
   /* The page is made once and then only changed where something changed: a card that you add keeps its picture, its place and
      its scroll, and only its button, the day at the top and the bar at the bottom move. (2.53 drew the whole page again.) */
   var CARD = {}, ON = { v: -1, m: {} };
-  function onDays() { // which day has which place
-    if (ON.v === V) return ON.m; var m = {}; daysAll().forEach(function (iso) { (rec(iso).picks || []).forEach(function (id) { (m[id] = m[id] || []).push(iso); }); }); ON = { v: V, m: m }; return m;
+  function onDays() { // which place is on which day, from today on
+    if (ON.v === V && ON.t === isoNow()) return ON.m; var m = {}, t = isoNow(); daysAll().forEach(function (iso) { (rec(iso).picks || []).forEach(function (id) { var o = m[id] = m[id] || { on: null, was: null }; if (iso >= t) o.on = o.on || iso; else o.was = iso; }); }); ON = { v: V, t: t, m: m }; return m;
+  }
+  /* something to know before you choose: only on certain days, or closed all the time you are here */
+  function flag(p) {
+    if (ST.to && !CT.hours(p, ST.to)) return { k: "bad", t: "Closed " + (ST.to === isoNow() ? "today" : "that day") };
+    var l = days(), n = l.filter(function (x) { return CT.hours(p, x); }); if (!n.length) return { k: "bad", t: p.on ? "Already over" : "Closed while you are here" };
+    return p.on || n.length < 3 && l.length > 4 ? { k: "warn", t: "Only " + CT.list(n.map(function (x) { return x === isoNow() ? "today" : WX3[A.pd(x).getDay()] + " " + A.pd(x).getDate(); })) } : null;
   }
   function card(p, slot) {
     var key = slot + p.id, el = CARD[key]; if (el) return el;
-    var add1 = h("button", { type: "button", class: "ct-add", onclick: function (e) {
-      e.stopPropagation(); var iso = G.iso, on = (rec(iso).picks || []).indexOf(p.id) >= 0;
-      if (on) drop(p.id, iso); else { add(p.id, iso); fly(el); }
-    } }, ic("plus"), ic("check"));
+    var add1 = h("button", { type: "button", class: "ct-add", onclick: function (e) { e.stopPropagation(); plus(p.id, el); } }, ic("plus"), ic("check"));
     var m = h("p", { class: "ct-m" });
     el = A.clickable(h("article", { class: "ct-card" + (slot === "big" ? " big" : ""), style: tint(p.t), "data-id": p.id }, h("div", { class: "ct-cp" }, pic(p, slot), add1), h("h3", null, p.n), h("p", { class: "ct-l" }, p.l), m), function () { open(p.id); });
-    el._up = function (iso, c, m1) {
-      var l = m1[p.id] || [], on = l.indexOf(iso) >= 0, f = flag(p, iso, c), other = !f && !on && l[0], k = iso + on + (f ? f.t : "") + (other || "");
+    el._up = function (m1) {
+      var o = m1[p.id] || {}, f = o.on ? null : flag(p), k = (o.on || "") + (o.was || "") + (f ? f.t : "");
       if (el._k === k) return; el._k = k;
-      add1.classList.toggle("on", on); add1.setAttribute("aria-pressed", String(on)); add1.setAttribute("aria-label", (on ? "Remove " + p.n + " from " : "Add " + p.n + " to ") + CT.dName(iso));
+      add1.classList.toggle("on", !!o.on); add1.setAttribute("aria-pressed", String(!!o.on)); add1.setAttribute("aria-label", o.on ? "Take " + p.n + " off " + dayN(o.on) : "Add " + p.n + " to your days"); add1.hidden = !!f && f.k === "bad";
       el.classList.toggle("shut", !!f && f.k === "bad"); m.replaceChildren();
-      A.put(m, f ? [h("b", { class: f.k }, f.t), " · " + dur(p.m)] : on ? [h("b", { class: "ok" }, "On " + dayShort(iso)), " · " + dur(p.m)] : other ? [h("b", { class: "ok" }, "On " + dayShort(other)), " · " + dur(p.m)] : [meta(p)]);
+      A.put(m, o.on ? [h("b", { class: "ok" }, dayN(o.on)), " · " + dur(p.m)] : f ? [h("b", { class: f.k }, f.t), " · " + dur(p.m)] : o.was ? ["You were here on " + WX3[A.pd(o.was).getDay()] + " · " + dur(p.m)] : [meta(p)]);
     };
     return (CARD[key] = el);
   }
+  /* plus: the place goes to the day it fits best, and the bar at the bottom says which one and why. Plus again takes it off */
+  function plus(id, el) {
+    var on = onDays()[id], p = P[id];
+    if (on && on.on) { var was = on.on, bk = drop(id, was); say({ k: "off", id: id, t: "Taken off " + dayWord(was), s: p.n, undo: bk }); return; }
+    var l = when(id), b = l[0], u;
+    if (ST.to && days().indexOf(ST.to) >= 0) { b = l.filter(function (x) { return x.date === ST.to; })[0]; }
+    if (b.k === "closed") { say({ k: "no", id: id, t: p.n, s: ST.to ? "Closed " + (ST.to === isoNow() ? "today" : "on " + dayL(ST.to)) : "Closed on all your days here" }); buzz(); return; }
+    u = add(id, b.date); if (el) fly(el); tell(id, b, u);
+  }
+  function tell(id, b, u, moved) { say({ k: "on", id: id, iso: b.date, v: b.v, t: (moved ? "Moved to " : "Added to ") + dayP(b.date), s: timeOf(id, b) + b.why, undo: u, moved: moved }); }
+  function timeOf(id, b) { var v = res(b.date).r.stops.filter(function (x) { return x.id === id; })[0]; return v ? T(v.s) + ". " : ""; }
   function arrange(box, els) { // only when the order really changed
     var c = box.children; if (c.length === els.length && els.every(function (e, i) { return c[i] === e; })) return false;
     box.replaceChildren.apply(box, els); return true;
   }
   /* the picture you add flies down to the bar with your day */
   function fly(el) {
-    var t = G.tray, im = el.querySelector(".ct-img.on"); if (CALM || !im || !im.animate || !t || t.hidden) return;
-    var a = im.getBoundingClientRect(), z = t.querySelector(".ct-ths").getBoundingClientRect(); if (a.bottom < 0 || !a.width || !z.width) return;
+    var t = G.tray, im = el.querySelector(".ct-img.on"); if (CALM || !im || !im.animate || !t) return;
+    var a = im.getBoundingClientRect(), z = (t.querySelector(".ct-ths") || t.querySelector(".ct-ph") || t).getBoundingClientRect(); if (a.bottom < 0 || !a.width || !z.width) return;
     var g = h("img", { class: "ct-fly", alt: "", src: im.currentSrc || im.src, style: "left:" + a.left + "px;top:" + a.top + "px;width:" + a.width + "px;height:" + a.height + "px" }), s = 38 / a.height;
     document.body.appendChild(g);
     var w = g.animate([{ transform: "none", opacity: .95, borderRadius: "24px" }, { transform: "translate3d(" + (z.left + 19 - a.left - a.width / 2) + "px," + (z.top + 19 - a.top - a.height / 2) + "px,0) scale(" + s.toFixed(3) + ")", opacity: .2, borderRadius: "80px" }], { duration: 460, easing: "cubic-bezier(.4,.1,.2,1)" });
     w.onfinish = w.oncancel = function () { g.remove(); };
   }
 
-  /* ---------- the days: one strip for Cape Town and for every other planned day ---------- */
-  var SB = null;
-  function strip(iso) {
-    var L = A.stripDays(iso), l = L.l, key = l.map(function (d) { return d.date; }).join() + L.past + isoNow();
-    if (!SB) SB = { el: h("div", { class: "ct-days", role: "group", "aria-label": "Day" }), lens: h("i", { class: "ct-lens", "aria-hidden": "true" }), b: {} };
-    if (SB.key !== key) {
-      SB.key = key; SB.b = {}; SB.x = null; SB.el.replaceChildren();
-      A.put(SB.el, [SB.lens, L.past ? h("button", { type: "button", class: "ct-d old", "aria-label": A.plural(L.past, "past day", "past days") + ", show", onclick: function () { A.showPast(); } }, h("span", { class: "w" }, "Past"), h("span", { class: "n" }, ic("left")), h("span", { class: "c" }, A.plural(L.past, "day", "days"))) : null,
-        l.map(function (x) {
-          var dt = A.pd(x.date), c = h("span", { class: "c" }), b = h("button", { type: "button", class: "ct-d" + (x.date < isoNow() ? " gone" : ""), onclick: function () { if (SB.on !== x.date) A.pick(x.date); } }, h("span", { class: "w" }, x.date === isoNow() ? "Today" : WX3[dt.getDay()]), h("span", { class: "n" }, String(dt.getDate())), c);
-          SB.b[x.date] = { b: b, c: c, d: x }; return b;
-        })]);
-    }
-    l.forEach(function (x) {
-      var o = SB.b[x.date], on = x.date === iso, n = x.ct ? has(x.date) : 0, R = n ? res(x.date).R : null, k = on + "|" + n + (R ? R.v : ""); if (o.k === k) return; o.k = k;
-      o.b.setAttribute("aria-pressed", String(on)); o.b.classList.toggle("on", on); o.b.setAttribute("aria-label", CT.dName(x.date) + " " + CT.dLong(x.date) + ", " + x.city + (x.ct ? ", " + (n ? A.plural(n, "place", "places") : "nothing yet") : ""));
-      o.c.replaceChildren(); A.put(o.c, x.ct ? (n ? [h("i", { class: "ct-dot " + R.v }), String(n)] : [h("i", { class: "ct-dash" })]) : [x.city]);
-    });
-    SB.on = iso; lens(); return SB.el;
-  }
-  function lens() { // the drop of glass under the chosen day glides over; the strip brings that day to the middle
-    requestAnimationFrame(function () {
-      var o = SB.b[SB.on]; if (!o || !SB.el.isConnected) return; var x = o.b.offsetLeft, w = o.b.offsetWidth; if (!w) return;
-      if (SB.x !== x || SB.w !== w) { var first = SB.x == null; if (first) SB.lens.style.transition = "none"; SB.lens.style.width = w + "px"; SB.lens.style.transform = "translate3d(" + x + "px,0,0)"; if (first) { void SB.lens.offsetWidth; SB.lens.style.transition = ""; } SB.x = x; SB.w = w;
-        var q = SB.el.querySelector(".old"), to = Math.max(q ? q.offsetWidth + 8 : 0, x - (SB.el.clientWidth - w) / 2); /* the past days wait just off the left edge */ if (first || CALM) SB.el.scrollLeft = to; else SB.el.scrollTo({ left: to, behavior: "smooth" }); }
-    });
-  }
-
-  /* ---------- Explore: ready made days on an empty day, and every place by type ---------- */
+  /* ---------- the first page: what do you feel like? Every place by type ---------- */
   var FEEL = [["all", "Everything", null], ["free", "Free", function (p) { return p.lv === 0; }], ["calm", "Out of the wind", function (p) { return p.shelter || p.in; }], ["in", "Indoors", function (p) { return p.in; }],
     ["short", "Under 90 minutes", function (p) { return p.m <= 90; }], ["easy", "Good value", function (p) { return p.lv <= 1; }]];
   var F = null;
@@ -302,7 +292,7 @@ window.CTUI = function (A) {
     var ln = h("i", { class: "ct-lens", "aria-hidden": "true" }), dg = h("i"), drop = h("i", { class: "ct-drop", "aria-hidden": "true" }, dg), btns = opts.map(function (t) {
       return h("button", { type: "button", class: "ct-ty", "data-v": t[0], style: t[3] ? "--k:" + t[3] : null, onclick: function () { pick(t[0]); } }, t[2] ? ic(t[2]) : null, h("span", null, t[1]));
     });
-    var row = h("div", { class: "ct-tys", role: "group", "aria-label": label }, ln, btns), el = h("div", { class: "ct-bar " + cls, "data-noswipe": "" }, h("i", { class: "ct-pane-g", "aria-hidden": "true" }), drop, row), val = null, at = null, g = null, raf = 0, rolled = 0, eat = 0;
+    var row = h("div", { class: "ct-tys", role: "group", "aria-label": label }, ln, btns), el = h("div", { class: "ct-bar " + cls, "data-noswipe": "" }, drop, row), val = null, at = null, g = null, raf = 0, rolled = 0, eat = 0;
     function press(v) { btns.forEach(function (b) { var y = String(b.getAttribute("data-v") === v); if (b.getAttribute("aria-pressed") !== y) b.setAttribute("aria-pressed", y); }); }
     function btn(v) { return btns.filter(function (b) { return b.getAttribute("data-v") === v; })[0]; }
     function tint(e, b) { e.style.setProperty("--k", b.style.getPropertyValue("--k") || "var(--ink)"); }
@@ -360,19 +350,30 @@ window.CTUI = function (A) {
     return el;
   }
   function typeBar() { return slideBar("ct-types", "Type", [["all", "All", "grid", null]].concat(D.types.map(function (t) { return [t[0], t[1].split(" and ")[0], t[2], t[3]]; })), setType); }
+  function feelBar() { return slideBar("ct-feel", "Filter", FEEL.map(function (f) { return [f[0], f[1]]; }), setFeel); }
   function setType(id) {
-    if (ST.type === id) return; ST.type = id; if (id === "all") ST.feel = "all"; buzz(); draw(G.iso);
-    // the results start right under the bar, however far down you were
-    var y = barAt() + window.scrollY - topH() - 2, up = window.scrollY > y; if (up || id !== "all") window.scrollTo({ top: Math.max(0, y), behavior: up || CALM ? "auto" : "smooth" });
-    anim(F.out, { opacity: 0, transform: "translate3d(0,14px,0)" }, 320, EASE);
+    if (ST.type === id) { toTop(true); return; }
+    var l = ["all"].concat(D.types.map(function (t) { return t[0]; })), dir = l.indexOf(id) > l.indexOf(ST.type) ? 1 : -1;
+    ST.type = id; if (id !== "all" && !listOf(id).length) ST.feel = "all"; MSG = null; buzz(); draw(); toTop();
+    anim(F.out, { opacity: 0, transform: "translate3d(" + dir * 30 + "px,0,0)" }, 340, EASE);
   }
-  function barAt() { return F.out.getBoundingClientRect().top - 18 - F.bar.offsetHeight; } // where the bar of types stands when nothing holds it
+  function setFeel(v) { if ((ST.feel || "all") === v) return; ST.feel = v; draw(); toTop(); anim(F.out, { opacity: .1, transform: "none" }, 260, "ease"); }
+  /* the results always start right under the two rows, however far down you were */
+  function pinY() { return F.out.getBoundingClientRect().top + window.scrollY - F.panel.offsetHeight - 16 - topH() - 4; }
+  function toTop(soft) { var y = Math.max(0, pinY()); if (window.scrollY > y) window.scrollTo({ top: y, behavior: soft && !CALM ? "smooth" : "auto" }); slim(false); }
+  function slim(on) { if (F.thin !== on) { F.thin = on; F.panel.classList.toggle("slim", on); } }
   function topH() { var t = A.$("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
-  function feelBar() { return slideBar("ct-feel", "Filter", FEEL.map(function (f) { return [f[0], f[1]]; }), function (v) { if ((ST.feel || "all") === v) return; ST.feel = v; draw(G.iso); anim(F.out, { opacity: .2, transform: "none" }, 240, "ease"); }); }
-  function listOf(t, iso) {
+  /* scrolling down folds the filters away, so only the types stay. A little scroll up brings them back */
+  function onScroll() {
+    if (!F || !F.panel.isConnected) return; var y = window.scrollY, p = y - pinY(), d = y - (F.sy || 0); F.sy = y;
+    var pin = p > -4; if (pin !== F.pin) { F.pin = pin; F.panel.classList.toggle("pin", pin); }
+    F.go = d > 0 === F.go > 0 ? (F.go || 0) + d : d;
+    if (MSG && Math.abs(y - (MSG.y == null ? (MSG.y = y) : MSG.y)) > 260) { MSG = null; tray(); } // you moved on
+    if (p < 30) slim(false); else if (F.go > 20) slim(true); else if (F.go < -30) slim(false);
+  }
+  function listOf(t) {
     var f = FEEL.filter(function (x) { return x[0] === (ST.feel || "all"); })[0][2];
-    var l = D.places.filter(function (p) { return p.t === t && (!f || f(p)); });
-    return l.map(function (p, i) { return [CT.hours(p, iso) ? 0 : 1, i, p]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+    return D.places.filter(function (p) { return p.t === t && (!f || f(p)); }).map(function (p, i) { var q = flag(p); return [q && q.k === "bad" ? 1 : 0, i, p]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
   }
   /* a ready made day, fitted to a date (closed places swapped, cut to the time there is). Worked out once per day and forecast */
   var TC = {};
@@ -398,99 +399,112 @@ window.CTUI = function (A) {
   }
   /* a big picture with its words on a pane of glass. The glass holds a blurred copy of the same picture, drawn once, so it costs nothing while you scroll */
   var HC = {};
-  function heroCard(o, iso) {
-    var t = o.t, R = o.x.R, p = P[t[3]], c = HC[t[0]];
+  function heroCard(o, iso, slot) {
+    var t = o.t, R = o.x.R, p = P[t[3]], c = HC[slot + t[0]];
     if (!c) {
-      c = HC[t[0]] = A.clickable(h("article", { class: "ct-hc", style: tint(p.t) }, pic(p, "hero", "ct-wide"), h("div", { class: "ct-gl" }, copyOf(p, "hero"), h("div", { class: "ct-gt" }, h("h3", null, t[1]), h("p", { class: "ct-l" }), h("p", { class: "ct-m" })))), function () { openTheme(t[0], G.iso); });
+      c = HC[slot + t[0]] = A.clickable(h("article", { class: "ct-hc", style: tint(p.t) }, pic(p, slot, "ct-wide"), h("div", { class: "ct-gl" }, copyOf(p, slot), h("div", { class: "ct-gt" }, h("h3", null, t[1]), h("p", { class: "ct-l" }), h("p", { class: "ct-m" })))), function () { openTheme(t[0], c._iso); });
     }
-    var st = o.x.r.stops, l = !t[5] ? t[2] : st.length === 1 ? st[0].p.l : CT.list(st.map(function (v) { return v.p.n; })), m = R.v === "good" ? "Fits " + (iso === isoNow() ? "today" : CT.dName(iso)) + " well" : R.v === "bad" ? "Not good on " + CT.dName(iso) : "Fits, with one catch", n = A.plural(o.x.r.stops.length, "stop", "stops") + ", back " + T(o.x.r.back), k = l + m + n;
+    c._iso = iso; var st = o.x.r.stops, w = dayWord(iso), l = !t[5] ? t[2] : st.length === 1 ? st[0].p.l : CT.list(st.map(function (v) { return v.p.n; })), m = R.v === "bad" ? "Not good " + (w === "today" || w === "tomorrow" ? w : "on " + w) : slot === "hero" ? "Good for " + (w === "today" || w === "tomorrow" ? w : dayN(iso)) : R.v === "good" ? "Fits well" : "Fits, with one catch", n = A.plural(o.x.r.stops.length, "stop", "stops") + (slot === "hero" ? "" : ", back " + T(o.x.r.back)), k = l + m + n;
     if (c._k !== k) { c._k = k; c.querySelector(".ct-l").textContent = l; var q = c.querySelector(".ct-m"); q.replaceChildren(); A.put(q, [h("i", { class: "ct-dot " + R.v }), h("b", null, m), h("span", null, n)]); }
     return c;
+  }
+  /* on the first page a ready made day names the first free day it is good for */
+  function freeDays() {
+    var l = days().filter(function (x) { return !has(x); }); if (!l.length) l = days();
+    return D.themes.map(function (t, i) {
+      var b = null; for (var j = 0; j < l.length; j++) { var x = themeDay(t, l[(i + j) % l.length]), v = { bad: 0, warn: 1, ok: 2, good: 3 }[x.R.v], day = l[(i + j) % l.length]; if (day === isoNow() && ctx(day).start >= 720) continue; if (!b || v > b.v) b = { t: t, x: x, v: v, iso: day }; if (v === 3) break; }
+      return b;
+    }).filter(function (b) { return b && b.v > 1; });
   }
   function copyOf(p, slot) { // the same picture once more, out of focus, as soon as the sharp one is there
     var g = h("img", { class: "ct-blur", alt: "", "aria-hidden": "true", decoding: "async" }), im = KEPT[slot + ":" + p.id].querySelector("img");
     im._then = function () { g.src = im.src; g.classList.add("on"); }; if (im._ok) im._then(); return g;
   }
-  function daysRail(l, iso, cls) { return h("div", { class: "ct-pager" + (cls || "") }, l.map(function (o) { return heroCard(o, iso); })); }
+  function daysRail(l, iso, slot, cls) { return h("div", { class: "ct-pager" + (cls || "") }, l.map(function (o) { return heroCard(o, iso || o.iso, slot); })); }
   function findEl() {
     if (F) return F;
-    F = { top: h("section", { class: "ct-open" }), bar: typeBar(), feel: feelBar(), out: h("div"), all: h("div", { class: "ct-in" }), one: h("div", { class: "ct-in ct-one" }), S: {}, n: 3, q: [] };
-    D.types.forEach(function (t) {
+    F = { bar: typeBar(), feel: feelBar(), out: h("div", { class: "ct-out" }), all: h("div", { class: "ct-in" }), one: h("div", { class: "ct-in ct-one" }), S: {}, n: 3, q: [] };
+    F.panel = h("div", { class: "ct-panel" }, h("i", { class: "ct-pane-g", "aria-hidden": "true" }), F.bar, F.feel);
+    F.rail = h("section", { class: "ct-sec", hidden: true });
+    D.types.forEach(function (t, i) {
       var x = F.S[t[0]] = { n: h("button", { type: "button", class: "ct-all", onclick: function () { setType(t[0]); } }), rail: h("div", { class: "ct-rail" }) };
-      x.el = h("section", { class: "ct-sec", hidden: true }, h("div", { class: "ct-sh" }, h("h2", null, t[1]), x.n), x.rail); F.all.appendChild(x.el);
+      x.el = h("section", { class: "ct-sec", hidden: true }, h("div", { class: "ct-sh" }, h("h2", null, t[1]), x.n), x.rail); F.all.appendChild(x.el); if (i === 2) F.all.appendChild(F.rail);
     });
     if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target._near = e.isIntersecting; }); }, { rootMargin: "500px 0px" }); D.types.forEach(function (t) { io.observe(F.S[t[0]].el); }); }
-    F.end = h("section", { class: "ct-sec", hidden: true }); F.all.appendChild(F.end); F.all.appendChild(h("p", { class: "gf" }, "Hours checked on " + D.checked + ". Prices are rounded and can change."));
+    F.empty = h("p", { class: "ct-none", hidden: true }, "Nothing here with this filter."); F.all.appendChild(F.empty);
+    F.all.appendChild(h("p", { class: "gf" }, "Hours checked on " + D.checked + ". Prices are rounded and can change."));
     F.oneH = h("h2"); F.oneN = h("span", { class: "ct-n" }); F.big = h("div", { class: "ct-big" }); F.none = h("p", { class: "ct-none" }, "Nothing here with this filter.");
-    A.put(F.one, [F.feel, h("div", { class: "ct-sh" }, F.oneH, F.oneN), F.big, F.none]);
-    F.el = h("div", { class: "ct-find" }, F.top, F.bar, F.out);
+    A.put(F.one, [h("div", { class: "ct-sh" }, F.oneH, F.oneN), F.big, F.none]);
     return F;
   }
-  function fillSec(t, iso, c, m) { var x = F.S[t[0]], l = listOf(t[0], iso); x.el.hidden = !l.length; x.n.textContent = "All " + l.length; arrange(x.rail, l.map(function (p) { var e = card(p, "card"); e._up(iso, c, m); return e; })); }
+  function fillSec(t, m) { var x = F.S[t[0]], l = listOf(t[0]); x.el.hidden = !l.length; x.n.textContent = "All " + l.length; arrange(x.rail, l.map(function (p) { var e = card(p, "card"); e._up(m); return e; })); }
   function later(fn) { if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 400 }); else setTimeout(fn, 24); }
   /* the rows you see are drawn at once, the ones further down follow one by one while nothing else happens, so no tap waits for them */
   function cut() { F.n = 3; D.types.forEach(function (t, i) { var e = F.S[t[0]].el; if (i >= 3) e.hidden = true; else e._near = true; }); }
   function bites() {
-    if (F.busy) return; F.busy = true;
+    later(readyRail); if (F.busy) return; F.busy = true;
     later(function more() {
       var t = F.q.shift() || D.types[F.n]; if (!t || ST.type !== "all" && F.out.firstChild !== F.all) { F.busy = false; return; }
-      if (t === D.types[F.n]) F.n++; fillSec(t, G.iso, ctx(G.iso), onDays()); later(more);
+      if (t === D.types[F.n]) F.n++; fillSec(t, onDays()); later(more);
     });
   }
-  function explore(iso, fresh) {
-    findEl(); var c = ctx(iso), m = onDays();
-    // on an empty day ready made days come first. This is decided when you come to the day, so nothing jumps while you add places
-    if (fresh || F.day !== iso) {
-      F.day = iso; F.empty = !has(iso); F.top.replaceChildren(); F.end.replaceChildren(); F.end.hidden = true; var l = themesFor(iso);
-      if (F.empty) A.put(F.top, [h("div", { class: "ct-sh" }, h("h2", null, (iso === isoNow() ? (c.start >= 900 ? "This evening is" : "Today is") : CT.dName(iso) + " is") + " still open")), l.length ? daysRail(l, iso) : h("p", { class: "ct-none l" }, "No ready made day fits any more. Single places still do."), h("h2", { class: "ct-feelh" }, "What do you feel like?")]);
-      else if (l.length) { F.end.hidden = false; A.put(F.end, [h("div", { class: "ct-sh" }, h("h2", null, "Ready made days")), daysRail(l, iso, " low")]); }
-      F.top.hidden = !F.empty;
-    }
-    F.bar._up(ST.type);
+  /* whole days, ready made: they come after the first rows, for when you don't want to choose yourself */
+  function readyRail() {
+    if (!onPage()) return; var off = (ST.feel || "all") !== "all" || !!ST.to, k = off ? "" : V + "|" + isoNow() + (WX ? WX.at : 0); if (F.rk === k) return; F.rk = k;
+    if (off) { F.rail.hidden = true; return; }
+    var l = freeDays(); F.rail.hidden = !l.length; if (!l.length) return;
+    var x = daysRail(l, null, "hero", " low"), old = F.rail.querySelector(".ct-pager"); if (old && arrange(old, Array.prototype.slice.call(x.children)) === false) return; if (old) return;
+    F.rail.replaceChildren(); A.put(F.rail, [h("div", { class: "ct-sh" }, h("h2", null, "Or a whole day, ready made")), x]);
+  }
+  function explore() {
+    findEl(); var m = onDays();
+    F.bar._up(ST.type); F.feel._up(ST.feel || "all");
     if (ST.type === "all") {
-      if (F.out.firstChild !== F.all || !F.el.isConnected) cut();
+      if (F.out.firstChild !== F.all) cut();
       if (F.out.firstChild !== F.all) F.out.replaceChildren(F.all);
-      F.q = []; D.types.forEach(function (t, i) { if (i < F.n) { if (F.S[t[0]].el._near !== false) fillSec(t, iso, c, m); else F.q.push(t); } }); bites();
+      F.q = []; D.types.forEach(function (t, i) { if (i < F.n) { if (F.S[t[0]].el._near !== false) fillSec(t, m); else F.q.push(t); } }); bites();
+      F.empty.hidden = D.types.some(function (t) { return listOf(t[0]).length; });
     } else {
       if (F.out.firstChild !== F.one) F.out.replaceChildren(F.one);
-      var k = listOf(ST.type, iso), ty = CT.types[ST.type]; F.feel._up(ST.feel || "all"); F.oneH.textContent = ty.n; F.oneN.textContent = String(k.length); F.none.hidden = !!k.length;
-      arrange(F.big, k.map(function (p) { var e = card(p, "big"); e._up(iso, c, m); return e; }));
+      var k = listOf(ST.type), ty = CT.types[ST.type]; F.oneH.textContent = ty.n; F.oneN.textContent = String(k.length); F.none.hidden = !!k.length;
+      arrange(F.big, k.map(function (p) { var e = card(p, "big"); e._up(m); return e; }));
     }
-    return F.el;
   }
-  /* what you have picked so far, always one tap away */
-  function tray(iso) {
-    var t = G.tray, n = ST.mode === "find" ? has(iso) : 0;
-    if (!n) { if (!t.hidden && !t._out) { if (CALM || !t.animate) t.hidden = true; else { t._out = t.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translate3d(0,26px,0) scale(.96)" }], { duration: 200, easing: "ease-in" }); t._out.onfinish = function () { t.hidden = true; t._out = null; }; } } return; }
-    if (t._out) { t._out.onfinish = null; t._out.cancel(); t._out = null; }
-    var x = res(iso), d = rec(iso), was = t.hidden, last = (d.picks || []).slice(-3), k = iso + last.join() + n + x.R.t; t.hidden = false;
-    if (t._k !== k) {
-      var more = t._n && n > t._n; t._k = k; t._n = n; var ths = t.children[0], tx = t.children[1];
-      arrange(ths, last.map(function (id) { return pic(P[id], "tray", "tr"); })); tx.replaceChildren();
-      A.put(tx, [h("b", null, (iso === isoNow() ? "Today" : CT.dName(iso)) + ", " + A.plural(n, "place", "places")), h("small", null, h("i", { class: "ct-dot " + x.R.v }), x.R.t)]);
-      if (more && !was && ths.lastChild) anim(ths.lastChild, { opacity: 1, transform: "scale(.4)" }, 520);
-    }
-    if (was) anim(t, { opacity: 0, transform: "translate3d(0,40px,0) scale(.94)" }, 480);
+  /* the bar at the bottom. Usually it is the way to your days. After plus it says for a few seconds where the place went and why, and one tap changes that */
+  var MSG = null, mT = null;
+  function say(o) { clearTimeout(mT); MSG = o; if (!onPage()) return; tray(); mT = setTimeout(function () { if (MSG === o) { MSG = null; tray(); } }, o.k === "on" ? 9000 : 5000); }
+  function onPage() { return !!(G.el && G.el.isConnected); }
+  function counts() { var n = 0, d = 0, ids = []; days().forEach(function (x) { var k = has(x); if (k) { n += k; d++; ids = ids.concat(rec(x).picks); } }); return { n: n, d: d, ids: ids }; }
+  function sayBtn(t, i, fn) { return h("button", { type: "button", class: "ct-sb1", onclick: function (e) { e.stopPropagation(); fn(); } }, ic(i), t); }
+  function tray() {
+    var t = G.tray; if (!t) return; var c = counts(), m = MSG, k = m ? "m" + m.k + m.id + m.t + m.s : ST.to ? "to" + ST.to + has(ST.to) : c.n ? "c" + c.n + "/" + c.d + c.ids.slice(-3).join() : "hint"; if (t._k === k) return;
+    var kids, cls, fn, was = t._k, h0 = t.offsetHeight; t._k = k;
+    if (m && m.k === "on") {
+      cls = "say"; fn = function () { dayOpen(m.iso); };
+      kids = [h("div", { class: "ct-sr" }, pic(P[m.id], "say", "tr"), h("div", { class: "ct-tt" }, h("b", null, m.v === "good" ? null : h("i", { class: "ct-dot " + (m.v === "no" ? "bad" : "warn") }), m.t), h("small", null, m.s)), ic("right")),
+        h("div", { class: "ct-sq" }, sayBtn("Undo", "undo", function () { MSG = null; m.undo(); tray(); }), sayBtn("Other day", "calendar", function () { S.sheet = { t: "ct", id: m.id, mv: m.iso, day: m.iso }; A.showSheet(); }))];
+    } else if (m) { cls = "row"; kids = [pic(P[m.id], "say", "tr"), h("div", { class: "ct-tt" }, h("b", null, m.t), h("small", null, m.s)), m.undo ? sayBtn("Undo", "undo", function () { MSG = null; m.undo(); tray(); }) : null]; }
+    else if (ST.to) { cls = "row"; fn = function () { dayOpen(ST.to, true); }; kids = [h("span", { class: "ct-ti" }, ic("calendar")), h("div", { class: "ct-tt" }, h("b", null, "Adding to " + dayP(ST.to)), h("small", null, has(ST.to) ? A.plural(has(ST.to), "place", "places") + ", tap to see the day" : "Tap plus on a place")), ic("right")]; }
+    else if (c.n) { cls = "row"; fn = function () { A.go("days"); }; kids = [h("span", { class: "ct-ths" }, c.ids.slice(-3).map(function (id) { return pic(P[id], "tray", "tr"); })), h("div", { class: "ct-tt" }, h("b", null, "My days"), h("small", null, A.plural(c.n, "place", "places") + " on " + A.plural(c.d, "day", "days"))), ic("right")]; }
+    else { cls = "row hint"; kids = [h("span", { class: "ct-ti" }, ic("plus")), h("div", { class: "ct-tt" }, h("b", null, "Tap plus on a place"), h("small", null, "It goes on the day it fits best"))]; }
+    var box = h("div", { class: "ct-tb " + cls }, kids); t._fn = fn || null; t.classList.toggle("tap", !!fn); t.setAttribute("aria-label", fn ? "" : "Message"); if (!fn) t.removeAttribute("role"); else t.setAttribute("role", "button"); t.replaceChildren(box);
+    if (!was || CALM || !t.animate || !t.isConnected) return; var h1 = t.offsetHeight;
+    if (Math.abs(h1 - h0) > 2) t.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 460, easing: SOFT });
+    anim(box, { opacity: 0, transform: "translate3d(0,8px,0)" }, 300, EASE);
   }
 
   /* ---------- one place ---------- */
-  function open(id, iso) { S.sheet = { t: "ct", id: id, day: iso || curDay() }; A.showSheet(); }
+  function open(id, iso) { S.sheet = { t: "ct", id: id, day: iso || null }; A.showSheet(); }
   function fact(icn, a, b) { return b ? h("div", { class: "ct-f" }, ic(icn), h("span", null, h("small", null, a), h("b", null, b))) : null; }
   function mapsUrl(p) { return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent((p.gn || p.n) + ", Cape Town") + (p.g ? "&destination_place_id=" + encodeURIComponent(p.g) : "") + "&travelmode=driving"; }
   function hoursLine(p, iso) { var t = CT.hoursText(p, iso); return !t ? "Closed" : /^06:00 to 2\d:\d\d$/.test(t) && !p.x ? "Open all day" : t; }
-  var FIT = { good: "ok", ok: "warn", no: "bad" };
   function placeSheet() {
-    var q = S.sheet, p = P[q.id], iso = q.day; if (!p) return [];
+    var q = S.sheet, p = P[q.id], iso = q.day; if (!p) return []; if (!iso) iso = (onDays()[p.id] || {}).on || ST.to || when(p.id)[0].date;
     var ty = CT.types[p.t], b = p.b.split("-");
     var shots = h("div", { class: "ct-hero" }, pic(p, "wide", "ct-wide"));
     var cap = h("p", { class: "ct-cred" }, p.p[4] === "x" ? "Example picture, not from here. " : p.p[4] === "n" ? "Picture from close by. " : "", CT.credit(p));
     var out = [shots, cap, h("div", { class: "ct-hd", style: tint(p.t) }, h("p", { class: "k" }, ic(ty.ic), ty.n + " · " + D.areas[p.a]), h("h2", null, p.n), h("p", { class: "ln" }, p.l + "."))];
-    // which day: each day says when it would fit, or why not
-    var row = h("div", { class: "ct-fit" }, days().map(function (x) {
-      return h("button", { type: "button", class: "ct-fd", "data-d": x, onclick: function () { q.day = x; if ((rec(x).picks || []).indexOf(p.id) >= 0) drop(p.id, x); else add(p.id, x); } }, h("b", null, x === isoNow() ? "Today" : dayShort(x)), h("small", null, "\u00a0"));
-    })), hd = h("h3", null, "");
-    SH = { id: p.id, row: row, hd: hd }; sheetUp(); out.push(h("section", { class: "ct-blk" }, hd, row));
-    setTimeout(function () { var o = row.querySelector('[data-d="' + iso + '"]'); if (o && o.offsetLeft > row.clientWidth - 110) row.scrollLeft = o.offsetLeft - 16; }, 30);
+    SH = { id: p.id, day: q.day, box: h("section", { class: "ct-blk ct-when" }), all: false }; sheetUp(); out.push(SH.box);
     out.push(h("p", { class: "ct-d1" }, p.d));
     out.push(h("div", { class: "ct-fs" }, fact("clock", "Time there", dur(p.m)), fact("tag", "Cost", p.c), fact("star", "Best time to start", b[0] === b[1] ? b[0] : b[0] + " to " + b[1]), fact("calendar", "Open " + (iso === isoNow() ? "today" : CT.dName(iso)), hoursLine(p, iso)), p.gn && p.g && p.gn.indexOf(p.n) < 0 ? fact("pin", "In Uber, search for", p.gn) : null));
     out.push(h("div", { class: "ct-tip" }, h("h3", null, "Good to know"), h("p", null, p.tip), p.bk ? h("p", null, h("b", null, p.bk + ".")) : null, typeof p.crime === "string" ? h("p", null, p.crime) : null));
@@ -502,40 +516,46 @@ window.CTUI = function (A) {
     if (p.u) out.push(h("a", { class: "gu-btn alt", href: p.u, target: "_blank", rel: "noopener" }, ic("out"), p.bk ? "Website and booking" : "Website"));
     var nb = D.places.filter(function (x) { return x.id !== p.id && CT.hours(x, iso); }).map(function (x) { return [CT.leg(p, x, 720), x]; }).filter(function (x) { return x[0].min <= 15; }).sort(function (a, b) { return (a[1].t === p.t) - (b[1].t === p.t) || a[0].min - b[0].min || (a[1].id < b[1].id ? -1 : 1); }).slice(0, 8);
     if (nb.length) out.push(h("section", { class: "ct-blk" }, h("h3", null, "Close by"), h("div", { class: "ct-rail sm" }, nb.map(function (x) {
-      return A.clickable(h("article", { class: "ct-card sm", style: tint(x[1].t) }, h("div", { class: "ct-cp" }, pic(x[1], "near")), h("h3", null, x[1].n), h("p", { class: "ct-m" }, h("span", null, x[0].min < 1 ? "Right here" : x[0].min + " min " + (x[0].mode === "walk" ? "on foot" : "by car")))), function () { S.sheet = { t: "ct", id: x[1].id, day: iso }; A.drawSheet(); A.$("#sheet").scrollTop = 0; });
+      return A.clickable(h("article", { class: "ct-card sm", style: tint(x[1].t) }, h("div", { class: "ct-cp" }, pic(x[1], "near")), h("h3", null, x[1].n), h("p", { class: "ct-m" }, h("span", null, x[0].min < 1 ? "Right here" : x[0].min + " min " + (x[0].mode === "walk" ? "on foot" : "by car")))), function () { S.sheet = { t: "ct", id: x[1].id, day: q.day || (onDays()[p.id] || {}).on || null }; A.drawSheet(); A.$("#sheet").scrollTop = 0; });
     }))));
     if (p.p[4]) moreShots(p, shots, cap);
     return page(out);
   }
   function page(l) { A.guCss(); return [A.put(h("div", { class: "ct-pg" }), l.filter(Boolean))]; }
-  /* you tapped a day in the open place: the row says so in place, the page around it stays still */
+  /* in the open place: the day it fits best, or the day it is on. "Other day" shows them all, each with its time and the reason */
   var SH = null;
   function sheetUp() {
-    if (!SH) return; var p = P[SH.id], iso = S.sheet && S.sheet.day || curDay(), on = (rec(iso).picks || []).indexOf(p.id) >= 0, v = on ? res(iso).r.stops.filter(function (x) { return x.id === p.id; })[0] : null;
-    SH.hd.textContent = on ? (v ? CT.dName(iso) + ", " + T(v.s) + " to " + T(v.e) : "On " + CT.dName(iso) + ", but it doesn't fit") : "Tap a day to add it";
-    Array.prototype.forEach.call(SH.row.children, function (b) {
-      var x = b.getAttribute("data-d"), here = (rec(x).picks || []).indexOf(p.id) >= 0; b.setAttribute("aria-pressed", String(here)); b.className = "ct-fd" + (here ? " on" : b._f || ""); b.lastChild.textContent = here ? "Added" : b._t || "\u00a0";
-    });
-    var row = SH.row; clearTimeout(SH.t); SH.t = setTimeout(function () { fillFit(row, p); }, 60);
+    if (!SH) return; var q = SH, p = P[q.id], on = (onDays()[p.id] || {}).on, l = !on || q.all ? when(p.id) : [], want = ST.to || q.day, b = l.filter(function (x) { return x.date === want && (ST.to || x.v !== "no"); })[0] || l[0], // opened from a day, it offers that day
+       shut = !on && b && b.k === "closed", kids = [], box = q.box;
+    function other() { return h("button", { type: "button", class: "ct-wb", "aria-expanded": String(q.all), onclick: function () { q.all = !q.all; sheetUp(); if (q.all) anim(box.querySelector(".ct-dl"), { opacity: 0, transform: "translate3d(0,-8px,0)" }, 300, EASE); } }, ic("calendar"), "Other day"); }
+    if (on) {
+      var x = res(on), v = x.r.stops.filter(function (y) { return y.id === p.id; })[0], w = x.R.issues.filter(function (y) { return y.lv !== "info" && y.ids.indexOf(p.id) >= 0; })[0];
+      kids = [h("div", { class: "ct-w1" }, h("i", { class: "ct-wc" }, ic("check")), h("div", null, h("b", null, dayL(on)), h("small", null, v ? T(v.s) + " to " + T(v.e) + (w ? ". " + (SHORT[w.k] || w.t) : "") : "It doesn't fit on this day"))),
+        h("div", { class: "ct-w2" }, other(), h("button", { type: "button", class: "ct-wb", onclick: function () { drop(p.id, on); } }, ic("x"), "Take it off"))];
+    } else if (shut && !ST.to) kids = [h("p", { class: "ct-w0" }, ic("alert"), "Closed on all your days here")];
+    else kids = [h("button", { type: "button", class: "gu-btn", disabled: shut || null, onclick: function () { add(p.id, b.date); } }, ic("plus"), shut ? "Closed " + (ST.to === isoNow() ? "today" : "on " + dayL(ST.to)) : "Add to " + dayP(b.date)),
+      shut ? null : h("p", { class: "ct-ww" }, b.t + ". " + b.why + "."), h("div", { class: "ct-w2" }, other())];
+    if (q.all) kids.push(dayRows(l, on, function (o) { q.all = false; if (on) moveTo(p.id, on, o.date); else add(p.id, o.date); }));
+    box.replaceChildren(); A.put(box, kids.filter(Boolean));
   }
-  /* when a place would fit on a day; today only what is still ahead can move */
-  function fitOn(p, x) {
-    var d = rec(x), k = locked(x);
-    if (!k) return CT.fit(p.id, { picks: d.picks || [], start: d.start, end: d.end, pins: d.pins, drive: d.drive }, ctx(x));
-    if (!CT.hours(p, x)) return { v: "no", t: "Closed" };
-    var o = CT.insert(d.order || d.picks, p.id, d, ctx(x), k), r = CT.build({ picks: o, order: o, start: d.start, end: d.end, pins: d.pins, drive: d.drive }, ctx(x)), v = r.stops.filter(function (q) { return q.id === p.id; })[0];
-    if (!v) return { v: "no", t: "Closed" };
-    var i = CT.rate(r).issues.filter(function (q) { return q.lv !== "info" && q.ids.indexOf(p.id) >= 0; })[0];
-    return i ? { v: i.lv === "bad" ? "no" : "ok", t: SHORT[i.k] || "Tight" } : { v: "good", t: T(v.s) };
+  /* all days, in order, each with its time and the reason. The best one says so */
+  function dayRows(l, cur, fn) {
+    var best = l[0] && l[0].v !== "no" ? l[0].date : null;
+    return h("div", { class: "ct-dl", role: "group", "aria-label": "Days" }, l.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).map(function (o) {
+      var on = o.date === cur; return h("button", { type: "button", class: "ct-dr" + (on ? " on" : "") + (o.k === "closed" ? " shut" : ""), disabled: o.k === "closed" && !on || null, "aria-pressed": String(on), onclick: function () { if (!on) fn(o); } },
+        h("i", { class: "ct-dot " + { good: "good", ok: "warn", no: "bad" }[o.v] }), h("span", null, h("b", null, dayL(o.date), o.date === best ? h("em", null, "Best") : null), h("small", null, on ? "It is on this day now" : rowWhy(o))), on ? ic("check") : h("time", null, o.v === "no" ? "" : o.t));
+    }));
   }
-  function fillFit(row, p) {
-    var l = Array.prototype.slice.call(row.children);
-    (function next(i) {
-      if (i >= l.length || !row.isConnected) return;
-      var b = l[i], x = b.getAttribute("data-d");
-      if (!b.classList.contains("on")) { var f = fitOn(p, x); b.classList.add(FIT[f.v]); b.lastChild.textContent = f.t; }
-      setTimeout(function () { next(i + 1); }, 0);
-    })(0);
+  function rowWhy(o) { // what sets this day apart: a problem, what is close by, or that it is still free
+    if (o.v !== "good" || o.n == null) return o.why; if (o.near) return o.near; var w = weatherWord(o.date);
+    var l = (rec(o.date).picks || []).filter(function (x) { return x !== S.sheet.id; }); return o.n ? "Fits with " + (l.length === 1 ? P[l[0]].n : "your " + l.length + " places there") : "Free day" + (w ? ", " + w : "");
+  }
+  /* "Other day" on the message after plus */
+  function moveSheet() {
+    var id = S.sheet.id, p = P[id], from = S.sheet.mv; SH = null;
+    return page([h("div", { class: "ct-mh", style: tint(p.t) }, pic(p, "mv", "th"), h("div", null, h("h2", null, "When do you want to go?"), h("p", null, p.n))),
+      dayRows(when(id), from, function (o) { A.closeSheet(); var u = moveTo(id, from, o.date); tell(id, o, u, true); }),
+      h("button", { type: "button", class: "ct-clear", onclick: function () { A.closeSheet(); var u = drop(id, from); say({ k: "off", id: id, t: "Taken off " + dayWord(from), s: p.n, undo: u }); } }, "Take it off")]);
   }
   /* restaurants and shops without a free picture of their own: Google's pictures of the place when there is signal, with the name of who took them */
   function moreShots(p, box, cap) {
@@ -553,10 +573,12 @@ window.CTUI = function (A) {
   function themeSheet() {
     var iso = S.sheet.day, t = themeOf(S.sheet.th); if (!t) return []; SH = null;
     var x = themeDay(t, iso), ids = x.ids, r = x.r, R = x.R, n = has(iso);
-    return page([h("div", { class: "ct-hero" }, pic(P[t[3]], "wide", "ct-wide")), h("div", { class: "ct-hd", style: tint(P[t[3]].t) }, h("p", { class: "k" }, "Ready made " + (t[5] ? "evening" : "day") + " for " + (iso === isoNow() ? "today" : CT.dName(iso))), h("h2", null, t[1]), h("p", { class: "ln" }, t[2] + ".")),
+    return page([h("div", { class: "ct-hero" }, pic(P[t[3]], "wide", "ct-wide")), h("div", { class: "ct-hd", style: tint(P[t[3]].t) }, h("p", { class: "k" }, "Ready made " + (t[5] ? "evening" : "day") + " for " + dayP(iso)), h("h2", null, t[1]), h("p", { class: "ln" }, t[2] + ".")),
       verdict(r, R, true),
       h("ol", { class: "ct-mini" }, r.stops.map(function (v) { return A.clickable(h("li", { style: tint(v.p.t) }, h("time", null, T(v.s)), pic(v.p, "mini", "th"), h("span", null, h("b", null, v.p.n), h("small", null, v.p.l)), ic("right", "gochev")), function () { S.sheet = { t: "ct", id: v.id, day: iso }; A.drawSheet(); A.$("#sheet").scrollTop = 0; }); })),
-      h("button", { type: "button", class: "gu-btn", onclick: function () { A.closeSheet(); ST.mode = "day"; ST.day = S.planDay = iso; change([[iso, function (d) { d.picks = ids.slice(); d.pins = {}; if (iso === isoNow() && !d.start) late(d); return false; }]], "Done: " + t[1]); window.scrollTo(0, 0); } }, ic("check"), (n ? "Replace my " : "Use it for ") + (iso === isoNow() && !n ? "today" : CT.dName(iso))),
+      h("button", { type: "button", class: "gu-btn", onclick: function () { A.closeSheet(); change([[iso, function (d) { d.picks = ids.slice(); d.pins = {}; if (iso === isoNow() && !d.start) late(d); return false; }]], "Done: " + t[1]); if (S.view === "day" && G.iso === iso) window.scrollTo(0, 0); else dayOpen(iso); } }, ic("check"), (n ? "Replace my " : "Use it for ") + (n ? CT.dName(iso) : dayP(iso))),
+      S.sheet.all ? dayRows(days().map(function (y, i) { var z = themeDay(t, y), g = { good: "good", ok: "ok", warn: "ok", bad: "no" }[z.R.v], hot = z.R.issues.filter(function (e) { return e.lv !== "info"; })[0]; return { date: y, v: g, t: T(z.r.back), why: (has(y) ? "You have " + A.plural(has(y), "place", "places") + " there. " : "") + (hot ? hot.t : g === "good" ? "Works well" : "Fits"), c: { good: 0, ok: 200, no: 900 }[g] + (has(y) ? 150 : 0) + i }; }).sort(function (a, b) { return a.c - b.c; }), iso, function (o) { S.sheet = { t: "ct", th: t[0], day: o.date }; A.drawSheet(); A.$("#sheet").scrollTop = 0; })
+        : h("div", { class: "ct-w2" }, h("button", { type: "button", class: "ct-wb", onclick: function () { S.sheet.all = 1; A.drawSheet(); } }, ic("calendar"), "Other day")),
       h("p", { class: "gf" }, n ? "Your " + A.plural(n, "place", "places") + " on that day would go. You can undo it." : "You can change every place afterwards.")]);
   }
 
@@ -596,7 +618,7 @@ window.CTUI = function (A) {
   var LV = { bad: "alert", warn: "alert", info: "info" };
   function issueRow(x, iso) {
     var gone = x.k === "closed" && x.ids.length === 1 ? x.ids[0] : null;
-    return h("li", { class: "ct-is " + x.lv }, ic(LV[x.lv]), h("div", null, h("b", null, x.t), h("p", null, x.d)), gone ? h("button", { type: "button", class: "ct-rm", onclick: function () { drop(gone, iso); } }, "Remove") : null);
+    return h("li", { class: "ct-is " + x.lv }, ic(LV[x.lv]), h("div", null, h("b", null, x.t), h("p", null, x.d)), gone ? h("button", { type: "button", class: "ct-rm", onclick: function () { drop(gone, iso, "Removed: " + P[gone].n); } }, "Remove") : null);
   }
   function stepper(label, val, minus, plus) {
     return h("div", { class: "ct-stp" }, h("span", null, label), h("div", null, h("button", { type: "button", "aria-label": label + " earlier", onclick: minus }, ic("minus")), h("b", null, val), h("button", { type: "button", "aria-label": label + " later", onclick: plus }, ic("plus"))));
@@ -617,14 +639,13 @@ window.CTUI = function (A) {
     if (!window.IntersectionObserver) { setTimeout(fill, 900); return b; }
     setTimeout(function () { var o = new IntersectionObserver(function (e) { if (e.some(function (x) { return x.isIntersecting; })) { o.disconnect(); later(fill); } }, { rootMargin: "260px 0px" }); o.observe(b); }, 450); return b;
   }
-  function openWord(iso) { return iso === isoNow() ? "Today is still open" : CT.dName(iso) + " is still open"; }
   function myDay(iso) {
     var out = [], d = rec(iso), n = has(iso), lim = limitOf(iso);
     if (!n) {
       var l = themesFor(iso);
-      out.push(h("section", { class: "ct-empty" }, h("h2", null, openWord(iso)), h("p", null, "Pick places one by one, or take a ready made day and change what you like." + (lim ? " Be back by " + T(lim.at) + " for " + lim.why + "." : "")),
-        h("button", { type: "button", class: "ct-go", onclick: function () { setMode("find"); } }, ic("plus"), "Choose places")));
-      if (l.length) out.push(h("section", { class: "ct-sec" }, h("div", { class: "ct-sh" }, h("h2", null, "Ready made days")), daysRail(l, iso)));
+      out.push(h("section", { class: "ct-empty" }, h("h2", null, "Nothing planned yet"), h("p", null, "Pick places one by one, or start with a ready made day and change what you like." + (lim ? " Be back by " + T(lim.at) + " for " + lim.why + "." : "")),
+        h("button", { type: "button", class: "ct-go", onclick: function () { addTo(iso); } }, ic("plus"), "Choose places")));
+      if (l.length) out.push(h("section", { class: "ct-sec" }, h("div", { class: "ct-sh" }, h("h2", null, "Ready made days")), daysRail(l, iso, "hday")));
       out.push(settings(iso));
       return out;
     }
@@ -636,7 +657,7 @@ window.CTUI = function (A) {
     var ol = h("ol", { class: "ct-tl", "data-noswipe": "" }, r.stops.map(function (v, i) { return stopRow(v, i, iso, R); }));
     if (r.stops.length) {
       out.push(h("section", { class: "ct-plan" }, h("div", { class: "ct-sh" }, h("h2", null, "Your day"), d.man ? h("button", { type: "button", class: "ct-all", onclick: function () { change([[iso, function () { return false; }]], "Done: Best order"); } }, "Best order") : null), ol, r.home ? legRow(r.home, true) : null,
-        h("button", { type: "button", class: "ct-more2", onclick: function () { setMode("find"); } }, ic("plus"), "Add a place"), h("p", { class: "gf" }, "Hold the two lines to move a place. Swipe it left to remove it."))); drag(ol, iso);
+        h("button", { type: "button", class: "ct-more2", onclick: function () { addTo(iso); } }, ic("plus"), "Add a place"), h("p", { class: "gf" }, "Hold the two lines to move a place. Swipe it left to remove it."))); drag(ol, iso);
     }
     var box = h("section", { class: "ct-ideas", "data-anchor": "ct-ideas" }); out.push(box); fillIdeas(box, iso, hot.length);
     if (r.stops.length && A.mapCard) out.push(mapBox(iso));
@@ -655,7 +676,7 @@ window.CTUI = function (A) {
     }
     var kids = A.put(document.createDocumentFragment(), myDay(iso)); el.replaceChildren(kids);
     Array.prototype.forEach.call(el.querySelectorAll("details"), function (x) { if (open1[x.getAttribute("data-anchor")]) x.open = true; });
-    if (G.pane.firstChild !== el) G.pane.replaceChildren(el);
+    if (O.pane.firstChild !== el) O.pane.replaceChildren(el);
     if (fresh || CALM) return;
     var l = Array.prototype.map.call(el.querySelectorAll(".ct-s"), function (x) { return [x, x.getAttribute("data-id"), x.getBoundingClientRect().top]; });
     l.forEach(function (q) { if (was[q[1]] == null) anim(q[0], { opacity: 0, transform: "scale(.94)" }, 420); else if (Math.abs(was[q[1]] - q[2]) > 1) anim(q[0], { opacity: 1, transform: "translate3d(0," + (was[q[1]] - q[2]).toFixed(1) + "px,0)" }, 460, EASE); });
@@ -690,12 +711,15 @@ window.CTUI = function (A) {
     }
     if (IDC[iso] && IDC[iso].k === k) { show(IDC[iso].l); return; }
     box.appendChild(h("p", { class: "ct-fine wait" }, "Looking for something better…"));
-    var t = isoNow();
-    think(rec(iso), ctx(iso), { days: days().filter(function (x) { return x !== iso && x > t; }).slice(0, 9).map(function (x) { return { date: x, day: rec(x), ctx: ctx(x) }; }) }).then(function (l) {
-      if (k !== res(iso).k + V) return; // the day changed while it was thinking
+    ideasOf(iso).then(function (l) { if (l && box.isConnected) { show(l); anim(box, { opacity: 0, transform: "translate3d(0,10px,0)" }, 320, EASE); } });
+  }
+  function ideasOf(iso) { // the better ideas for a day, or null when the day changed while it was thinking
+    var t = isoNow(), k = res(iso).k + V; if (IDC[iso] && IDC[iso].k === k) return Promise.resolve(IDC[iso].l);
+    return think(rec(iso), ctx(iso), { days: days().filter(function (x) { return x !== iso && x > t; }).slice(0, 9).map(function (x) { return { date: x, day: rec(x), ctx: ctx(x) }; }) }).then(function (l) {
+      if (k !== res(iso).k + V) return null;
       // what is already behind you today stays as it is
       var m = iso === t ? nowMin() : -1; if (m >= 0) { var done = {}; res(iso).r.stops.forEach(function (v) { if (v.s <= m) done[v.id] = 1; }); l = l.filter(function (x) { return x.k !== "start" && !(x.from && done[x.from]) && !(x.k === "order" && locked(iso)); }); }
-      IDC[iso] = { k: k, l: l }; if (box.isConnected) { show(l); anim(box, { opacity: 0, transform: "translate3d(0,10px,0)" }, 320, EASE); }
+      IDC[iso] = { k: k, l: l }; return l;
     });
   }
   function apply(x, iso) {
@@ -748,74 +772,109 @@ window.CTUI = function (A) {
       if (!W) return; var w = W; W = null; if (!w.l) return; var go = w.dx < -96, li = w.b.closest(".ct-s");
       w.b.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)"; w.b.style.transform = go ? "translate3d(-110%,0,0)" : "";
       var eat = function (e) { e.stopPropagation(); e.preventDefault(); }; w.b.addEventListener("click", eat, true); setTimeout(function () { w.b.removeEventListener("click", eat, true); }, 350);
-      if (go) setTimeout(function () { drop(li.getAttribute("data-id"), iso); }, 200); else { w.b.parentNode.classList.remove("arm"); setTimeout(function () { w.b.parentNode.classList.remove("open"); }, 320); }
+      if (go) setTimeout(function () { var id = li.getAttribute("data-id"); drop(id, iso, "Removed: " + P[id].n); }, 200); else { w.b.parentNode.classList.remove("arm"); setTimeout(function () { w.b.parentNode.classList.remove("open"); }, 320); }
     }
     ol.addEventListener("touchend", out, { passive: true }); ol.addEventListener("touchcancel", out, { passive: true });
   }
 
-  /* ---------- the page: Plan is the planner ---------- */
-  var G = { iso: null }, seg = null;
-  function setMode(v) { if (ST.mode === v) return; ST.mode = v; draw(G.iso, v === "day" ? 1 : -1); window.scrollTo(0, 0); }
-  function subLine(iso) {
-    var w = dayWx(iso), t = [A.fds(iso)];
-    if (w) { t.push(w.t + "°", w.r >= 40 ? "rain " + w.r + "%" : w.a >= 36 ? "very windy" : w.a >= 26 ? "windy" : "light wind"); } t.push("sunset " + T(sunOf(iso)[1])); return t.join(" · ");
-  }
+  /* ---------- the pages (2.61, Dec 25 2026). Bob: "get rid of the days at the top", the two rows "at the top", "make it flow nicer", "its a bit confusing atm".
+     Plan  = what do you feel like: the types, the filters, the places. No day to choose first.
+     My days = every day until you leave in one list. Day = one of them, with its plan, its check and better ideas ---------- */
+  var G = { iso: null }, M = {}, O = {};
+  // rows keep the place you had scrolled them to, also when you come back from another page
+  function keepX(el) { el.addEventListener("scroll", function (e) { if (e.target.isConnected && e.target !== el) e.target._x = e.target.scrollLeft; }, { capture: true, passive: true }); }
+  function backX(el) { Array.prototype.forEach.call(el.querySelectorAll(".ct-tys, .ct-pager, .ct-rail"), function (x) { if (x._x) x.scrollLeft = x._x; }); }
+  function weatherWord(iso) { var w = dayWx(iso); return w ? w.t + "°, " + (w.r >= 40 ? "rain " + w.r + "%" : w.a >= 36 ? "very windy" : w.a >= 26 ? "windy" : "light wind") : ""; }
+  function dayOpen(iso) { S.planDay = iso; A.go("day"); }
+  function addTo(iso) { ST.to = iso; ST.keep = 1; S.planDay = null; A.go("plan"); }
+  function backTo(b) { var s = b.querySelector("span:last-child"), t = A.backName(); if (s.textContent !== t) s.textContent = t; }
+
+  /* Plan: the places */
   function make() {
-    G.head = A.large("Cape Town", " ", [A.wholeBtn()]); G.sub = G.head.querySelector("p"); G.box = h("div"); G.pane = h("div", { class: "ct-pane" });
-    seg = A.gseg("Planner", [["find", "Explore", "ctgrid"], ["day", "My day", "ctcalendar"]], ST.mode, setMode);
-    G.tray = h("button", { type: "button", class: "ct-tray", hidden: true, onclick: function () { setMode("day"); } }, h("span", { class: "ct-ths" }), h("span", { class: "ct-tt" }), ic("right"));
-    // the bar of types stands right under the top bar, whatever the phone's notch needs
+    G.head = A.large("What do you feel like?", " ", [h("button", { type: "button", class: "nb cz-whole", "aria-label": "My days", onclick: function () { A.go("days"); } }, ic("calendar"))]); G.sub = G.head.querySelector("p"); findEl();
+    G.tray = h("div", { class: "ct-tray", tabindex: "0", onclick: function () { if (G.tray._fn) G.tray._fn(); }, onkeydown: function (e) { if (e.target === G.tray && G.tray._fn && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); G.tray._fn(); } } });
+    // the two rows stand right under the top bar, whatever the phone's notch needs
     function top() { document.documentElement.style.setProperty("--toph", topH().toFixed(0) + "px"); }
-    requestAnimationFrame(top); setTimeout(top, 1500); window.addEventListener("resize", top, { passive: true });
-    window.addEventListener("scroll", function () { if (F && F.bar.isConnected) { var p = barAt() < topH() + 4; if (p !== F.pin) { F.pin = p; F.bar.classList.toggle("pin", p); } } }, { passive: true });
-    // rows keep the place you had scrolled them to, also when you come back from another tab
-    setTimeout(function () { G.el.addEventListener("scroll", function (e) { if (e.target.isConnected) e.target._x = e.target.scrollLeft; }, { capture: true, passive: true }); }, 0);
-    G.el = h("div", { class: "ct-page" }, G.head, h("div", { class: "gseg-bar cz-seg" }, seg.el), G.box, G.pane, G.tray);
+    requestAnimationFrame(top); setTimeout(top, 1500); window.addEventListener("resize", top, { passive: true }); window.addEventListener("scroll", onScroll, { passive: true });
+    G.el = h("div", { class: "ct-page ct-choose" }, G.head, F.panel, F.out, G.tray); keepX(G.el);
   }
-  function draw(iso, dir) {
-    var day = G.iso !== iso, mode = G.mode !== ST.mode, sig = [iso, V, ST.mode, ST.type, ST.feel || "", WX ? WX.at : 0, isoNow(), iso === isoNow() ? Math.floor(nowMin() / 5) : 0].join("|"), st = strip(iso);
-    if (G.box.firstChild !== st) G.box.replaceChildren(st);
-    A.idx(iso); if (G.sig === sig) return;
-    if (day && dir == null && G.iso) dir = iso > G.iso ? 1 : -1;
-    ST.day = G.iso = iso; G.mode = ST.mode; G.sig = sig;
-    var w = subLine(iso); if (G.sub.textContent !== w) G.sub.textContent = w;
-    if (seg.value !== ST.mode) seg.set(ST.mode, true);
-    if (ST.mode === "day") dayUp(iso, day || mode); else { var f = explore(iso, day || mode); if (G.pane.firstChild !== f) G.pane.replaceChildren(f); }
-    tray(iso);
-    if ((day || mode) && dir && G.el.isConnected) anim(G.pane, { opacity: 0, transform: "translate3d(" + dir * 34 + "px,0,0)" }, 360, EASE);
+  function draw() {
+    var sig = [V, ST.type, ST.feel || "", ST.to || "", WX ? WX.at : 0, isoNow()].join("|"); if (G.sig === sig) return; G.sig = sig;
+    var t = ST.to ? "For " + dayP(ST.to) : D.places.length + " places in Cape Town"; if (G.sub.textContent !== t) G.sub.textContent = t;
+    explore(); tray(); A.tag();
+  }
+  function came() { // coming to the page: only "Add a place" on a day keeps that day in mind
+    if (ST.keep) ST.keep = 0; else ST.to = null; MSG = null; if (F) { F.sy = 0; F.go = 0; slim(false); }
+  }
+  function view() {
+    weather(); pull(); setTimeout(savePics, 4000); if (!G.el) make();
+    var fresh = !G.el.isConnected; if (fresh) { came(); if (ST.type === "all" && F.out.firstChild === F.all) cut(); requestAnimationFrame(function () { backX(G.el); onScroll(); }); }
+    draw(); if (fresh) { bites(); F.bar._up(ST.type); F.feel._up(ST.feel || "all"); } setTimeout(warm, 1800); return [G.el];
+  }
+  function again1(y) { // back on the same page at the same height. It never draws all rows before you see the first
+    if (!G.el) return; came(); if (y < 500 && ST.type === "all" && F.out.firstChild === F.all) { cut(); bites(); } backX(G.el); draw(); requestAnimationFrame(onScroll); }
+
+  /* My days */
+  function dayCard(iso) {
+    var n = has(iso), x = n ? res(iso) : null, l = limitOf(iso), id = x && IDC[iso] && IDC[iso].k === x.k + V ? IDC[iso].l.length : 0, ww = weatherWord(iso), k = [n && x.k, id, ww, l ? l.at + l.why : "", dayL(iso)].join("|"), c = M.c[iso];
+    if (c && c.k === k) return c; var why = l ? "back by " + T(l.at) + " for " + l.why : "", el;
+    if (!n) el = A.clickable(h("div", { class: "ct-dz" }, h("div", null, h("b", null, dayL(iso)), h("small", null, [ww, why].filter(Boolean).join(", ") || "Nothing planned yet")), ic("plus")), function () { dayOpen(iso); });
+    else {
+      var st = x.r.stops, m = st.length > 4 ? 4 : st.length, R = x.R;
+      el = A.clickable(h("article", { class: "ct-dc" }, h("div", { class: "ct-dh1" }, h("h2", null, dayL(iso)), h("span", null, ww)),
+        h("div", { class: "ct-film" }, st.slice(0, m).map(function (v, i) { return h("figure", null, pic(v.p, "f" + iso, "fm"), i === m - 1 && st.length > m ? h("i", null, "+" + (st.length - m)) : null, h("figcaption", null, T(v.s))); })),
+        h("p", { class: "ct-dn" }, st.length ? CT.list(st.map(function (v) { return v.p.n; })) : A.plural(n, "place", "places") + ", but nothing fits"),
+        h("p", { class: "ct-df" }, h("i", { class: "ct-dot " + R.v }), h("b", null, R.t), st.length ? h("span", null, "back " + T(x.r.back)) : null),
+        id ? h("p", { class: "ct-di" }, ic("spark"), A.plural(id, "better idea", "better ideas")) : null), function () { dayOpen(iso); });
+    }
+    return (M.c[iso] = { k: k, el: el, n: n });
+  }
+  function daysDraw(soft) {
+    var c = counts(), t = c.n ? A.plural(c.n, "place", "places") + " on " + A.plural(c.d, "day", "days") : "Nothing picked yet", out = [], open0 = null; if (M.sub.textContent !== t) M.sub.textContent = t;
+    days().forEach(function (iso) { var k = dayCard(iso); if (k.n) { open0 = null; out.push(k.el); } else { if (!open0) out.push(open0 = h("div", { class: "ct-dzs" })); open0.appendChild(k.el); } });
+    M.list.replaceChildren.apply(M.list, out);
+    if (!soft) { M.rest.replaceChildren(); A.put(M.rest, A.rest()); }
+  }
+  function daysView() {
+    weather(); pull();
+    if (!M.el) {
+      M.c = {}; M.back = A.back(""); M.head = A.large("My days", " ", [A.wholeBtn()]); M.sub = M.head.querySelector("p"); M.list = h("div", { class: "ct-dlist" }); M.rest = h("div", { class: "ct-restd" });
+      M.el = h("div", { class: "ct-page" }, M.back, M.head, M.list, M.rest);
+    }
+    backTo(M.back); daysDraw(); A.tag();
+    // better ideas for each planned day, one after the other, in the helper outside the page
+    setTimeout(function () { var q = days().filter(has); (function next() { var iso = q.shift(); if (!iso || !M.el.isConnected) return; ideasOf(iso).then(function (l) { if (l && l.length && M.el.isConnected) daysDraw(true); if (HW) next(); }); })(); }, 500);
+    return [M.el];
+  }
+
+  /* one day */
+  function dayDraw(iso, dir) {
+    var day = O.iso !== iso, sig = [iso, V, WX ? WX.at : 0, isoNow(), iso === isoNow() ? Math.floor(nowMin() / 5) : 0].join("|"); A.idx(iso); if (O.sig === sig) return;
+    G.iso = O.iso = iso; O.sig = sig; var l = days(), i = l.indexOf(iso), w = dayWx(iso), t = dayWord(iso);
+    O.h.textContent = t === "today" ? "Today" : t === "tomorrow" ? "Tomorrow" : CT.dName(iso); O.sub.textContent = [A.fds(iso), w ? weatherWord(iso) : "sunset " + T(sunOf(iso)[1])].join(" · ");
+    O.prev.disabled = i <= 0; O.next.disabled = i >= l.length - 1; dayUp(iso, day);
+    if (day && dir && O.el.isConnected) { anim(O.pane, { opacity: 0, transform: "translate3d(" + dir * 34 + "px,0,0)" }, 360, EASE); anim(O.head.firstChild, { opacity: 0, transform: "translate3d(" + dir * 16 + "px,0,0)" }, 360, EASE); }
     A.tag();
   }
-  function again1(y) { // back from another tab: the same page at the same height, without drawing all rows before you see the first
-    if (F && y < 500 && ST.mode === "find" && ST.type === "all" && F.out.firstChild === F.all) { cut(); bites(); } Array.prototype.forEach.call(G.el ? G.el.querySelectorAll(".ct-days, .ct-tys, .ct-pager, .ct-rail") : [], function (x) { if (x._x) x.scrollLeft = x._x; }); }
-  function covers(iso) { return active() && days().indexOf(iso) >= 0; }
-  function view() {
-    var iso = S.planDay && covers(S.planDay) ? S.planDay : curDay();
-    weather(); pull(); setTimeout(savePics, 4000);
-    if (!G.el) make();
-    if (!G.el.isConnected) requestAnimationFrame(function () { again1(1e9); });
-    if (!G.el.isConnected) G.came = Date.now();
-    if (!G.el.isConnected) ST.mode = ST.want || (has(iso) ? "day" : "find"); // coming to the page: a planned day opens on its plan, an empty one on what there is to do
-    ST.want = null; draw(iso); setTimeout(warm, 1800); requestAnimationFrame(function () { seg.place(); }); return [G.el];
+  function step(n) { return h("button", { type: "button", class: "nb cz-whole", "aria-label": n > 0 ? "Next day" : "Day before", onclick: function () { var l = days(), x = l[l.indexOf(O.iso) + n]; if (x) { S.planDay = x; buzz(); dayDraw(x, n); window.scrollTo(0, 0); } } }, ic(n > 0 ? "right" : "left")); }
+  function dayView(iso) {
+    weather(); pull();
+    if (!O.el) {
+      O.back = A.back(""); O.prev = step(-1); O.next = step(1); O.head = A.large(" ", " ", [O.prev, O.next]); O.h = O.head.querySelector("h1"); O.sub = O.head.querySelector("p"); O.pane = h("div", { class: "ct-pane" });
+      O.el = h("div", { class: "ct-page" }, O.back, O.head, O.pane); keepX(O.el);
+    }
+    backTo(O.back); S.planDay = iso; if (!O.el.isConnected) O.iso = null; dayDraw(iso); return [O.el];
   }
+  function covers(iso) { return active() && days().indexOf(iso) >= 0; }
+  function at(x) { return !!(x.el && x.el.isConnected); }
   function redraw(soft) {
-    if (soft && document.querySelector(".ct-tl.sorting")) return;
-    if (S.view === "plan" && G.el && G.el.isConnected) {
-      if (soft === 2 && has(G.iso) && F && F.empty && ST.mode === "find") { // the day came in from the other phone: an empty page becomes a planned one, unless you have moved on it already
-        F.day = null; if (Date.now() - G.came < 6000 && window.scrollY < 40 && !S.sheet) ST.mode = "day";
-      }
-      draw(curDay()); if (SH && S.sheet && S.sheet.t === "ct" && S.sheet.id === SH.id) sheetUp(); return; }
-    if (S.view !== "today" && S.view !== "plan") return;
+    if (soft && document.querySelector(".ct-tl.sorting")) return; var v = S.view, ok = true;
+    if (v === "plan" && at(G)) draw(); else if (v === "days" && at(M)) daysDraw(); else if (v === "day" && at(O)) dayDraw(O.iso); else ok = false;
+    if (ok) { if (SH && S.sheet && S.sheet.t === "ct" && S.sheet.id === SH.id && SH.box.isConnected) sheetUp(); return; }
+    if (["today", "plan", "days", "day"].indexOf(v) < 0) { if (SH && S.sheet && S.sheet.t === "ct" && S.sheet.id === SH.id && SH.box.isConnected) sheetUp(); return; }
     if (soft) A.quietPaint(); else A.paint(true);
   }
 
-  /* ---------- the way in from Today ---------- */
-  function entry(where, date) {
-    if (!active()) return null;
-    var l = days(), iso = date && l.indexOf(date) >= 0 ? date : curDay(), n = has(iso), p = P[["signal", "clifton4", "kirstenbosch", "bokaap", "kalkbay", "chapmans", "penguins", "muizenberg"][A.pd(isoNow()).getDate() % 8]];
-    weather();
-    return A.clickable(h("section", { class: "ct-ent", "data-anchor": "capetown" }, pic(p, "ent", "ent"), h("div", null, h("h2", null, "Cape Town planner"), h("p", null, n ? "Change your day, or see better ideas" : D.places.length + " places by type. You pick, the app builds the day.")), ic("right")),
-      function () { ST.day = S.planDay = iso; ST.want = n ? "day" : "find"; A.go("plan"); });
-  }
   /* the days you built show in Plan and Today like every other day */
   var TY = { breakfast: "food", lunch: "food", dinner: "food", night: "night" };
   function planDays() {
@@ -827,21 +886,20 @@ window.CTUI = function (A) {
         stops: r.stops.map(function (v, i) { return [T(v.s), v.p.n, (i ? (v.leg.min < 1 ? "Right next to it. " : v.leg.min + " min " + (v.leg.mode === "walk" ? "on foot. " : "by Uber. ")) : "") + v.p.l + ".", TY[v.p.t] || "sight"]; }) };
     }).filter(function (d) { return d.stops.length; });
   }
-  setInterval(function () { if (!document.hidden && (S.view === "plan" || Object.keys(DB.dirty).length)) { pull(); weather(); if (Object.keys(DB.dirty).length) pushNow(); } }, 45000);
+  setInterval(function () { if (!document.hidden && (S.view === "plan" || S.view === "days" || S.view === "day" || Object.keys(DB.dirty).length)) { pull(); weather(); if (Object.keys(DB.dirty).length) pushNow(); } }, 45000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && active()) { setTimeout(function () { pull(); weather(); savePics(); }, 1500); } });
   setTimeout(function () { if (active()) { weather(); savePics(); } }, 12000);
 
   return {
-    view: view, sheet: function () { return S.sheet.th ? themeSheet() : placeSheet(); }, entry: entry,
-    /* what Today (td.js) borrows. put: adds to exactly that day, always says so, with a way back */
+    view: view, daysView: daysView, dayView: dayView, sheet: function () { return S.sheet.th ? themeSheet() : S.sheet.mv ? moveSheet() : placeSheet(); }, active: active, planDays: planDays, open: open, pull: pull,
+    covers: covers, days: function () { return active() ? days() : []; }, now: function () { var s = stay(); return s && isoNow() >= s.from && isoNow() <= s.to ? curDay() : null; }, first: curDay,
+    on: function () { return at(O); }, again: again1, pane: function () { return O.pane; }, choosing: function () { return !!ST.keep; },
+    tag: function () { return S.view === "day" ? (O.iso ? WX3[A.pd(O.iso).getDay()] + " " + A.fds(O.iso) : "") : S.view === "days" ? "My days" : "Cape Town"; },
+    sig: function (v) { return v === "plan" ? ST.type + (ST.feel || "") + (ST.to || "") : ""; },
+    go: function (iso, dir) { S.planDay = iso; dayDraw(iso, dir); },
+    /* what Today (td.js) borrows. put: adds to exactly that day, always says so, with a way back. show: opens the page of that day */
     kit: { ctx: ctx, res: res, rec: rec, has: has, limitOf: limitOf, days: function () { return active() ? days() : []; }, pic: pic, near: near, copyOf: copyOf, open: open, mapsUrl: mapsUrl, page: page,
-      put: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { add(id, iso); } finally { ST.mode = f; } }, drop: function (id, iso) { var f = ST.mode; ST.mode = "day"; try { drop(id, iso); } finally { ST.mode = f; } },
-      show: function (iso) { ST.day = S.planDay = iso; ST.want = has(iso) ? "day" : "find"; A.go("plan"); }, wx: function () { return WX; } }, active: active, planDays: planDays, open: open, pull: pull,
-    covers: covers, days: function () { return active() ? days() : []; }, now: function () { var s = stay(); return s && isoNow() >= s.from && isoNow() <= s.to ? curDay() : null; }, strip: strip,
-    on: function () { return !!(G.el && G.el.isConnected); }, again: again1, pane: function () { return G.pane; },
-    tag: function () { return G.iso ? WX3[A.pd(G.iso).getDay()] + " " + A.fds(G.iso) : ""; },
-    go: function (iso, dir) { S.planDay = iso; draw(iso, dir); },
-    back: function () { ST.day = null; }, // a new day started: open on today again
+      put: function (id, iso) { add(id, iso, "Done: " + P[id].n + " is on " + dayP(iso)); }, drop: function (id, iso) { drop(id, iso, "Removed: " + P[id].n); }, show: dayOpen, wx: function () { return WX; } },
     stamp: function () { return V + "|" + (WX ? WX.at : 0); },
     media: function (d, i) { var p = P[d.ids[i]]; return p ? { pics: [{ src: CT.pic(p, 960), by: p.p[2] }], from: "Wikimedia Commons", inf: null } : { pics: [] }; },
     points: function (d) { var pts = []; d.ids.forEach(function (id, i) { if (P[id]) pts.push({ i: i, g: null, pos: { lat: P[id].at[0], lng: P[id].at[1] } }); }); return pts; },

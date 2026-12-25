@@ -401,6 +401,30 @@ function fit(id,day,ctx){
 /* puts one more place into an order that is kept as it is, never before position "from" (what is already behind you today) */
 function insert(order,id,day,ctx,from){const r=build({...day,picks:order,order},ctx);if(!hours(P[id],ctx.date))return order.concat(id);
   let b=null;for(let i=Math.min(from||0,r.order.length);i<=r.order.length;i++){const o=r.order.slice();o.splice(i,0,id);const q=run(o,r.ctx);if(!b||q.cost<b.cost)b=q}return b.order}
+/* the best day for one place, among all the days that are left (2.61: plus no longer asks for a day first).
+   list: [{date, day, ctx, from}], from = how many stops of today are already behind you. Every day gets a verdict (good, ok, no),
+   a time and the reason in a few words. The best day comes first. */
+const SH2={late:"You would get there too late",noslot:"You would miss the last start",wind:"Too windy that day",heat:"Hot at that time",rain:"Rain is likely",dark:"It would get dark",far:"Far from the rest of that day",two:"There is already one like it that day",sunset:"You would miss the sunset",mktb:"Right after breakfast",wine:"It would come after wine",short:"Not much time there",crime:"Not safe at that hour",tired:"Two hard things in one day",full:"That day is already full",long:"The day gets very long",drive:"A lot of driving that day",limit:"No time that day",noride:"No Uber back, go with a friend who drives"};
+function oneDay(id,o,i,open){
+  const p=P[id],d0=o.day||{},had=d0.picks||[],w=hours(p,o.ctx.date);
+  if(!w)return {date:o.date,v:"no",t:"Closed",why:"Closed",k:"closed",c:1e6+i};
+  const a0=build(d0,o.ctx),R0=rate(a0),keep=o.from||d0.man;
+  const r=build(keep?{...d0,picks:[...had,id],order:insert(d0.order||had,id,d0,o.ctx,o.from)}:{...d0,picks:[...had,id],order:null},o.ctx),R=rate(r),v=r.stops.find(x=>x.id===id);
+  const mine=R.issues.filter(x=>x.lv!=="info"&&(x.ids.includes(id)||["full","long","drive","limit"].includes(x.k)&&!R0.issues.some(y=>y.k===x.k&&y.lv===x.lv)));
+  const x=mine.find(y=>y.lv==="bad")||mine.find(y=>y.k!=="noride")||null,n=a0.stops.length,acts=a0.stops.filter(s=>!FOOD[s.p.t]).length;
+  // what it costs that day, a little more for later days, and room to breathe: three or four things besides the meals
+  const c=R.score-(n?R0.score:0)+i*3+(FOOD[p.t]?0:acts>=5?70:acts>=4?34:acts>=3?10:0)+(x?x.lv==="bad"?900:120:0);
+  const why=[],nb=n?near(a0,p):null,few=open<=2,nbt=nb&&nb.min<=15?(nb.min<=1?"right next to "+nb.v.p.n:by(nb)+" from "+nb.v.p.n):"";
+  if(p.on)why.push(p.on.length>1&&open>1?"it is on that day":"only on that day");
+  else if(few)why.push(open>1?"open on two of your days":"only open that day");
+  if(nbt)why.push(nbt);
+  if(p.set&&p.t==="views"&&v&&!v.f.length)why.push("in time for the sunset");
+  if(p.wmax&&v&&v.x&&!v.f.includes("wind"))why.push(v.x.w<=16?"light wind":"not too windy");
+  else if(p.e>1&&v&&v.x&&!v.f.includes("heat"))why.push("not too hot");
+  if(!n)why.push("the day is still free");else if(!why.length)why.push(R.v==="good"?"fits well with your other places":"there is still room");
+  return {date:o.date,v:x?x.lv==="bad"?"no":"ok":"good",t:v?T(v.s):"",why:x?SH2[x.k]||x.t:cap(why.slice(0,2).join(", ")),k:x?x.k:"",near:cap(nbt),c,n};
+}
+function when(id,list){const open=list.filter(o=>hours(P[id],o.ctx.date)).length;return list.map((o,i)=>oneDay(id,o,i,open)).sort((a,b)=>a.c-b.c)}
 /* a ready made day on a certain date: what is closed that day is replaced by the most similar open place, or left out */
 function tidy(picks,ctx){let ids=picks.filter(id=>P[id]);
   for(let k=0;k<4;k++){const r=build({picks:ids},ctx);const id=r.shut[0]||r.stops.filter(v=>v.f.includes("late")||v.f.includes("noslot")).map(v=>v.id)[0];if(!id)break;let b=null;const rest=r.order.filter(x=>x!==id);
@@ -413,6 +437,6 @@ function tidy(picks,ctx){let ids=picks.filter(id=>P[id]);
 const enc=x=>encodeURIComponent(x).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
 function pic(p,w){const f=enc(p.p[0].replace(/ /g,"_")),x=p.p[1];w=[250,330,500,960,1280].find(n=>n>=w)||1280;return "https://upload.wikimedia.org/wikipedia/commons/thumb/"+x[0]+"/"+x+"/"+f+"/"+w+"px-"+f}
 const credit=p=>"Photo: "+(p.p[2]||"Wikimedia Commons")+", "+p.p[3]+", Wikimedia Commons";
-root.CT={insert,tidy,pic,credit,P,types,build,run,solve,check,rate,ideas,fit,hours,hoursText,whyClosed,leg,drives,T,dur,hm,dName,dLong,nearArea,wxSpan,list,FOOD,MEALN,HOL,km};
+root.CT={when,insert,tidy,pic,credit,P,types,build,run,solve,check,rate,ideas,fit,hours,hoursText,whyClosed,leg,drives,T,dur,hm,dName,dLong,nearArea,wxSpan,list,FOOD,MEALN,HOL,km};
 if(typeof module!=="undefined")module.exports=root.CT;
 })(typeof window!=="undefined"?window:globalThis);

@@ -917,7 +917,7 @@
       if (JSON.stringify(next) === JSON.stringify(PPATCH.map)) return;
       PPATCH.map = next; PPATCH.v++;
       try { localStorage.setItem("wt-plan", JSON.stringify({ map: next })); } catch (e) { /* ignore */ }
-      if (!typing(document.activeElement) && (S.view === "today" || S.view === "trip" || S.view === "plan")) paint();
+      if (!typing(document.activeElement) && (S.view === "today" || S.view === "trip" || inPlan())) paint();
     }, function () { PPATCH.at = 0; /* changes are optional */ });
   }
   function hmN(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(str(t).trim()); return m && +m[1] < 24 ? (m[1].length < 2 ? "0" : "") + m[1] + ":" + m[2] : ""; }
@@ -1201,8 +1201,8 @@
   var DAYTAG = { t: "", on: false };
   function topH() { var t = $("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
   function pillSync() {
-    var el = document.querySelector("#top .app-n"); if (!el || S.view !== "plan") return;
-    if (CTU && CTU.on()) { var ct = CTU.tag(); if (el.textContent !== ct) { el.textContent = ct; el.classList.remove("day"); } return; }
+    var el = document.querySelector("#top .app-n"); if (!el || !inPlan()) return;
+    if (CTU && !document.querySelector("#view .pl-head")) { var ct = CTU.tag(); if (el.textContent !== ct) { el.textContent = ct; el.classList.remove("day"); } return; }
     var hd = document.querySelector("#view .pl-head"), on = !!hd && hd.getBoundingClientRect().bottom < topH() + 4, t = on ? DAYTAG.t : "Plan";
     if (el.textContent !== t) { el.textContent = t; el.classList.toggle("day", on); } // this runs on every scroll step: only touch the page when something changed
   }
@@ -4945,7 +4945,8 @@
   /* Pages you've just left are kept, so going back to a tab shows it at once, where you left it, instead of
      drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
   var VC = {}, GEN = 0;
-  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, CTU && S.planDay && CTU.covers(S.planDay) ? null : S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + (S.ct ? S.ct.mode + S.ct.type + S.ct.day : "") : ""].join("|"); }
+  function inPlan(v) { return ["plan", "days", "day"].indexOf(v || S.view) >= 0; } // Plan, My days and one day belong together
+  function vsig(v) { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, v === "day" ? S.dayOpen : "", S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + CTU.sig(v) : ""].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
     var view = $("#view"), a = document.activeElement;
@@ -4954,17 +4955,19 @@
       S.dirty = false;
       var was = view.getAttribute("data-view");
       if (!viaRoute) { GEN++; VC = {}; }
-      else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes), y: window.scrollY };
+      else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(was), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes), y: window.scrollY };
+      if (S.view === "day") S.dayOpen = S.planDay || (CTU && CTU.active() ? CTU.first() : null); // which day the page is about
       var c = viaRoute && VC[S.view];
       S.restoreY = null;
-      if (c && c.sig === vsig() && Date.now() - c.at < (S.view === "today" ? 60000 : 180000)) {
+      if (c && c.sig === vsig(S.view) && Date.now() - c.at < (S.view === "today" ? 60000 : 180000)) {
         delete VC[S.view];
         view.replaceChildren.apply(view, c.nodes);
         view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
         S.restoreY = c.y; if (CTU && S.view === "plan") CTU.again(c.y || 0);
       } else {
         var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
-        var same = was === S.view, kids = S.view === "plan" ? VIEWFN.plan() : null;
+        var same = was === S.view, kids = inPlan() ? VIEWFN[S.view]() : null;
+        if (c && S.view === "plan" && CTU && !S.ct.to && Date.now() - c.at < 900000) S.restoreY = c.y; // you added or moved something meanwhile: the places still stand where you left them
         if (!(kids && same && kids.length === 1 && view.childNodes.length === 1 && view.firstChild === kids[0])) { // the planner keeps its elements and changes only what changed
           view.replaceChildren();
           view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
@@ -5079,7 +5082,7 @@
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   /* pages that open from a tab keep that tab lit */
-  function navView() { return { tasks: "today", packing: "today", needs: "today", settings: "info", whole: "plan" }[S.view] || S.view; }
+  function navView() { return { tasks: "today", packing: "today", needs: "today", settings: "info", whole: "plan", days: "plan", day: "plan" }[S.view] || S.view; }
   function drawNav() {
     var u = urgentCount();
     var links = function () {
@@ -5310,7 +5313,7 @@
     else if (edge && canGoBack()) SW = { mode: "edge", el: view };
     else if (NAVIDS.indexOf(S.view) >= 0 && swipeOk(e.target, view)) SW = { mode: "tabs", el: view, i: NAVIDS.indexOf(S.view) };
     // Day by day: swipe left or right for the next or previous day; the left edge still goes back to Trip
-    else if (S.view === "plan" && S.planIdx && swipeOk(e.target, view)) SW = { mode: "days", el: view, i: S.planIdx.i, n: S.planIdx.days.length };
+    else if (S.view === "day" && S.planIdx && swipeOk(e.target, view)) SW = { mode: "days", el: view, i: S.planIdx.i, n: S.planIdx.days.length };
     if (!SW) return;
     SW.x0 = t.clientX; SW.y0 = t.clientY; SW.dx = 0; SW.dy = 0; SW.vy = 0; SW.ly = t.clientY; SW.lock = null; SW.vx = 0; SW.lx = t.clientX; SW.lt = e.timeStamp || Date.now(); SW.raf = 0;
   }
@@ -5426,7 +5429,7 @@
   }
   /* 2.50: the glass buttons (top bar, Now card, sheet Ask) light up where the finger is and swell a little while held,
      the way iOS 26 glass reacts to touch. Only two CSS variables and one class change: no layout is read while it moves. */
-  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .cz-chip, .cz-whole, .cz-gear, .tg-b, .ms-row, .cz-past, .off-sum, .td-pill, .td-more, .td-day, .td-duo button, .td-days";
+  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-tray.tap, .ct-more2, .ct-dc, .ct-dzs, .ct-wb, .cz-chip, .cz-whole, .cz-gear, .tg-b, .ms-row, .cz-past, .off-sum, .td-pill, .td-more, .td-day, .td-duo button, .td-days";
   function glassPress() {
     var on = null, r = null;
     function spot(e) { if (!on || !r) return; on.style.setProperty("--gx", (e.clientX - r.left).toFixed(0) + "px"); on.style.setProperty("--gy", (e.clientY - r.top).toFixed(0) + "px"); }
@@ -7771,12 +7774,12 @@
   NAV.length = 0;
   [["today", "Today", "sun"], ["plan", "Plan", "route"], ["wallet", "Wallet", "wallet"], ["money", "Money", "coins"], ["info", "Tools", "tools"]].forEach(function (x) { NAV.push(x); });
   NAVIDS.length = 0; NAV.forEach(function (x) { NAVIDS.push(x[0]); });
-  ["needs", "settings", "whole"].forEach(function (v) { if (VIEWS.indexOf(v) < 0) VIEWS.push(v); });
-  var CZ_NAMES = { today: "Today", plan: "Plan", wallet: "Wallet", money: "Money", info: "Tools", tasks: "To do", needs: "Needs you", settings: "Settings", whole: "Whole trip" };
+  ["needs", "settings", "whole", "days", "day"].forEach(function (v) { if (VIEWS.indexOf(v) < 0) VIEWS.push(v); });
+  var CZ_NAMES = { today: "Today", plan: "Plan", wallet: "Wallet", money: "Money", info: "Tools", tasks: "To do", needs: "Needs you", settings: "Settings", whole: "Whole trip", days: "My days", day: "Day" };
   var CZ_SETTINGS = ["claudekey", "flightkey", "mapskey", "alerts", "reminders", "about", "settings"];
   var CZ_MORE = {};
   // the small title that fades into the top bar once the big one has scrolled away, like iOS
-  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.classList.remove("day"); if (S.view === "plan") setTimeout(pillSync, 0); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
+  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.classList.remove("day"); if (inPlan()) setTimeout(pillSync, 0); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
   function czBack(label) { return h("button", { type: "button", class: "cz-back", onclick: function () { goBack(); } }, ic("left"), h("span", null, label || "Back")); }
   function czFold(title, anchor, kids, open) {
     var d = h("details", { class: "dis group cz-fold", "data-anchor": anchor || null }, h("summary", { class: "gh" }, h("h2", null, title), h("span", { class: "r" }, chev())), kids);
@@ -7795,10 +7798,10 @@
     if (v === "trip" || v === "capetown") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
     if (v === "packing") { S.ckMode = "pack"; v = "tasks"; try { history.replaceState(null, "", "#tasks"); } catch (e) { /* ignore */ } }
     var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
-    S.view = nv;
+    S.view = nv; if (nv === "plan" || nv === "days") S.planDay = null;
     if (changed) noteRoute(prev, nv);
     paint(true, true);
-    if (changed && prev === "plan") pastFold(); // after the paint, which keeps the old page for coming back only while nothing changed
+    if (changed && inPlan(prev) && !inPlan(nv)) pastFold(); // after the paint, which keeps the old page for coming back only while nothing changed
     if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
     if (changed) {
       window.scrollTo(0, S.restoreY || 0);
@@ -7807,14 +7810,25 @@
     }
     czTitle();
   };
+  /* Plan, My days and one day are steps on one path: going to the page you just came from is going back, and a tap on the Plan tab ends the path */
+  var noteRoute0 = noteRoute;
+  noteRoute = function (prev, next) {
+    if (prev !== next && !S.navPop && inPlan(prev) && inPlan(next)) {
+      if (HIST[HIST.length - 1] === next) { HIST.pop(); S.navDir = S.navDir || "back"; return; }
+      if (next === "plan" && !(CTU && CTU.choosing())) { while (HIST.length && inPlan(HIST[HIST.length - 1])) HIST.pop(); S.navDir = S.navDir || "back"; return; }
+      S.navDir = S.navDir || "next";
+    }
+    noteRoute0(prev, next);
+  };
   var go0 = go;
   go = function (target) {
+    if (target === "plan" && S.planDay) target = "day"; // a day was asked for
     var g = parseTarget(target);
     if (g.type === "view") {
       if (g.view === "trip") {
         if (g.anchor === "tasks") { S.ckMode = "todo"; target = "tasks"; }
         else if (g.anchor === "calendar" || g.anchor === "map") { S.planMode = g.anchor === "map" ? "map" : "cal"; target = "whole/" + g.anchor; if (S.view === "whole") paint(true); }
-        else target = "plan";
+        else target = S.planDay ? "day" : "plan";
         g = parseTarget(target);
       }
       if (g.view === "tasks" || g.view === "packing") {
@@ -7843,13 +7857,13 @@
     czTitle();
   };
 
-  /* ---------- swipes: on the Plan tab's Day view a sideways swipe changes the day; a to-do swipes right to tick ---------- */
+  /* ---------- swipes: on the page of one day a sideways swipe changes the day; a to-do swipes right to tick ---------- */
   var swStart0 = swStart;
   swStart = function (e) {
     swStart0(e);
     if (!SW) return;
     if ((SW.mode === "tabs" || SW.mode === "days") && e.target.closest && e.target.closest("#view .cell.has-check")) { SW = null; return; }
-    if ((SW.mode === "tabs" || SW.mode === "days") && S.view === "plan" && S.planIdx) { SW.mode = "days"; SW.i = S.planIdx.i; SW.n = S.planIdx.days.length; if (CTU && CTU.on()) SW.el = CTU.pane(); } // in the planner only the day moves, the strip of days stays
+    if (SW.mode === "days" && CTU && CTU.on()) SW.el = CTU.pane(); // in Cape Town only the day under its title moves
   };
   (function tickSwipe() {
     var R = null;
@@ -7990,19 +8004,20 @@
     return [czBack("Today"), large("To do", sub, [h("button", { class: "btn sm soft", type: "button", onclick: openNewTask }, ic("plus"), "New")]), bar].concat(v.slice(1)).filter(Boolean);
   };
 
-  /* ---------- Plan (2.54, Dec 25 2026). Bob: "make the cape town planner onto that page, and not just as a small widget".
-     In Cape Town the page is the planner itself. A past day, or a day in another place, shows its plan under the same strip of days.
-     Calendar and Map belong to the whole trip and have their own page, behind the round button next to the title ---------- */
+  /* ---------- Plan (2.61, Dec 25 2026). Bob: "get rid of the days at the top, looks ugly", "improve the concept of that page, its a bit confusing atm".
+     Plan is where you choose: in Cape Town the places by type, anywhere else the plan of the day. My days lists every day. A day opens on its own page.
+     Calendar and Map belong to the whole trip and have their own page, behind the two buttons at the top of My days ---------- */
   var PLAN_MODES = [["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
   function wholeBtn() { // two buttons in one pane of glass: the map and the calendar of the whole trip
     return h("div", { class: "td-duo" }, [["map", "pin", "Map of the whole trip"], ["cal", "cal", "Calendar of the whole trip"]].map(function (x) {
       return h("button", { type: "button", "aria-label": x[2], onclick: function () { if (S.planMode === "map" && x[0] !== "map") stopPlay(); S.planMode = x[0]; go("whole"); } }, ic(x[1])); }));
   }
+  function daysBtn() { return h("button", { type: "button", class: "nb cz-whole", "aria-label": "All days", onclick: function () { go("days"); } }, ic("cal")); }
   function pastFold() { S.planPast = S.calPast = S.mapPast = false; S.planDay = null; }
   S.planPast = S.calPast = S.mapPast = false; // from the start, so a page kept for coming back still fits
   /* the day turns over by itself, in the local time of the phone: Plan and Today move on to the new day */
   var DAYIS = toIso(today());
-  function dayTurn() { var t = toIso(today()); if (document.hidden || t === DAYIS) return; DAYIS = t; pastFold(); if (CTU) CTU.back(); quietPaint(); }
+  function dayTurn() { var t = toIso(today()); if (document.hidden || t === DAYIS) return; DAYIS = t; pastFold(); quietPaint(); }
   setInterval(dayTurn, 30000);
   document.addEventListener("visibilitychange", dayTurn);
   function streetList() {
@@ -8010,7 +8025,7 @@
     var l = mapDays().filter(function (d) { var n = gap(today(), pd(d.date)); return n >= 0 && n < 3; }); if (!l.length) return null;
     return group("Street maps", null, list(l.map(function (d) { var ok = mapReady(d.date); return czRow({ dot: ok ? "ok" : "warn", title: fds(d.date) + ", " + d.city, right: ok ? "Saved" : "Not saved", onclick: function () { openDayMap(d.date); } }); })), "streetmaps");
   }
-  /* every day Plan can open: the planned ones, today and the next two, and all the days in Cape Town. Past days fold away until you ask */
+  /* every day that can open: the planned ones, today and the next two, and all the days in Cape Town. A swipe goes through them */
   function planStripDays(sel) {
     var t = toIso(today()), have = {}, l = mapDays().map(function (d) { return (have[d.date] = { date: d.date, city: d.city, ct: false }); });
     if (CTU) CTU.days().forEach(function (x) { if (have[x]) { have[x].ct = true; have[x].city = "Cape Town"; } else l.push(have[x] = { date: x, city: "Cape Town", ct: true }); });
@@ -8019,32 +8034,40 @@
     return { l: past ? l.filter(function (x) { return x.date >= t; }) : l, past: past };
   }
   function planIdx(iso) { var l = planStripDays(iso).l; S.planIdx = { days: l, i: l.map(function (x) { return x.date; }).indexOf(iso) }; }
-  function planPickDay(iso) {
-    if (CTU && CTU.on() && CTU.covers(iso)) { CTU.go(iso); if (window.scrollY > 140) window.scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); return; }
-    var from = S.planDay || toIso(today()); S.planDay = iso; S.navDir = iso > from ? "next" : "prev"; paint(true); enterClass($("#view")); window.scrollTo(0, 0);
-  }
   var viewPlan0 = viewPlan;
-  VIEWFN.plan = function () {
-    var iso = S.planDay || (CTU && CTU.now());
-    if (CTU && iso && CTU.covers(iso)) return CTU.view();
+  function backName() { var p = HIST[HIST.length - 1] || "today"; return p === "plan" && CTU && CTU.now() ? "Places" : CZ_NAMES[p] || "Back"; }
+  VIEWFN.plan = function () { return CTU && CTU.active() && (CTU.now() || CTU.choosing() || S.ct.to) ? CTU.view() : dayBody(false); };
+  VIEWFN.day = function () { var iso = S.dayOpen; return CTU && iso && CTU.covers(iso) ? CTU.dayView(iso) : dayBody(true); };
+  VIEWFN.days = function () { return CTU && CTU.active() ? CTU.daysView() : [czBack(backName()), large("My days", fd(T.start) + " to " + fd(T.end), [wholeBtn()])].concat(restDays()); };
+  /* the days outside the planner: what comes after, by city, then the days behind you */
+  function restDays() {
+    var t = toIso(today()), l = mapDays().filter(function (d) { return !(CTU && CTU.covers(d.date)); }), past = l.filter(function (d) { return d.date < t; }).reverse(), out = [], city = null, rows = [];
+    function row(d) { return czRow({ title: WD[pd(d.date).getDay()] + " " + fds(d.date), right: d.city0 ? "" : d.title, onclick: function () { S.planDay = d.date; go("day"); } }); }
+    function flush() { if (rows.length) out.push(group(city, null, list(rows))); rows = []; }
+    l.forEach(function (d) { if (d.date < t) return; if (d.city !== city) { flush(); city = d.city; } rows.push(row(d)); }); flush();
+    if (past.length) out.push(czFold("Past days (" + past.length + ")", "pastdays", list(past.map(row))));
+    return out;
+  }
+  /* the plan of a day in another place, or of a day behind you */
+  function dayBody(sub) {
     var out = viewPlan0();
-    if (out.length < 4) return [large("Plan", "No day plans in this profile yet", [wholeBtn()])];
+    if (out.length < 4) return [sub ? czBack(backName()) : null, large("Plan", "No day plans in this profile yet", [daysBtn()])].filter(Boolean);
     var d = planPick(), cols = out[3], L = cols.children[0], R = cols.children[1], n = planDays().indexOf(d) + 1;
     var body = h("div", { class: "cz-day" }, Array.prototype.slice.call(L.children));
-    var nav = body.querySelector(".pl-nav"); if (nav) nav.remove(); // the strip and a swipe change the day
+    var nav = body.querySelector(".pl-nav"); if (nav) nav.remove(); // a swipe changes the day
     var k = body.querySelector(".pl-head .k"); if (k) { if (d.city0) k.remove(); else k.textContent = "Day " + n + " of " + planDays().length; }
     var extra = R ? Array.prototype.slice.call(R.children).filter(function (x) { return !(x.classList && x.classList.contains("gf")); }) : [];
     // the city's boxes and tips fold into one line at the end of the day
     if (extra.length) body.appendChild(czFold("About " + d.city, "notes", extra.map(function (x) { if (x.tagName !== "DETAILS") return x; return h("div", { class: "pl-box" }, Array.prototype.slice.call(x.children).filter(function (y) { return y.tagName !== "SUMMARY"; })); })));
-    var st = CTU ? CTU.strip(d.date) : out[2]; if (CTU) planIdx(d.date);
-    return [large(d.city, fd(d.date), [wholeBtn()]), st, body].filter(Boolean);
-  };
+    planIdx(d.date);
+    return [sub ? czBack(backName()) : null, large(d.city, fd(d.date), [daysBtn()]), body].filter(Boolean);
+  }
   VIEWFN.whole = function () {
     var m = S.planMode === "map" ? "map" : "cal";
     if (!S.planSeg) S.planSeg = gseg("Whole trip", PLAN_MODES, m, function (v) { if (S.planMode === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; paint(true); window.scrollTo(0, 0); });
     else if (S.planSeg.value !== m) S.planSeg.set(m, true);
     requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
-    var top = [czBack("Plan"), large("Whole trip", fd(T.start) + " to " + fd(T.end)), h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el)];
+    var top = [czBack(backName()), large("Whole trip", fd(T.start) + " to " + fd(T.end)), h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el)];
     return m === "map" ? top.concat([viewMap(), streetList()]).filter(Boolean) : top.concat(calendar(), [calWholeTrip()]);
   };
 
@@ -8062,8 +8085,8 @@
   }
   if (window.CTUI && window.CT && window.CTD) try {
     CTU = window.CTUI({ h: h, S: S, ICONS: ICONS, ic: ic, put: put, $: $, clickable: clickable, toast: toast, plural: plural, lsGet: lsGet, lsSet: lsSet, nowDate: nowDate, today: today, toIso: toIso, addDays: addDays, pd: pd, fds: fds,
-      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, gseg: gseg, stretchOf: stretchOf,
-      stripDays: planStripDays, idx: planIdx, pick: planPickDay, showPast: function () { S.planPast = true; quietPaint(); if (CTU.on()) CTU.strip(CTU.now()); }, wholeBtn: wholeBtn, tag: function () { setTimeout(pillSync, 0); },
+      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, stretchOf: stretchOf,
+      idx: planIdx, rest: restDays, wholeBtn: wholeBtn, back: czBack, backName: backName, tag: function () { setTimeout(pillSync, 0); },
       mapCard: function (iso) { var d = planDay(iso); return d && d.ct ? dayMapCard(d) : null; },
       go: function (t) { go(t); }, paint: function (f) { paint(f); }, quietPaint: function () { quietPaint(); }, showSheet: showSheet, closeSheet: closeSheet, drawSheet: drawSheet, guCss: guCss });
   } catch (e) { CTU = null; console.error(e); }

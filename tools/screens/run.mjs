@@ -51,7 +51,7 @@ class Walk {
   }
 }
 const seg = t => async s => { await s.run(t => { const b = [...document.querySelectorAll('#view .gseg button, #view .cz-chips button')].find(e => e.textContent.trim().startsWith(t)); if (b) b.click(); }, t); await s.wait(500); };
-const SCREENS = { today: ['#today'], plan: ['#plan', seg('Day')], calendar: ['#plan', seg('Calendar')], map: ['#plan', seg('Map')], wallet: ['#wallet', seg('Upcoming')], past: ['#wallet', seg('Past')], needwallet: ['#wallet', seg('Needs')], shared: ['#money', seg('Split')], budget: ['#money', seg('My budget')], tools: ['#info'], settings: ['#settings'], todo: ['#tasks', seg('To do')], packing: ['#tasks', seg('Packing')], needs: ['#needs'] };
+const SCREENS = { today: ['#today'], plan: ['#plan'], days: ['#days'], day: ['#day'], calendar: ['#whole', seg('Calendar')], map: ['#whole', seg('Map')], wallet: ['#wallet', seg('Upcoming')], past: ['#wallet', seg('Past')], needwallet: ['#wallet', seg('Needs')], shared: ['#money', seg('Split')], budget: ['#money', seg('My budget')], tools: ['#info'], settings: ['#settings'], todo: ['#tasks', seg('To do')], packing: ['#tasks', seg('Packing')], needs: ['#needs'] };
 async function job(name, n, opt, ids, how = {}) {
   if (how.keys) return keys(name, n, opt);
   const s = await stage({ n, ...opt }), w = new Walk(s, name), t0 = Date.now();
@@ -83,7 +83,7 @@ async function finish(s, w, name, t0) {
   console.log(`${name}: ${w.pics.length} pictures, ${w.found.filter(f => FAIL.includes(f.kind)).length} problems, ${Math.round((Date.now() - t0) / 1000)} s`); return w.found.map(f => ({ job: name, ...f }));
 }
 const M = { p: 'main' }, D = { p: 'sam', dark: true }, every = Object.keys(SCREENS), pick = l => l.filter(x => !ONLY.length || ONLY.includes(x));
-let jobs = [['keys', M, ['today'], { keys: true }], ['a', M, ['today']], ['e', M, ['needs', 'todo']], ['b', M, ['plan', 'calendar', 'map', 'packing']], ['c', M, ['wallet', 'past', 'needwallet', 'tools']], ['d', M, ['shared', 'budget', 'settings']], ['dark', D, every, { press: false }]];
+let jobs = [['keys', M, ['today'], { keys: true }], ['a', M, ['today']], ['e', M, ['needs', 'todo']], ['b', M, ['plan', 'days', 'day', 'calendar', 'map', 'packing']], ['c', M, ['wallet', 'past', 'needwallet', 'tools']], ['d', M, ['shared', 'budget', 'settings']], ['dark', D, every, { press: false }]];
 if (ALL) jobs = jobs.concat([['smallkeys', { ...D, w: 375, h: 667 }, ['today'], { keys: true }], ['darkpress', D, every], ['small', { ...M, w: 375, h: 667 }, every, { press: false }], ['big', { ...M, w: 440, h: 956 }, every, { press: false }], ['offline', M, every, { press: false, offline: true }], ['flightday', { ...M, day: 12, time: '11:20' }, ['today', 'plan', 'needs', 'wallet'], { press: false }], ['landed', { ...M, day: 13, time: '14:20', off: '+02:00', tz: 'Africa/Johannesburg' }, every, { press: false }], ['before', { ...M, day: -5 }, every, { press: false }], ['early', { ...M, day: 11, time: '06:10' }, ['today', 'plan'], { press: false }], ['night', { ...D, day: 11, time: '23:20' }, ['today', 'plan'], { press: false }], ['shortday', { ...M, day: 9 }, ['today', 'plan'], { press: false }]]);
 jobs = jobs.filter(j => !JOB || JOB.split(',').includes(j[0])).map(j => [j[0], j[1], pick(j[2]), j[3]]).filter(j => j[2].length);
 const res = [], q = jobs.map((j, i) => [j[0], i + 1, j[1], j[2], j[3]]); await Promise.all([...Array(Number(arg('at') || 6))].map(async () => { while (q.length) res.push(...await job(...q.shift())); }));
