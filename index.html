@@ -3193,8 +3193,179 @@ html.cz body .top .nb.ask-btn:has(+ .nb).gpress, html.cz body .top .nb.ask-btn +
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   html.cz body #tabs.press .lens::after, html.cz .gseg.lift .thumb::after, html.cz .gseg.drag .thumb::after { background: var(--card) !important; }
 }
+
+/* =====================================================================
+   Cape Town planner (ct-ui.js, 2.52). Pictures carry the colour; everything around them stays calm.
+   Words stand under a picture, never on it. --k is the colour of the type (sea, wine, food and so on).
+   ===================================================================== */
+html.cz .ct-ph { position: relative; display: block; overflow: hidden; background: color-mix(in srgb, var(--k, var(--ter)) 16%, var(--card)); }
+html.cz .ct-ph > .ic { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; color: color-mix(in srgb, var(--k, var(--ter)) 60%, transparent); }
+html.cz .ct-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease; -webkit-user-drag: none; }
+html.cz .ct-img.on { opacity: 1; }
+html.cz .ct-ph.th { flex: none; width: 56px; height: 56px; border-radius: 15px; }
+html.cz .ct-ph.th > .ic { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+
+/* the days */
+html.cz .ct-days { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -4px -16px 0; padding: 6px 16px 4px; }
+html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-feel::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
+html.cz .ct-d { flex: none; position: relative; width: 58px; height: 62px; padding: 0; border: 0; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: var(--g-line);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; transition: transform .18s var(--cz-ease), background-color .2s ease; }
+html.cz .ct-d .w { font: 500 12px/1 var(--font); color: var(--sec); }
+html.cz .ct-d .n { font: 600 20px/1 var(--round, var(--font)); font-variant-numeric: tabular-nums; }
+html.cz .ct-d .c { position: absolute; right: -3px; top: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; box-sizing: border-box; background: var(--ter); color: #fff; font: 600 12px/20px var(--font); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+html.cz .ct-d .c:empty { display: none; }
+html.cz .ct-d .c.good { background: var(--ok); } html.cz .ct-d .c.ok, html.cz .ct-d .c.warn { background: var(--warn); } html.cz .ct-d .c.bad { background: var(--bad); }
+html.cz .ct-d.on { background: var(--ink); color: var(--bg); }
+html.cz .ct-d.on .w { color: color-mix(in srgb, var(--bg) 82%, transparent); }
+html.cz .ct-d:active, html.cz .ct-ty:active, html.cz .ct-feel button:active, html.cz .ct-tray:active, html.cz .ct-use:active, html.cz .ct-fd:active { transform: scale(.96); }
+
+/* the types, each with its own colour */
+html.cz .ct-tys { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 12px; }
+html.cz .ct-ty { flex: none; width: 70px; padding: 4px 0; border: 0; background: none; color: var(--ink2); display: flex; flex-direction: column; align-items: center; gap: 7px; font: 500 12px/1.15 var(--font); transition: transform .18s var(--cz-ease); }
+html.cz .ct-ty i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--k, var(--ink)); background: color-mix(in srgb, var(--k, var(--ink)) 13%, var(--card)); transition: background-color .2s ease, color .2s ease; }
+html.cz .ct-ty i .ic, html.cz .ct-ty i svg { width: 22px; height: 22px; }
+html.cz[data-theme="dark"] .ct-ty:not([aria-pressed="true"]) i, html.cz[data-theme="dark"] .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); }
+html.cz .ct-ty[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+html.cz .ct-ty[aria-pressed="true"] i { background: var(--k, var(--ink)); color: #fff; }
+html.cz .ct-ty:first-child[aria-pressed="true"] i { color: var(--bg); }
+html.cz .ct-feel { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+html.cz .ct-feel button { flex: none; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fill); color: var(--ink2); font: 500 14px/1 var(--font); transition: background-color .2s ease, transform .18s var(--cz-ease); }
+html.cz .ct-feel button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+/* rows of places */
+html.cz .ct-sec { min-width: 0; }
+html.cz .ct-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 12px; }
+html.cz .ct-sh h2, html.cz .ct-chk h2, html.cz .ct-ideas h2, html.cz .ct-dh h2, html.cz .ct-empty h2 { margin: 0; font: 700 21px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); }
+html.cz .ct-all { flex: none; border: 0; background: none; padding: 6px 0 6px 10px; color: var(--acc); font: 500 15px/1 var(--font); }
+html.cz .ct-n { font: 500 15px/1 var(--font); color: var(--sec); }
+html.cz .ct-rail { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 16px; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 4px; }
+html.cz .ct-card { flex: none; width: 226px; scroll-snap-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; min-width: 0; }
+html.cz .ct-cp { position: relative; transition: transform .3s var(--cz-ease); }
+html.cz .ct-card:active .ct-cp { transform: scale(.98); }
+html.cz .ct-cp .ct-ph { height: 162px; border-radius: 22px; }
+html.cz .ct-card h3 { margin: 10px 2px 0; font: 600 17px/1.25 var(--font); letter-spacing: -.012em; color: var(--ink); }
+html.cz .ct-card .ct-l { margin: 3px 2px 0; font: 400 14px/1.35 var(--font); color: var(--ink2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+html.cz .ct-m { margin: 5px 2px 0; font: 400 13px/1.35 var(--font); color: var(--sec); }
+html.cz .ct-m b { font-weight: 600; } html.cz .ct-m b.ok { color: var(--ok-t); } html.cz .ct-m b.warn { color: var(--warn-t); } html.cz .ct-m b.bad { color: var(--bad-t); }
+html.cz { --ok-t: color-mix(in srgb, var(--ok) 78%, var(--ink)); --warn-t: color-mix(in srgb, var(--warn) 66%, var(--ink)); --bad-t: color-mix(in srgb, var(--bad) 84%, var(--ink)); }
+html.cz .ct-card.shut .ct-img.on { opacity: .45; }
+html.cz .ct-card.sm { width: 148px; } html.cz .ct-card.sm .ct-ph { height: 104px; border-radius: 18px; } html.cz .ct-card.sm h3 { font-size: 15px; }
+html.cz .ct-big { display: grid; gap: 26px; }
+html.cz .ct-card.big { width: auto; } html.cz .ct-card.big .ct-ph { height: auto; aspect-ratio: 16 / 10; border-radius: 26px; } html.cz .ct-card.big h3 { font-size: 20px; margin-top: 12px; } html.cz .ct-card.big .ct-l { font-size: 15px; }
+@media (min-width: 700px) { html.cz .ct-big { grid-template-columns: 1fr 1fr; } }
+html.cz .ct-th .ct-l { -webkit-line-clamp: 3; }
+/* the plus: solid, so it reads on every picture */
+html.cz .ct-add { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #15171C; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); transition: transform .22s var(--cz-ease), background-color .2s ease, color .2s ease; }
+html.cz .ct-add::after { content: ""; position: absolute; inset: -8px; }
+html.cz .ct-add .ic, html.cz .ct-add svg { width: 21px; height: 21px; stroke-width: 2.2; }
+html.cz .ct-add.on { background: var(--ok); color: #fff; }
+html.cz .ct-add:active { transform: scale(.86); }
+html.cz .ct-none { margin: 20px 0; text-align: center; color: var(--sec); font: 400 15px/1.4 var(--font); }
+
+html.cz .ct-more { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: .5px solid color-mix(in srgb, var(--v, var(--ter)) 30%, transparent); background: none; color: var(--ink); font: 500 15px/1.2 var(--font); text-align: left; }
+html.cz .ct-more[hidden] { display: none; } html.cz .ct-more span { flex: 1; } html.cz .ct-more .ic, html.cz .ct-more svg { flex: none; width: 17px; height: 17px; color: var(--acc); } html.cz .ct-more .ic:last-child, html.cz .ct-more svg:last-child { width: 15px; height: 15px; color: var(--ter); }
+html.cz .ct-days, html.cz .ct-tys, html.cz .ct-feel, html.cz .ct-rail, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
+
+/* the day so far, above the tab bar */
+html.cz .ct-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ter); }
+html.cz .ct-dot.good { background: var(--ok); } html.cz .ct-dot.ok, html.cz .ct-dot.warn { background: var(--warn); } html.cz .ct-dot.bad { background: var(--bad); }
+html.cz .ct-tray { position: sticky; z-index: 5; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 16px 9px 18px; border: 0; border-radius: 29px; background: var(--card); color: var(--ink); text-align: left;
+  box-shadow: 0 0 0 .5px var(--sep), 0 10px 30px -8px rgba(10, 14, 24, .32); transition: transform .18s var(--cz-ease); }
+html.cz .ct-tray span { flex: 1; min-width: 0; } html.cz .ct-tray b { display: block; font: 600 16px/1.2 var(--font); } html.cz .ct-tray small { display: block; margin-top: 2px; font: 400 14px/1.25 var(--font); color: var(--sec); }
+html.cz .ct-tray > .ic, html.cz .ct-tray > svg { flex: none; width: 16px; height: 16px; color: var(--ter); }
+
+/* one place */
+html.cz .ct-pg { display: block; min-width: 0; }
+html.cz .ct-hero { margin: 0; border-radius: 24px; overflow: hidden; }
+html.cz .ct-hero .ct-ph.ct-wide { width: 100%; height: 262px; border-radius: 24px; }
+html.cz .ct-hero.many { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 0; margin: 0 -16px; padding: 0 16px; }
+html.cz .ct-hero.many .ct-ph.ct-wide { flex: none; width: 88%; scroll-snap-align: center; }
+html.cz .ct-cred { margin: 7px 4px 0; font: 400 12px/1.35 var(--font); color: var(--sec); overflow-wrap: anywhere; }
+html.cz .ct-hd { margin: 14px 2px 0; }
+html.cz .ct-hd .k { display: flex; align-items: center; gap: 6px; margin: 0; font: 500 14px/1.3 var(--font); color: color-mix(in srgb, var(--k) 72%, var(--ink)); }
+html.cz .ct-hd .k .ic, html.cz .ct-hd .k svg { flex: none; width: 17px; height: 17px; }
+html.cz .ct-hd h2 { margin: 5px 0 5px; font: 700 27px/1.14 var(--font); letter-spacing: -.024em; color: var(--ink); }
+html.cz .ct-hd .ln { margin: 0; font: 400 17px/1.4 var(--font); color: var(--ink2); }
+html.cz .ct-blk { margin: 20px 0 0; min-width: 0; }
+html.cz .ct-blk h3, html.cz .ct-tip h3 { margin: 0 2px 10px; font: 600 16px/1.3 var(--font); letter-spacing: -.01em; color: var(--ink); }
+html.cz .ct-fit { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+html.cz .ct-fd { flex: none; min-width: 92px; max-width: 150px; padding: 10px 13px 11px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); text-align: left; box-shadow: var(--g-line); transition: transform .18s var(--cz-ease), background-color .2s ease; }
+html.cz .ct-fd b { display: block; font: 600 15px/1.2 var(--font); } html.cz .ct-fd small { display: block; margin-top: 3px; font: 400 13px/1.25 var(--font); color: var(--sec); }
+html.cz .ct-fd.ok small { color: var(--ok-t); } html.cz .ct-fd.warn small { color: var(--warn-t); } html.cz .ct-fd.bad small { color: var(--bad-t); }
+html.cz .ct-fd.on { background: var(--ok); color: #fff; } html.cz .ct-fd.on small { color: rgba(255, 255, 255, .86); }
+html.cz .ct-d1 { margin: 20px 2px 0; font: 400 17px/1.5 var(--font); color: var(--ink); }
+html.cz .ct-fs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; margin: 18px 0 0; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-f { display: flex; gap: 10px; min-width: 0; } html.cz .ct-f > .ic, html.cz .ct-f > svg { flex: none; width: 19px; height: 19px; margin-top: 1px; color: var(--sec); }
+html.cz .ct-f:nth-child(5) { grid-column: 1 / -1; } html.cz .ct-f span { min-width: 0; } html.cz .ct-f small { display: block; font: 400 13px/1.3 var(--font); color: var(--sec); } html.cz .ct-f b { display: block; margin-top: 2px; font: 500 15px/1.32 var(--font); color: var(--ink); overflow-wrap: anywhere; }
+html.cz .ct-tip { margin: 12px 0 0; padding: 15px 16px; border-radius: 22px; background: color-mix(in srgb, var(--acc) 8%, var(--card)); }
+html.cz .ct-tip h3 { margin: 0 0 5px; } html.cz .ct-tip p { margin: 0; font: 400 15px/1.45 var(--font); color: var(--ink2); } html.cz .ct-tip p + p { margin-top: 7px; } html.cz .ct-tip p b { font-weight: 600; color: var(--ink); }
+html.cz .ct-st { list-style: none; margin: 0; padding: 0 16px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-st li + li { box-shadow: 0 -.5px 0 var(--sep); }
+html.cz .ct-st a { display: grid; grid-template-columns: 1fr 16px; gap: 2px 12px; align-items: center; padding: 12px 0; color: var(--ink); text-decoration: none; }
+html.cz .ct-st b { font: 600 15px/1.3 var(--font); } html.cz .ct-st span { grid-column: 1; font: 400 14px/1.4 var(--font); color: var(--ink2); }
+html.cz .ct-st .ic, html.cz .ct-st svg { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--ter); }
+html.cz .ct-bg { margin: 18px 2px 0; font: 400 15px/1.5 var(--font); color: var(--ink2); } html.cz .ct-bg b { font-weight: 600; color: var(--ink); }
+html.cz .ct-mini { list-style: none; margin: 16px 0 4px; padding: 0; }
+html.cz .ct-mini li { display: grid; grid-template-columns: 44px 56px 1fr 14px; gap: 12px; align-items: center; padding: 8px 0; cursor: pointer; }
+html.cz .ct-mini li > .ic:last-child, html.cz .ct-mini li > svg:last-child { width: 14px; height: 14px; color: var(--ter); }
+html.cz .ct-mini time { font: 500 14px/1 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; }
+html.cz .ct-mini b { display: block; font: 600 16px/1.25 var(--font); color: var(--ink); } html.cz .ct-mini small { display: block; margin-top: 2px; font: 400 13px/1.3 var(--font); color: var(--sec); }
+
+/* my day */
+html.cz .ct-dh h2, html.cz .ct-empty h2 { margin-top: 4px; }
+html.cz .ct-wx { display: flex; align-items: flex-start; gap: 7px; margin: 6px 0 0; font: 400 15px/1.4 var(--font); color: var(--ink2); } html.cz .ct-wx .ic, html.cz .ct-wx svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--sec); }
+html.cz .ct-empty > p:not(.ct-wx) { margin: 6px 0 0; font: 400 16px/1.45 var(--font); color: var(--ink2); }
+html.cz .ct-ver { padding: 16px 18px; border-radius: 24px; background: color-mix(in srgb, var(--v, var(--ter)) 11%, var(--card)); }
+html.cz .ct-ver.good { --v: var(--ok); } html.cz .ct-ver.ok, html.cz .ct-ver.warn { --v: var(--warn); } html.cz .ct-ver.bad { --v: var(--bad); }
+html.cz .ct-ver.sm { margin-top: 16px; }
+html.cz .ct-vt { display: flex; align-items: center; gap: 10px; margin: 0; } html.cz .ct-vt b { font: 600 18px/1.25 var(--font); letter-spacing: -.014em; color: var(--ink); }
+html.cz .ct-vs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 13px; } html.cz .ct-vs small { display: block; font: 400 13px/1.2 var(--font); color: var(--sec); } html.cz .ct-vs b { display: block; margin-top: 3px; font: 600 17px/1.2 var(--round, var(--font)); font-variant-numeric: tabular-nums; color: var(--ink); }
+html.cz .ct-chk h2, html.cz .ct-ideas h2 { margin-bottom: 10px; }
+html.cz .ct-chk ul, html.cz .ct-inf { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+html.cz .ct-is { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; border-radius: 20px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-is > .ic, html.cz .ct-is > svg { flex: none; width: 21px; height: 21px; color: var(--sec); } html.cz .ct-is.warn > .ic, html.cz .ct-is.warn > svg { color: var(--warn); } html.cz .ct-is.bad > .ic, html.cz .ct-is.bad > svg { color: var(--bad); }
+html.cz .ct-is div { flex: 1; min-width: 0; } html.cz .ct-is b { display: block; font: 600 16px/1.3 var(--font); color: var(--ink); } html.cz .ct-is p { margin: 2px 0 0; font: 400 15px/1.4 var(--font); color: var(--ink2); }
+html.cz .ct-inf, html.cz .ct-rest { margin-top: 10px; }
+html.cz .ct-rm, html.cz .ct-use { flex: none; align-self: center; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fill); color: var(--ink); font: 600 14px/1 var(--font); }
+html.cz .ct-use { background: color-mix(in srgb, var(--acc) 14%, var(--card)); color: var(--acc); transition: transform .18s var(--cz-ease); }
+html.cz .ct-idl { display: grid; gap: 10px; }
+html.cz .ct-id { display: grid; grid-template-columns: 56px 1fr; gap: 4px 13px; padding: 14px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); cursor: pointer; }
+html.cz .ct-id h3 { margin: 0; font: 600 16px/1.28 var(--font); letter-spacing: -.01em; color: var(--ink); } html.cz .ct-id p { margin: 4px 0 0; font: 400 15px/1.42 var(--font); color: var(--ink2); }
+html.cz .ct-id .ct-use { grid-column: 2; justify-self: start; margin-top: 8px; }
+html.cz .ct-ico { width: 56px; height: 56px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 11%, var(--card)); color: var(--acc); } html.cz .ct-ico .ic, html.cz .ct-ico svg { width: 24px; height: 24px; }
+html.cz .ct-fine { display: flex; align-items: center; gap: 8px; margin: 0 2px; font: 400 15px/1.4 var(--font); color: var(--sec); } html.cz .ct-fine .ic, html.cz .ct-fine svg { width: 18px; height: 18px; color: var(--ok); } html.cz .ct-fine.wait { min-height: 60px; }
+html.cz .ct-ideas:empty { display: none; }
+html.cz .ct-tl { list-style: none; margin: 0; padding: 0; position: relative; }
+html.cz .ct-s { position: relative; }
+html.cz .ct-leg, html.cz .ct-free { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 4px 9px 14px; font: 400 14px/1.3 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; } html.cz .ct-leg .ic, html.cz .ct-leg svg { width: 17px; height: 17px; }
+html.cz .ct-free { padding: 12px 4px 0 14px; color: var(--ink2); }
+html.cz .ct-sw { position: relative; border-radius: 22px; overflow: hidden; background: var(--card); box-shadow: var(--g-line); transition: background-color .2s ease; }
+html.cz .ct-sw.open { background: color-mix(in srgb, var(--bad) 22%, var(--card)); } html.cz .ct-sw.arm { background: var(--bad); } html.cz .ct-del { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font: 600 15px/1 var(--font); color: var(--bad-t); } html.cz .ct-sw.arm .ct-del { color: #fff; } html.cz .ct-sw:not(.open) .ct-del { visibility: hidden; }
+html.cz .ct-sb { position: relative; display: flex; align-items: center; background: var(--card); border-radius: 22px; touch-action: pan-y; }
+html.cz .ct-sm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 11px 0 11px 11px; cursor: pointer; } html.cz .ct-sm > div { min-width: 0; }
+html.cz .ct-t { display: flex; align-items: center; gap: 7px; margin: 0; font: 500 13px/1.2 var(--font); color: color-mix(in srgb, var(--k) 72%, var(--ink)); font-variant-numeric: tabular-nums; }
+html.cz .ct-sm h3 { margin: 2px 0 1px; font: 600 16px/1.25 var(--font); letter-spacing: -.01em; color: var(--ink); } html.cz .ct-sm .ct-l { margin: 0; font: 400 14px/1.3 var(--font); color: var(--sec); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+html.cz .ct-sm .ct-l b { font-weight: 500; color: var(--warn-t); } html.cz .ct-sm .ct-l b.bad { color: var(--bad-t); }
+html.cz .ct-pin { padding: 1px 6px; border-radius: 7px; background: var(--fill); color: var(--sec); font: 500 11px/1.4 var(--font); }
+html.cz .ct-grip { flex: none; align-self: stretch; width: 48px; border: 0; background: none; color: var(--ter); display: grid; place-items: center; touch-action: none; cursor: grab; } html.cz .ct-grip .ic, html.cz .ct-grip svg { width: 22px; height: 22px; }
+html.cz .ct-tl.sorting .ct-s { transition: transform .22s var(--cz-ease); } html.cz .ct-tl.sorting .ct-leg, html.cz .ct-tl.sorting .ct-free { opacity: .25; }
+html.cz .ct-tl.sorting .ct-s.lift { transition: none; z-index: 3; } html.cz .ct-s.lift .ct-sw { box-shadow: 0 14px 34px -10px rgba(10, 14, 24, .42), 0 0 0 .5px var(--sep); }
+html.cz .ct-plan .gf { margin-top: 6px; }
+html.cz .ct-set { border-radius: 22px; background: var(--card); box-shadow: var(--g-line); padding: 2px 16px; }
+html.cz .ct-stp, html.cz .ct-tg { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 58px; padding: 8px 0; border: 0; background: none; color: var(--ink); text-align: left; font: 500 16px/1.3 var(--font); }
+html.cz .ct-stp + .ct-stp, html.cz .ct-stp + .ct-tg { box-shadow: 0 -.5px 0 var(--sep); }
+html.cz .ct-stp > div { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 19px; background: var(--fill); } html.cz .ct-stp button { width: 34px; height: 32px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); display: grid; place-items: center; } html.cz .ct-stp button .ic, html.cz .ct-stp button svg { width: 16px; height: 16px; }
+html.cz .ct-stp b { min-width: 52px; text-align: center; font: 600 16px/1 var(--round, var(--font)); font-variant-numeric: tabular-nums; }
+html.cz .ct-tg span { min-width: 0; } html.cz .ct-tg b { display: block; font-weight: 500; } html.cz .ct-tg small { display: block; margin-top: 1px; font: 400 14px/1.3 var(--font); color: var(--sec); }
+html.cz .ct-tg i { flex: none; width: 51px; height: 31px; border-radius: 16px; background: var(--fill); position: relative; transition: background-color .25s ease; } html.cz .ct-tg i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .22); transition: transform .28s var(--cz-ease); }
+html.cz .ct-tg i.on { background: var(--ok); } html.cz .ct-tg i.on::after { transform: translateX(20px); }
+html.cz .ct-clear { align-self: center; justify-self: center; display: block; margin: 0 auto; border: 0; background: none; padding: 10px 16px; color: var(--bad-t); font: 500 15px/1 var(--font); }
+/* the way in, on Today and Plan */
+html.cz .ct-ent { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-radius: var(--lg-r); background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); cursor: pointer; transition: transform .18s var(--cz-ease); } html.cz .ct-ent:active { transform: scale(.985); }
+html.cz .ct-ph.ent { flex: none; width: 84px; height: 72px; border-radius: 18px; } html.cz .ct-ent > div { flex: 1; min-width: 0; } html.cz .ct-ent h2 { margin: 0; font: 600 17px/1.25 var(--font); letter-spacing: -.012em; } html.cz .ct-ent p { margin: 2px 0 0; font: 400 14px/1.35 var(--font); color: var(--ink2); } html.cz .ct-ent > .ic, html.cz .ct-ent > svg { flex: none; width: 15px; height: 15px; color: var(--ter); }
+@media (prefers-reduced-motion: reduce) { html.cz .ct-img, html.cz .ct-s, html.cz .ct-tg i::after { transition: none !important; } }
 </style>
-<link rel="preload" href="app.js?v=ab7127dd2d" as="script">
+<link rel="preload" href="app.js?v=1aa7fb9163" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3208,8 +3379,11 @@ html.cz body .top .nb.ask-btn:has(+ .nb).gpress, html.cz body .top .nb.ask-btn +
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=ab7127dd2d"></script>
-<script src="map.js?v=ab7127dd2d"></script>
-<script src="shell.js?v=ab7127dd2d"></script>
+<script src="wrapped.js?v=1aa7fb9163"></script>
+<script src="map.js?v=1aa7fb9163"></script>
+<script src="ct-data.js?v=1aa7fb9163"></script>
+<script src="ct.js?v=1aa7fb9163"></script>
+<script src="ct-ui.js?v=1aa7fb9163"></script>
+<script src="shell.js?v=1aa7fb9163"></script>
 </body>
 </html>
