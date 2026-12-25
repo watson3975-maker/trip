@@ -3,7 +3,7 @@
      ?t=18:55 the hour, ?code=ZRH&tz=Europe/Zurich another place, ?picks=truth,signal a planned day, ?ev shows every event picture, ?open=goldfish one event, &w=402 a phone's width, &dark. -->
 <style>body{margin:0}#view{display:block;padding:14px 16px 90px;box-sizing:border-box}#view>*+*{margin-top:22px}dialog{border:0;padding:0;margin:auto auto 0;width:min(100%,560px);max-width:none;max-height:92vh;overflow:auto;background:var(--bg)}#ev{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;font:12px/1.3 system-ui}#ev img{width:100%;height:150px;object-fit:cover;background:#ddd;display:block}</style>
 <body><main id="view"></main><dialog id="sheet" class="sh"></dialog>
-<script src="../ct-data.js"></script><script src="../ct.js"></script><script src="../ct-ui.js"></script><script src="../td.js"></script>
+<script>["ct-data", "ct", "ct-ui", "td"].forEach(function (f) { document.write('<script src="../' + f + ".js?x=" + Date.now() + '"><\/script>'); });</script>
 <script>
 "use strict";
 function put(el, l) { l.forEach(function (c) { if (c == null || c === false) return; if (Array.isArray(c)) put(el, c); else el.appendChild(c.nodeType ? c : document.createTextNode(String(c))); }); return el; }
@@ -26,7 +26,7 @@ function paint() {
   if (cpt) { k.push(D.now(X)); k.push(D.on(X)); } k.push(D.know(X)); v.replaceChildren(); put(v, k); if (S.sheet) draw();
 }
 function go() {}
-fetch("../index.html").then(function (r) { return r.text(); }).then(function (t) {
+fetch("../index.html?x=" + Date.now()).then(function (r) { return r.text(); }).then(function (t) {
   (t.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).forEach(function (x) { document.head.appendChild(h("style", null, x.replace(/^<style[^>]*>|<\/style>$/g, ""))); });
   document.body.setAttribute("data-view", "today"); document.documentElement.style.overflow = document.body.style.overflow = "auto"; document.body.style.height = "auto";
   if (Z.has("dark")) document.documentElement.setAttribute("data-theme", "dark"); if (Z.get("w")) $("#view").style.width = $("#sheet").style.width = Z.get("w") + "px";
