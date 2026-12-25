@@ -1486,7 +1486,7 @@ body[data-view="trip"] .month .day.today .dn { background: var(--ink); color: va
 body[data-view="trip"] .calkey span { background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--glass-edge); border-radius: 999px; padding: 4px 10px; }
 .calall { display: grid; gap: 14px; padding: 18px; border-radius: var(--r, 22px); background: var(--card); box-shadow: var(--shadow); }
 .calall b { display: block; font-size: 17px; }
-.calall span { display: block; margin-top: 4px; color: var(--sec); font-size: 14px; line-height: 1.4; }
+.calall span:not(.ic) { display: block; margin-top: 4px; color: var(--sec); font-size: 14px; line-height: 1.4; }
 .calall .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .calall .btn .ic svg { width: 18px; height: 18px; }
 .calall .btn .ic { color: var(--lime); }
@@ -3215,7 +3215,7 @@ html.cz .ct-page [hidden] { display: none; }
 html.cz .cz-whole { width: 44px; height: 44px; } html.cz .cz-whole .ic, html.cz .cz-whole svg { width: 21px; height: 21px; }
 
 /* the days: panes of glass in a row, and a drop of blue glass that glides to the day you choose */
-html.cz .ct-days { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px; padding: 6px 16px 10px; }
+html.cz .ct-days { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px -18px; padding: 6px 16px 22px; }
 html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-pager::-webkit-scrollbar, html.cz .ct-feel::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
 html.cz .ct-d { flex: none; position: relative; min-width: 62px; height: 78px; padding: 0 7px; border: 0; border-radius: 23px; background: var(--gl-card); color: var(--ink); box-shadow: var(--gl-rim);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; transition: transform .3s var(--snap), color .25s ease; }
@@ -3296,7 +3296,7 @@ html.cz .ct-none { margin: 20px 0; text-align: center; color: var(--sec); font: 
 html.cz .ct-none.l { margin: 0; text-align: left; }
 
 html.cz .ct-more { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: .5px solid color-mix(in srgb, var(--v, var(--ter)) 30%, transparent); background: none; color: var(--ink); font: 500 15px/1.2 var(--font); text-align: left; }
-html.cz .ct-more[hidden] { display: none; } html.cz .ct-more span { flex: 1; } html.cz .ct-more .ic, html.cz .ct-more svg { flex: none; width: 17px; height: 17px; color: var(--acc); } html.cz .ct-more .ic:last-child, html.cz .ct-more svg:last-child { width: 15px; height: 15px; color: var(--ter); }
+html.cz .ct-more[hidden] { display: none; } html.cz .ct-more > span:not(.ic) { flex: 1; } html.cz .ct-more .ic, html.cz .ct-more svg { flex: none; width: 17px; height: 17px; color: var(--acc); } html.cz .ct-more > :last-child, html.cz .ct-more > :last-child svg { width: 15px; height: 15px; color: var(--ter); }
 html.cz .ct-days, html.cz .ct-tys, html.cz .ct-feel, html.cz .ct-rail, html.cz .ct-pager, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
 
 /* the day so far, above the tab bar */
@@ -3355,7 +3355,7 @@ html.cz .ct-wxc { padding: 14px 16px; border-radius: 22px; background: var(--gl-
 /* the ribbon: the day as a tube of glass, every place in its colour */
 html.cz .ct-rib { margin-top: 15px; } html.cz .ct-rt { position: relative; height: 34px; border-radius: 17px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: inset 0 1px 3px rgba(20, 26, 40, .14), inset 0 0 0 .5px rgba(255, 255, 255, .35); overflow: hidden; }
 html.cz .ct-rt .way { position: absolute; top: 15.5px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
-html.cz .ct-rt span { position: absolute; top: 3px; bottom: 3px; border-radius: 14px; display: grid; place-items: center; background-color: var(--k); background-image: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 2px 5px -2px rgba(20, 26, 40, .5); color: #fff; }
+html.cz .ct-rt > span { position: absolute; top: 3px; bottom: 3px; border-radius: 14px; display: grid; place-items: center; background-color: var(--k); background-image: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 2px 5px -2px rgba(20, 26, 40, .5); color: #fff; }
 html.cz .ct-rt span .ic, html.cz .ct-rt span svg { width: 16px; height: 16px; } html.cz .ct-rt .sun { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #F2A03D; box-shadow: 0 0 6px 1px rgba(242, 160, 61, .7); }
 html.cz .ct-rl { position: relative; height: 14px; margin-top: 6px; } html.cz .ct-rl small { position: absolute; transform: translateX(-50%); font: 500 11.5px/1.2 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; }
 html.cz .ct-wx { display: flex; align-items: flex-start; gap: 7px; margin: 6px 0 0; font: 400 15px/1.4 var(--font); color: var(--ink2); } html.cz .ct-wx .ic, html.cz .ct-wx svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--sec); }
@@ -3511,7 +3511,7 @@ html.cz .gpress.gsurf { background-image: radial-gradient(110px circle at var(--
   html.cz .ct-bar, html.cz .ct-tray { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 </style>
-<link rel="preload" href="app.js?v=f471cf8bd4" as="script">
+<link rel="preload" href="app.js?v=193f03d811" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3525,11 +3525,11 @@ html.cz .gpress.gsurf { background-image: radial-gradient(110px circle at var(--
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=f471cf8bd4"></script>
-<script src="map.js?v=f471cf8bd4"></script>
-<script src="ct-data.js?v=f471cf8bd4"></script>
-<script src="ct.js?v=f471cf8bd4"></script>
-<script src="ct-ui.js?v=f471cf8bd4"></script>
-<script src="shell.js?v=f471cf8bd4"></script>
+<script src="wrapped.js?v=193f03d811"></script>
+<script src="map.js?v=193f03d811"></script>
+<script src="ct-data.js?v=193f03d811"></script>
+<script src="ct.js?v=193f03d811"></script>
+<script src="ct-ui.js?v=193f03d811"></script>
+<script src="shell.js?v=193f03d811"></script>
 </body>
 </html>

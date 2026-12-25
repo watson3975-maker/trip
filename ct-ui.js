@@ -525,7 +525,7 @@ window.CTUI = function (A) {
     var lo = Math.floor(r.leave / 60) * 60, hi = Math.max(lo + 240, Math.ceil(r.back / 60) * 60), W = hi - lo, sun = sunOf(r.date || G.iso)[1], step = W > 600 ? 180 : W > 360 ? 120 : 60, t = [];
     function x(m) { return ((m - lo) / W * 100).toFixed(2) + "%"; }
     for (var m = Math.ceil(lo / step) * step; m <= hi; m += step) if (m - lo > W * .02 && hi - m > W * .02) t.push(m);
-    return h("div", { class: "ct-rib", "aria-hidden": "true" }, h("div", { class: "ct-rt" }, h("i", { class: "way", style: "left:" + x(r.leave) + ";right:" + (100 - parseFloat(x(r.back))).toFixed(2) + "%" }), r.stops.map(function (v) { var w = (v.e - v.s) / W; return h("span", { style: tint(v.p.t) + ";left:" + x(v.s) + ";width:" + (w * 100).toFixed(2) + "%" }, w > .075 ? ic(CT.types[v.p.t].ic) : null); }), sun > lo && sun < hi ? h("i", { class: "sun", style: "left:" + x(sun) }) : null),
+    return h("div", { class: "ct-rib", "aria-hidden": "true" }, h("div", { class: "ct-rt" }, h("i", { class: "way", style: "left:" + x(r.leave) + ";right:" + (100 - parseFloat(x(r.back))).toFixed(2) + "%" }), r.stops.map(function (v) { var w = (v.e - v.s) / W; return h("span", { style: tint(v.p.t) + ";left:" + x(v.s) + ";width:" + (w * 100).toFixed(2) + "%" }, w > .06 ? ic(CT.types[v.p.t].ic) : null); }), sun > lo && sun < hi ? h("i", { class: "sun", style: "left:" + x(sun) }) : null),
       h("div", { class: "ct-rl" }, t.map(function (m) { return h("small", { style: "left:" + x(m) }, T(m)); })));
   }
   function wxLine(iso) {
