@@ -3216,7 +3216,7 @@ html.cz .cz-whole { width: 44px; height: 44px; } html.cz .cz-whole .ic, html.cz 
 
 /* the days: panes of glass in a row, and a drop of blue glass that glides to the day you choose */
 html.cz .ct-days { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px -18px; padding: 6px 16px 22px; }
-html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-pager::-webkit-scrollbar, html.cz .ct-feel::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
+html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-pager::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
 html.cz .ct-d { flex: none; position: relative; min-width: 62px; height: 78px; padding: 0 7px; border: 0; border-radius: 23px; background: var(--gl-card); color: var(--ink); box-shadow: var(--gl-rim);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; transition: transform .3s var(--snap), color .25s ease; }
 html.cz .ct-d > span { position: relative; z-index: 2; }
@@ -3229,21 +3229,43 @@ html.cz .ct-d.on, html.cz .ct-d.on .w, html.cz .ct-d.on .c { color: #fff; } html
 html.cz .ct-lens { position: absolute; left: 0; pointer-events: none; transition: transform .52s var(--snap), width .36s var(--snap), background-color .3s ease; }
 html.cz .ct-days > .ct-lens { top: 6px; height: 78px; z-index: 1; border-radius: 23px; background: var(--gl-blue); box-shadow: var(--gl-tint-rim), 0 12px 22px -10px color-mix(in srgb, var(--acc) 75%, transparent); }
 html.cz .ct-days > .ct-d { z-index: 0; } html.cz .ct-days > .ct-d.on { z-index: 2; background: none; box-shadow: none; }
-html.cz .ct-d:active, html.cz .ct-ty:active, html.cz .ct-feel button:active, html.cz .ct-tray:active, html.cz .ct-use:active, html.cz .ct-fd:active, html.cz .ct-go:active, html.cz .ct-more2:active { transform: scale(.95); transition-duration: .12s; }
+html.cz .ct-d:active, html.cz .ct-ty:active, html.cz .ct-tray:active, html.cz .ct-use:active, html.cz .ct-fd:active, html.cz .ct-go:active, html.cz .ct-more2:active { transform: scale(.95); transition-duration: .12s; }
 
 /* the types: one capsule of glass that stays under the top bar while you scroll, with a drop in the colour of the type */
-html.cz .ct-bar { position: sticky; top: calc(var(--toph, 56px) + 2px); z-index: 4; margin: 0 -8px; border-radius: 28px; background: var(--gl-bar); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--gl-rim); overflow: hidden; isolation: isolate; }
+html.cz .ct-bar { position: relative; isolation: isolate; border-radius: 28px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.cz .ct-one { min-height: calc(100vh - var(--toph, 56px) - 76px); align-content: start; } /* a short list never pulls the bar down */
+html.cz .ct-types { position: sticky; top: calc(var(--toph, 56px) + 2px); z-index: 4; margin: 0 -8px; }
+html.cz .ct-pane-g { position: absolute; inset: 0; border-radius: inherit; background: var(--gl-bar); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--gl-rim); }
 html.cz .ct-bar.pin { z-index: 7; } /* pinned: over the soft edge of the top bar. Otherwise under the tab bar's */
-html.cz .ct-tys { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; padding: 5px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); }
+html.cz .ct-tys { position: relative; z-index: 2; display: flex; border-radius: inherit; overflow-x: auto; scrollbar-width: none; padding: 5px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--ma, 12px), #000 calc(100% - var(--mz, 26px)), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 var(--ma, 12px), #000 calc(100% - var(--mz, 26px)), transparent 100%); }
 html.cz .ct-ty { flex: none; position: relative; z-index: 2; display: flex; align-items: center; gap: 7px; height: 46px; padding: 0 15px 0 12px; border: 0; border-radius: 23px; background: none; color: var(--ink); font: 550 15px/1 var(--font); letter-spacing: -.01em; transition: transform .3s var(--snap), color .22s ease; }
 html.cz .ct-ty .ic, html.cz .ct-ty svg { width: 20px; height: 20px; color: var(--k, var(--ink)); transition: color .22s ease; }
 html.cz[data-theme="dark"] .ct-ty:not([aria-pressed="true"]) .ic, html.cz[data-theme="dark"] .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); }
 @media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .ct-ty:not([aria-pressed="true"]) .ic, html.cz:not([data-theme="light"]) .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); } }
 html.cz .ct-ty[aria-pressed="true"], html.cz .ct-ty[aria-pressed="true"] .ic, html.cz .ct-ty[aria-pressed="true"] svg { color: #fff; } html.cz .ct-ty:nth-child(2)[aria-pressed="true"], html.cz .ct-ty:nth-child(2)[aria-pressed="true"] .ic, html.cz .ct-ty:nth-child(2)[aria-pressed="true"] svg { color: var(--bg); }
 html.cz .ct-tys > .ct-lens { top: 5px; height: 46px; z-index: 1; border-radius: 23px; background-color: var(--k); background-image: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 58%); box-shadow: var(--gl-tint-rim), 0 6px 14px -7px rgba(16, 20, 34, .5); }
-html.cz .ct-feel { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -4px -16px; padding: 4px 16px 6px; }
-html.cz .ct-feel button { flex: none; min-height: 36px; padding: 0 15px; border: 0; border-radius: 18px; background: var(--gl-card); box-shadow: var(--gl-rim-s); color: var(--ink2); font: 500 14px/1 var(--font); transition: background-color .2s ease, transform .3s var(--snap); }
-html.cz .ct-feel button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+/* the drop: the chosen colour turns into clear glass while you hold it, swells past the bar and follows the finger. Only transform moves it */
+html.cz .ct-tys > .ct-lens { transition: transform .52s var(--snap), width .36s var(--snap), background-color .3s ease, opacity .16s ease; } html.cz .ct-bar.up .ct-lens { opacity: 0; }
+html.cz .ct-drop { position: absolute; z-index: 1; left: 0; top: 5px; width: 0; height: 46px; pointer-events: none; opacity: 0; transition: opacity .2s ease, transform .52s var(--snap); }
+html.cz .ct-drop > i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: var(--lg-drop); background-color: color-mix(in srgb, var(--k) 26%, transparent); box-shadow: var(--lg-drop-rim);
+  transform: translateX(-50%) scale(calc(var(--px, 1) * var(--st, 1)), calc(var(--py, 1) / var(--st, 1))); transition: transform .46s var(--snap), width .3s var(--snap), background-color .22s ease; }
+html.cz .ct-bar.up .ct-drop { opacity: 1; transition: opacity .14s ease; } html.cz .ct-bar.up .ct-drop > i { --px: 1.1; --py: 1.42; }
+html.cz .ct-bar.slide .ct-drop > i { transition: transform .16s ease-out, width .3s var(--snap), background-color .22s ease; }
+html.cz .ct-bar.still .ct-drop, html.cz .ct-bar.still .ct-drop > i { transition: none; }
+html.cz .ct-bar.up .ct-ty, html.cz .ct-bar.up .ct-ty:active { color: var(--ink) !important; transform: none; } html.cz .ct-bar.up .ct-ty.hot { transform: scale(1.12); }
+html.cz .ct-bar.up .ct-ty .ic, html.cz .ct-bar.up .ct-ty svg { color: var(--k, var(--ink)) !important; }
+html.cz[data-theme="dark"] .ct-bar.up .ct-ty .ic, html.cz[data-theme="dark"] .ct-bar.up .ct-ty svg { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff) !important; }
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .ct-bar.up .ct-ty .ic, html.cz:not([data-theme="light"]) .ct-bar.up .ct-ty svg { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff) !important; } }
+/* the filters: the same bar, smaller, in a quiet track like the switch at the top */
+html.cz .ct-feel { border-radius: 21px; } html.cz .ct-feel .ct-pane-g { background: var(--gl-track); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--gl-track-rim); }
+html.cz .ct-feel .ct-tys { padding: 3px; }
+html.cz .ct-feel .ct-ty { height: 36px; padding: 0 14px; border-radius: 18px; font: 550 14px/1 var(--font); letter-spacing: 0; color: var(--ink2); }
+html.cz .ct-feel .ct-ty[aria-pressed="true"] { color: var(--ink) !important; }
+html.cz .ct-feel .ct-lens, html.cz .ct-feel .ct-drop { top: 3px; height: 36px; } html.cz .ct-feel .ct-drop > i { background-color: transparent; }
+html.cz .ct-feel .ct-lens { border-radius: 18px; background: linear-gradient(180deg, #fff, rgba(255, 255, 255, .86)); box-shadow: inset 0 1px 0 #fff, 0 0 0 .5px rgba(26, 36, 60, .06), 0 5px 12px -4px rgba(26, 36, 60, .26); }
+html.cz[data-theme="dark"] .ct-feel .ct-lens { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .19)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 5px 12px -4px rgba(0, 0, 0, .6); }
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .ct-feel .ct-lens { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .19)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 5px 12px -4px rgba(0, 0, 0, .6); } }
+@media (prefers-reduced-motion: reduce) { html.cz .ct-bar.up .ct-drop > i { --px: 1; --py: 1.06; } html.cz .ct-bar.up .ct-ty.hot { transform: none; } }
 
 /* a day that is still open: whole days as big pictures, their words on a pane of glass */
 html.cz .ct-open { min-width: 0; } html.cz .ct-open .ct-feelh { margin: 24px 0 0; font: 700 21px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); }
@@ -3297,7 +3319,7 @@ html.cz .ct-none.l { margin: 0; text-align: left; }
 
 html.cz .ct-more { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: .5px solid color-mix(in srgb, var(--v, var(--ter)) 30%, transparent); background: none; color: var(--ink); font: 500 15px/1.2 var(--font); text-align: left; }
 html.cz .ct-more[hidden] { display: none; } html.cz .ct-more > span:not(.ic) { flex: 1; } html.cz .ct-more .ic, html.cz .ct-more svg { flex: none; width: 17px; height: 17px; color: var(--acc); } html.cz .ct-more > :last-child, html.cz .ct-more > :last-child svg { width: 15px; height: 15px; color: var(--ter); }
-html.cz .ct-days, html.cz .ct-tys, html.cz .ct-feel, html.cz .ct-rail, html.cz .ct-pager, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
+html.cz .ct-days, html.cz .ct-tys, html.cz .ct-rail, html.cz .ct-pager, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
 
 /* the day so far, above the tab bar */
 html.cz .ct-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ter); }
@@ -3508,10 +3530,10 @@ html.cz #toast { background: linear-gradient(180deg, rgba(255, 255, 255, .14), r
 html.cz .gpress.gsurf { background-image: radial-gradient(110px circle at var(--gx, 50%) var(--gy, 50%), var(--lg-press-light), rgba(255, 255, 255, 0) 72%), var(--gl-card) !important; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   html.cz { --gl-card: var(--card); --gl-solid: var(--card); --gl-bar: var(--card); --gl-over: var(--card); --am1: transparent; --am2: transparent; --am3: transparent; --am4: transparent; }
-  html.cz .ct-bar, html.cz .ct-tray { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.cz .ct-pane-g, html.cz .ct-tray { -webkit-backdrop-filter: none; backdrop-filter: none; } html.cz .ct-drop > i { background: var(--card); }
 }
 </style>
-<link rel="preload" href="app.js?v=193f03d811" as="script">
+<link rel="preload" href="app.js?v=dcdd98366d" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3525,11 +3547,11 @@ html.cz .gpress.gsurf { background-image: radial-gradient(110px circle at var(--
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=193f03d811"></script>
-<script src="map.js?v=193f03d811"></script>
-<script src="ct-data.js?v=193f03d811"></script>
-<script src="ct.js?v=193f03d811"></script>
-<script src="ct-ui.js?v=193f03d811"></script>
-<script src="shell.js?v=193f03d811"></script>
+<script src="wrapped.js?v=dcdd98366d"></script>
+<script src="map.js?v=dcdd98366d"></script>
+<script src="ct-data.js?v=dcdd98366d"></script>
+<script src="ct.js?v=dcdd98366d"></script>
+<script src="ct-ui.js?v=dcdd98366d"></script>
+<script src="shell.js?v=dcdd98366d"></script>
 </body>
 </html>

@@ -291,24 +291,72 @@ window.CTUI = function (A) {
   var FEEL = [["all", "Everything", null], ["free", "Free", function (p) { return p.lv === 0; }], ["calm", "Out of the wind", function (p) { return p.shelter || p.in; }], ["in", "Indoors", function (p) { return p.in; }],
     ["short", "Under 90 minutes", function (p) { return p.m <= 90; }], ["easy", "Good value", function (p) { return p.lv <= 1; }]];
   var F = null;
-  function pills(box, sel, on) { // moves the glass under the chosen type
-    Array.prototype.forEach.call(box.querySelectorAll("button"), function (b) { var y = b.getAttribute("data-v") === sel; if ((b.getAttribute("aria-pressed") === "true") !== y || !b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(y)); });
-    if (on) requestAnimationFrame(on);
-  }
-  function typeBar() {
-    var ln = h("i", { class: "ct-lens", "aria-hidden": "true" }), row = h("div", { class: "ct-tys", role: "group", "aria-label": "Type" }, ln, [["all", "All", "grid", null]].concat(D.types.map(function (t) { return [t[0], t[1].split(" and ")[0], t[2], t[3]]; })).map(function (t) {
-      return h("button", { type: "button", class: "ct-ty", "data-v": t[0], style: t[3] ? "--k:" + t[3] : null, onclick: function () { setType(t[0]); } }, ic(t[2]), h("span", null, t[1]));
-    }));
-    var el = h("div", { class: "ct-bar" }, row), last = null;
-    el._up = function () {
-      pills(row, ST.type, function () {
-        var b = row.querySelector('[aria-pressed="true"]'); if (!b || !b.offsetWidth || last === ST.type) return; var first = last == null; last = ST.type;
-        if (first) ln.style.transition = "none"; ln.style.setProperty("--k", ST.type === "all" ? "var(--ink)" : CT.types[ST.type].c); ln.style.width = b.offsetWidth + "px"; ln.style.transform = "translate3d(" + b.offsetLeft + "px,0,0)"; if (first) { void ln.offsetWidth; ln.style.transition = ""; }
-        var to = Math.max(0, b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2); if (first || CALM) row.scrollLeft = to; else row.scrollTo({ left: to, behavior: "smooth" });
-      });
-    };
+  /* a glass bar you can press and slide (2.56, Dec 25 2026, Bob: "make the top bar liquid glass press and slide").
+     Tap: the colour glides under the word. Swipe quickly: the row scrolls. Press the coloured part, or hold any other word for a moment:
+     the colour turns into a clear drop of glass that follows your finger, the row moves along when you come near an edge, and the word you let go on is chosen.
+     The drop lies between the bar's glass and its words. It only moves with transform, and sizes are read once per touch. */
+  function slideBar(cls, label, opts, pick) {
+    var ln = h("i", { class: "ct-lens", "aria-hidden": "true" }), dg = h("i"), drop = h("i", { class: "ct-drop", "aria-hidden": "true" }, dg), btns = opts.map(function (t) {
+      return h("button", { type: "button", class: "ct-ty", "data-v": t[0], style: t[3] ? "--k:" + t[3] : null, onclick: function () { pick(t[0]); } }, t[2] ? ic(t[2]) : null, h("span", null, t[1]));
+    });
+    var row = h("div", { class: "ct-tys", role: "group", "aria-label": label }, ln, btns), el = h("div", { class: "ct-bar " + cls, "data-noswipe": "" }, h("i", { class: "ct-pane-g", "aria-hidden": "true" }), drop, row), val = null, at = null, g = null, raf = 0, rolled = 0, eat = 0;
+    function press(v) { btns.forEach(function (b) { var y = String(b.getAttribute("data-v") === v); if (b.getAttribute("aria-pressed") !== y) b.setAttribute("aria-pressed", y); }); }
+    function btn(v) { return btns.filter(function (b) { return b.getAttribute("data-v") === v; })[0]; }
+    function tint(e, b) { e.style.setProperty("--k", b.style.getPropertyValue("--k") || "var(--ink)"); }
+    function lensAt(l, w, b) { ln.style.width = w + "px"; ln.style.transform = "translate3d(" + l.toFixed(1) + "px,0,0)"; tint(ln, b); }
+    function settle() { // the colour glides under the chosen word, and the row brings that word to the middle
+      var b = btn(val); if (!b || !b.offsetWidth || at === val) return; var first = at == null; at = val;
+      if (first) ln.style.transition = "none"; lensAt(b.offsetLeft, b.offsetWidth, b); if (first) { void ln.offsetWidth; ln.style.transition = ""; ends(); }
+      var to = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2)); if (first || CALM) row.scrollLeft = to; else row.scrollTo({ left: to, behavior: "smooth" }); return to;
+    }
+    el._up = function (v) { if (g && g.up) return; val = v; press(v); requestAnimationFrame(settle); };
+
+    function over(x) { var l = g.m, i = 0; while (i < l.length - 1 && x > l[i].l + l[i].w) i++; return l[i]; } // the word under a point of the row
+    function hot(t) { if (g.t === t) return; if (g.t) { g.t.b.classList.remove("hot"); if (navigator.vibrate) navigator.vibrate(3); } g.t = t; t.b.classList.add("hot"); tint(drop, t.b); dg.style.width = t.w + "px"; }
+    function glass(x, st) { var w = g.t.w / 2 + 5; g.c = Math.max(w, Math.min(g.cw - w, x)); drop.style.transform = "translate3d(" + g.c.toFixed(1) + "px,0,0)"; if (g.st !== st) { g.st = st; dg.style.setProperty("--st", st); } }
+    function frame(now) {
+      raf = 0; if (!g || !g.up) return; var x = g.x - g.left, v = g.x - g.px, dt = Math.min(34, now - (g.at || now)), e = 58, p = x < e ? (x - e) / e : x > g.cw - e ? (x - g.cw + e) / e : 0; g.px = g.x; g.at = now; g.v = g.v * .6 + v * .4;
+      p = Math.max(-1, Math.min(1, p)); var s = p ? Math.max(0, Math.min(g.max, g.s + p * Math.abs(p) * dt * .62)) : g.s, go = s !== g.s; if (go) row.scrollLeft = g.s = s;
+      hot(over(Math.max(12, Math.min(g.cw - 12, x)) + g.s)); glass(x, A.stretchOf(g.v)); if (go || Math.abs(g.v) > .2) raf = requestAnimationFrame(frame);
+    }
+    function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+    function lift() { // the colour becomes clear glass under the finger
+      if (!g || g.up) return; g.up = true; var r = el.getBoundingClientRect(); g.left = r.left; g.cw = row.clientWidth; g.s = row.scrollLeft; g.max = row.scrollWidth - g.cw; g.px = g.x; g.v = 0;
+      g.m = btns.map(function (b) { return { b: b, l: b.offsetLeft, w: b.offsetWidth }; }); row.scrollTo({ left: g.s, behavior: "auto" });
+      el.classList.add("still"); hot(over(g.x - g.left + g.s)); glass(g.t.l + g.t.w / 2 - g.s, "1"); void dg.offsetWidth; el.classList.remove("still"); el.classList.add("up"); buzz();
+    }
+    function down(x, y, b) {
+      if (g || !b || Date.now() - rolled < 140) return; // a touch that only stops the rolling row chooses nothing
+      g = { x: x, y: y, x0: x, y0: y }; g.wait = setTimeout(lift, b.getAttribute("data-v") === val ? 70 : 190);
+    }
+    function move(x, y) { // true: the drop follows, so nothing may scroll
+      if (!g) return false; var dx = Math.abs(x - g.x0), dy = Math.abs(y - g.y0); g.x = x; g.y = y;
+      if (!g.up) { if (dx > 7 || dy > 7) { clearTimeout(g.wait); g = null; } return false; }
+      if (!g.moved) { if (dy > 3 && dy > dx * 1.2) { up(true); return false; } if (dx < 4) return true; g.moved = true; el.classList.add("slide"); }
+      wake(); return true;
+    }
+    function up(no) { // the glass turns back into colour and settles on the word you let go on
+      if (!g) return false; var d = g; g = null; clearTimeout(d.wait); if (raf) { cancelAnimationFrame(raf); raf = 0; } if (!d.up) return false;
+      var v = no ? val : d.t.b.getAttribute("data-v"), was = val; d.t.b.classList.remove("hot"); val = v; press(v); at = "";
+      ln.style.transition = "none"; lensAt(d.c + row.scrollLeft - d.t.w / 2, d.t.w, d.t.b); void ln.offsetWidth; ln.style.transition = ""; el.classList.remove("up", "slide");
+      var to = settle(), b = btn(v); dg.style.width = b.offsetWidth + "px"; dg.style.setProperty("--st", "1"); drop.style.transform = "translate3d(" + (b.offsetLeft + b.offsetWidth / 2 - (to || 0)).toFixed(1) + "px,0,0)";
+      eat = Date.now(); if (v !== was) requestAnimationFrame(function () { requestAnimationFrame(function () { pick(v); }); }); return true;
+    }
+    function word(e) { return e.target.closest ? e.target.closest(".ct-ty") : null; }
+    function ends() { var x = row.scrollLeft, k = (x < 6 ? "a" : "") + (x > row.scrollWidth - row.clientWidth - 6 ? "z" : ""); if (el._k !== k) { el._k = k; row.style.setProperty("--ma", x < 6 ? "0px" : "12px"); row.style.setProperty("--mz", /z/.test(k) ? "0px" : "26px"); } } // no soft edge where the row ends
+    row.addEventListener("scroll", function () { ends(); if (g && g.up) return; rolled = Date.now(); if (g) { clearTimeout(g.wait); g = null; } }, { passive: true });
+    el.addEventListener("touchstart", function (e) { if (e.touches.length === 1) down(e.touches[0].clientX, e.touches[0].clientY, word(e)); else up(true); }, { passive: true });
+    el.addEventListener("touchmove", function (e) { if (move(e.touches[0].clientX, e.touches[0].clientY)) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+    el.addEventListener("touchend", function (e) { if (up() && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener("touchcancel", function () { up(true); }, { passive: true });
+    el.addEventListener("pointerdown", function (e) { // the same with a mouse
+      if (e.pointerType !== "mouse" || e.button) return; down(e.clientX, e.clientY, word(e));
+      function mv(q) { move(q.clientX, q.clientY); } function end() { document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", end); up(); } document.addEventListener("pointermove", mv); document.addEventListener("pointerup", end);
+    });
+    el.addEventListener("click", function (e) { if (Date.now() - eat < 350) { e.preventDefault(); e.stopPropagation(); } }, true); el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     return el;
   }
+  function typeBar() { return slideBar("ct-types", "Type", [["all", "All", "grid", null]].concat(D.types.map(function (t) { return [t[0], t[1].split(" and ")[0], t[2], t[3]]; })), setType); }
   function setType(id) {
     if (ST.type === id) return; ST.type = id; if (id === "all") ST.feel = "all"; buzz(); draw(G.iso);
     // the results start right under the bar, however far down you were
@@ -317,10 +365,7 @@ window.CTUI = function (A) {
   }
   function barAt() { return F.out.getBoundingClientRect().top - 18 - F.bar.offsetHeight; } // where the bar of types stands when nothing holds it
   function topH() { var t = A.$("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
-  function feelBar() {
-    var el = h("div", { class: "ct-feel", role: "group", "aria-label": "Filter" }, FEEL.map(function (f) { return h("button", { type: "button", "data-v": f[0], onclick: function () { if ((ST.feel || "all") === f[0]) return; ST.feel = f[0]; draw(G.iso); anim(F.out, { opacity: .2, transform: "none" }, 240, "ease"); } }, f[1]); }));
-    el._up = function () { pills(el, ST.feel || "all"); }; return el;
-  }
+  function feelBar() { return slideBar("ct-feel", "Filter", FEEL.map(function (f) { return [f[0], f[1]]; }), function (v) { if ((ST.feel || "all") === v) return; ST.feel = v; draw(G.iso); anim(F.out, { opacity: .2, transform: "none" }, 240, "ease"); }); }
   function listOf(t, iso) {
     var f = FEEL.filter(function (x) { return x[0] === (ST.feel || "all"); })[0][2];
     var l = D.places.filter(function (p) { return p.t === t && (!f || f(p)); });
@@ -366,7 +411,7 @@ window.CTUI = function (A) {
   function daysRail(l, iso, cls) { return h("div", { class: "ct-pager" + (cls || "") }, l.map(function (o) { return heroCard(o, iso); })); }
   function findEl() {
     if (F) return F;
-    F = { top: h("section", { class: "ct-open" }), bar: typeBar(), feel: feelBar(), out: h("div"), all: h("div", { class: "ct-in" }), one: h("div", { class: "ct-in" }), S: {}, n: 3, q: [] };
+    F = { top: h("section", { class: "ct-open" }), bar: typeBar(), feel: feelBar(), out: h("div"), all: h("div", { class: "ct-in" }), one: h("div", { class: "ct-in ct-one" }), S: {}, n: 3, q: [] };
     D.types.forEach(function (t) {
       var x = F.S[t[0]] = { n: h("button", { type: "button", class: "ct-all", onclick: function () { setType(t[0]); } }), rail: h("div", { class: "ct-rail" }) };
       x.el = h("section", { class: "ct-sec", hidden: true }, h("div", { class: "ct-sh" }, h("h2", null, t[1]), x.n), x.rail); F.all.appendChild(x.el);
@@ -398,14 +443,14 @@ window.CTUI = function (A) {
       else if (l.length) { F.end.hidden = false; A.put(F.end, [h("div", { class: "ct-sh" }, h("h2", null, "Ready made days")), daysRail(l, iso, " low")]); }
       F.top.hidden = !F.empty;
     }
-    F.bar._up();
+    F.bar._up(ST.type);
     if (ST.type === "all") {
       if (F.out.firstChild !== F.all || !F.el.isConnected) cut();
       if (F.out.firstChild !== F.all) F.out.replaceChildren(F.all);
       F.q = []; D.types.forEach(function (t, i) { if (i < F.n) { if (F.S[t[0]].el._near !== false) fillSec(t, iso, c, m); else F.q.push(t); } }); bites();
     } else {
       if (F.out.firstChild !== F.one) F.out.replaceChildren(F.one);
-      var k = listOf(ST.type, iso), ty = CT.types[ST.type]; F.feel._up(); F.oneH.textContent = ty.n; F.oneN.textContent = String(k.length); F.none.hidden = !!k.length;
+      var k = listOf(ST.type, iso), ty = CT.types[ST.type]; F.feel._up(ST.feel || "all"); F.oneH.textContent = ty.n; F.oneN.textContent = String(k.length); F.none.hidden = !!k.length;
       arrange(F.big, k.map(function (p) { var e = card(p, "big"); e._up(iso, c, m); return e; }));
     }
     return F.el;
@@ -738,7 +783,7 @@ window.CTUI = function (A) {
     A.tag();
   }
   function again1(y) { // back from another tab: the same page at the same height, without drawing all rows before you see the first
-    if (F && y < 500 && ST.mode === "find" && ST.type === "all" && F.out.firstChild === F.all) { cut(); bites(); } Array.prototype.forEach.call(G.el ? G.el.querySelectorAll(".ct-days, .ct-tys, .ct-feel, .ct-pager, .ct-rail") : [], function (x) { if (x._x) x.scrollLeft = x._x; }); }
+    if (F && y < 500 && ST.mode === "find" && ST.type === "all" && F.out.firstChild === F.all) { cut(); bites(); } Array.prototype.forEach.call(G.el ? G.el.querySelectorAll(".ct-days, .ct-tys, .ct-pager, .ct-rail") : [], function (x) { if (x._x) x.scrollLeft = x._x; }); }
   function covers(iso) { return active() && days().indexOf(iso) >= 0; }
   function view() {
     var iso = S.planDay && covers(S.planDay) ? S.planDay : curDay();

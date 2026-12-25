@@ -5426,7 +5426,7 @@
   }
   /* 2.50: the glass buttons (top bar, Now card, sheet Ask) light up where the finger is and swell a little while held,
      the way iOS 26 glass reacts to touch. Only two CSS variables and one class change: no layout is read while it moves. */
-  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .ct-feel button:not([aria-pressed='true']), .cz-chip, .cz-whole, .cz-gear, .cz-wxb, .tg-b, .ms-row, .cz-past, .off-sum";
+  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .cz-chip, .cz-whole, .cz-gear, .cz-wxb, .tg-b, .ms-row, .cz-past, .off-sum";
   function glassPress() {
     var on = null, r = null;
     function spot(e) { if (!on || !r) return; on.style.setProperty("--gx", (e.clientX - r.left).toFixed(0) + "px"); on.style.setProperty("--gy", (e.clientY - r.top).toFixed(0) + "px"); }
@@ -8049,7 +8049,7 @@
   }
   if (window.CTUI && window.CT && window.CTD) try {
     CTU = window.CTUI({ h: h, S: S, ICONS: ICONS, ic: ic, put: put, $: $, clickable: clickable, toast: toast, plural: plural, lsGet: lsGet, lsSet: lsSet, nowDate: nowDate, today: today, toIso: toIso, addDays: addDays, pd: pd, fds: fds,
-      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, gseg: gseg,
+      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, gseg: gseg, stretchOf: stretchOf,
       stripDays: planStripDays, idx: planIdx, pick: planPickDay, showPast: function () { S.planPast = true; quietPaint(); if (CTU.on()) CTU.strip(CTU.now()); }, wholeBtn: wholeBtn, tag: function () { setTimeout(pillSync, 0); },
       mapCard: function (iso) { var d = planDay(iso); return d && d.ct ? dayMapCard(d) : null; },
       go: function (t) { go(t); }, paint: function (f) { paint(f); }, quietPaint: function () { quietPaint(); }, showSheet: showSheet, closeSheet: closeSheet, drawSheet: drawSheet, guCss: guCss });
