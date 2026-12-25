@@ -1202,6 +1202,7 @@
   function topH() { var t = $("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
   function pillSync() {
     var el = document.querySelector("#top .app-n"); if (!el || S.view !== "plan") return;
+    if (CTU && CTU.on()) { var ct = CTU.tag(); if (el.textContent !== ct) { el.textContent = ct; el.classList.remove("day"); } return; }
     var hd = document.querySelector("#view .pl-head"), on = !!hd && hd.getBoundingClientRect().bottom < topH() + 4, t = on ? DAYTAG.t : "Plan";
     if (el.textContent !== t) { el.textContent = t; el.classList.toggle("day", on); } // this runs on every scroll step: only touch the page when something changed
   }
@@ -1214,8 +1215,9 @@
     var P = S.planIdx; if (!P) return false;
     var j = P.i + step; if (j < 0 || j >= P.days.length) return false;
     // the new day opens at the same height you were at (Dec 14 2026, Bob), or at its bottom if it is shorter
-    var y = window.scrollY;
-    S.planDay = P.days[j].date; S.navDir = step > 0 ? "next" : "prev";
+    var y = window.scrollY, iso = P.days[j].date;
+    if (CTU && CTU.on()) { var pn = CTU.pane(); pn.style.transition = "none"; pn.style.transform = pn.style.opacity = ""; if (CTU.covers(iso)) { CTU.go(iso, step); window.scrollTo(0, 0); return true; } }
+    S.planDay = iso; S.navDir = step > 0 ? "next" : "prev";
     paint(true); enterClass($("#view"));
     var back = function () { var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); window.scrollTo(0, Math.min(y, max)); };
     back(); requestAnimationFrame(back); setTimeout(back, 60);
@@ -3600,7 +3602,7 @@
     if (!S.sheet) return;
     var d = $("#sheet"), t = S.sheet.t;
     var kids = t === "day" ? daySheet(S.sheet.iso) : t === "spend" ? spendSheet() : t === "task" ? taskSheet() : t === "attach" ? attachSheet() : t === "split" ? splitSheet() : t === "settle" ? settleSheet() : t === "activity" ? activitySheet() : t === "stop" ? stopSheet() : t === "dest" ? destSheet() : t === "todo" ? todoSheet(S.sheet.id) : t === "scan" ? scanSheet() : t === "ct" ? CTU.sheet() : itemSheet(item(S.sheet.id));
-    d.replaceChildren(put(h("div", { class: "sheet" }), [sbar()].concat(kids)));
+    d.replaceChildren(put(h("div", { class: "sheet" + (d.open ? " again" : "") }), [sbar()].concat(kids))); // only a sheet that opens slides up
   }
   // status: shows where a booking stands, and only a tap opens the list to change it, so a slip can't undo "Paid"
   var ST_NOTE = { paid: "Booked and paid", booked: "Booked, you pay on the day", payhotel: "Booked, you pay at the hotel", tobook: "Still needs booking", maybe: "Might not happen", decide: "A choice is still open", free: "Nothing to pay" };
@@ -4943,7 +4945,7 @@
   /* Pages you've just left are kept, so going back to a tab shows it at once, where you left it, instead of
      drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
   var VC = {}, GEN = 0;
-  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + (S.ct ? S.ct.mode + S.ct.type + S.ct.day : "") : ""].join("|"); }
+  function vsig() { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, CTU && S.planDay && CTU.covers(S.planDay) ? null : S.planDay, S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + (S.ct ? S.ct.mode + S.ct.type + S.ct.day : "") : ""].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
     var view = $("#view"), a = document.activeElement;
@@ -4959,13 +4961,15 @@
         delete VC[S.view];
         view.replaceChildren.apply(view, c.nodes);
         view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
-        S.restoreY = c.y;
+        S.restoreY = c.y; if (CTU && S.view === "plan") CTU.again(c.y || 0);
       } else {
         var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
-        var same = was === S.view;
-        view.replaceChildren();
-        view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
-        put(view, VIEWFN[S.view]());
+        var same = was === S.view, kids = S.view === "plan" ? VIEWFN.plan() : null;
+        if (!(kids && same && kids.length === 1 && view.childNodes.length === 1 && view.firstChild === kids[0])) { // the planner keeps its elements and changes only what changed
+          view.replaceChildren();
+          view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
+          put(view, kids || VIEWFN[S.view]());
+        }
         if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
       }
       if (S.view === "today") requestAnimationFrame(dlSettle);
@@ -5075,7 +5079,7 @@
   }
   function urgentCount() { var wk = toIso(addDays(today(), 7)); return todos().filter(function (t) { return !t.done && t.due && t.due <= wk; }).length; }
   /* pages that open from a tab keep that tab lit */
-  function navView() { return { tasks: "today", packing: "today", needs: "today", settings: "info", capetown: "plan" }[S.view] || S.view; }
+  function navView() { return { tasks: "today", packing: "today", needs: "today", settings: "info", whole: "plan" }[S.view] || S.view; }
   function drawNav() {
     var u = urgentCount();
     var links = function () {
@@ -5422,13 +5426,13 @@
   }
   /* 2.50: the glass buttons (top bar, Now card, sheet Ask) light up where the finger is and swell a little while held,
      the way iOS 26 glass reacts to touch. Only two CSS variables and one class change: no layout is read while it moves. */
-  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask";
+  var GLASS_BTN = ".top .nb, .cz-now .np-go, .sheet .ask-btn, dialog.sh .ask", GLASS_PANE = ".ct-d:not(.on), .ct-tray, .ct-ent, .ct-more2, .ct-fd:not(.on), .ct-feel button:not([aria-pressed='true']), .cz-chip, .cz-whole, .cz-gear, .cz-wxb, .tg-b, .ms-row, .cz-past, .off-sum";
   function glassPress() {
     var on = null, r = null;
     function spot(e) { if (!on || !r) return; on.style.setProperty("--gx", (e.clientX - r.left).toFixed(0) + "px"); on.style.setProperty("--gy", (e.clientY - r.top).toFixed(0) + "px"); }
     function off() { if (!on) return; var el = on; on = null; r = null; el.classList.remove("gpress"); }
     document.addEventListener("pointerdown", function (e) {
-      off(); var el = e.target && e.target.closest ? e.target.closest(GLASS_BTN) : null; if (!el) return;
+      off(); var el = e.target && e.target.closest ? e.target.closest(GLASS_BTN) || e.target.closest(GLASS_PANE) : null; if (!el) return; if (el.matches(GLASS_PANE)) el.classList.add("gsurf");
       on = el; r = el.getBoundingClientRect(); spot(e); el.classList.add("gpress");
     }, { passive: true });
     document.addEventListener("pointermove", function (e) { if (on) spot(e); }, { passive: true });
@@ -7767,12 +7771,12 @@
   NAV.length = 0;
   [["today", "Today", "sun"], ["plan", "Plan", "route"], ["wallet", "Wallet", "wallet"], ["money", "Money", "coins"], ["info", "Tools", "tools"]].forEach(function (x) { NAV.push(x); });
   NAVIDS.length = 0; NAV.forEach(function (x) { NAVIDS.push(x[0]); });
-  ["needs", "settings", "capetown"].forEach(function (v) { if (VIEWS.indexOf(v) < 0) VIEWS.push(v); });
-  var CZ_NAMES = { today: "Today", plan: "Plan", wallet: "Wallet", money: "Money", info: "Tools", tasks: "To do", needs: "Needs you", settings: "Settings", capetown: "Cape Town" };
+  ["needs", "settings", "whole"].forEach(function (v) { if (VIEWS.indexOf(v) < 0) VIEWS.push(v); });
+  var CZ_NAMES = { today: "Today", plan: "Plan", wallet: "Wallet", money: "Money", info: "Tools", tasks: "To do", needs: "Needs you", settings: "Settings", whole: "Whole trip" };
   var CZ_SETTINGS = ["claudekey", "flightkey", "mapskey", "alerts", "reminders", "about", "settings"];
   var CZ_MORE = {};
   // the small title that fades into the top bar once the big one has scrolled away, like iOS
-  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.classList.remove("day"); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
+  function czTitle() { var n = document.querySelector("#top .app-n"); if (n) n.classList.remove("day"); if (S.view === "plan") setTimeout(pillSync, 0); if (n) n.textContent = S.view === "tasks" && S.ckMode === "pack" ? "Packing" : CZ_NAMES[S.view] || ""; }
   function czBack(label) { return h("button", { type: "button", class: "cz-back", onclick: function () { goBack(); } }, ic("left"), h("span", null, label || "Back")); }
   function czFold(title, anchor, kids, open) {
     var d = h("details", { class: "dis group cz-fold", "data-anchor": anchor || null }, h("summary", { class: "gh" }, h("h2", null, title), h("span", { class: "r" }, chev())), kids);
@@ -7788,7 +7792,7 @@
   /* ---------- routes: Trip is now Plan; Tasks and Packing open the checklist screen under Today ---------- */
   route = function () {
     var v = (location.hash || "").replace("#", "");
-    if (v === "trip") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
+    if (v === "trip" || v === "capetown") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
     if (v === "packing") { S.ckMode = "pack"; v = "tasks"; try { history.replaceState(null, "", "#tasks"); } catch (e) { /* ignore */ } }
     var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
     S.view = nv;
@@ -7809,7 +7813,8 @@
     if (g.type === "view") {
       if (g.view === "trip") {
         if (g.anchor === "tasks") { S.ckMode = "todo"; target = "tasks"; }
-        else { S.planMode = g.anchor === "calendar" ? "cal" : g.anchor === "map" ? "map" : "day"; target = "plan"; }
+        else if (g.anchor === "calendar" || g.anchor === "map") { S.planMode = g.anchor === "map" ? "map" : "cal"; target = "whole/" + g.anchor; if (S.view === "whole") paint(true); }
+        else target = "plan";
         g = parseTarget(target);
       }
       if (g.view === "tasks" || g.view === "packing") {
@@ -7844,7 +7849,7 @@
     swStart0(e);
     if (!SW) return;
     if ((SW.mode === "tabs" || SW.mode === "days") && e.target.closest && e.target.closest("#view .cell.has-check")) { SW = null; return; }
-    if (SW.mode === "tabs" && S.view === "plan" && (S.planMode || "day") === "day" && S.planIdx) { SW.mode = "days"; SW.i = S.planIdx.i; SW.n = S.planIdx.days.length; }
+    if ((SW.mode === "tabs" || SW.mode === "days") && S.view === "plan" && S.planIdx) { SW.mode = "days"; SW.i = S.planIdx.i; SW.n = S.planIdx.days.length; if (CTU && CTU.on()) SW.el = CTU.pane(); } // in the planner only the day moves, the strip of days stays
   };
   (function tickSwipe() {
     var R = null;
@@ -7975,19 +7980,16 @@
     return [czBack("Today"), large("To do", sub, [h("button", { class: "btn sm soft", type: "button", onclick: openNewTask }, ic("plus"), "New")]), bar].concat(v.slice(1)).filter(Boolean);
   };
 
-  /* ---------- Plan: what we do on any day. Day, Calendar and Map are three views of the same days ---------- */
-  var PLAN_MODES = [["day", "Day", "list"], ["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
-  function planSeg() {
-    var m = S.planMode || "day";
-    if (!S.planSeg) S.planSeg = gseg("Plan view", PLAN_MODES, m, function (v) { if ((S.planMode || "day") === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; paint(true); window.scrollTo(0, 0); });
-    else if (S.planSeg.value !== m) S.planSeg.set(m, true);
-    requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
-    return h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el);
-  }
+  /* ---------- Plan (2.54, Dec 25 2026). Bob: "make the cape town planner onto that page, and not just as a small widget".
+     In Cape Town the page is the planner itself. A past day, or a day in another place, shows its plan under the same strip of days.
+     Calendar and Map belong to the whole trip and have their own page, behind the round button next to the title ---------- */
+  var PLAN_MODES = [["cal", "Calendar", "cal"], ["map", "Map", "pin"]];
+  function wholeBtn() { return h("button", { type: "button", class: "nb cz-whole", "aria-label": "Whole trip: calendar and map", onclick: function () { go("whole"); } }, ic("cal")); }
   function pastFold() { S.planPast = S.calPast = S.mapPast = false; S.planDay = null; }
+  S.planPast = S.calPast = S.mapPast = false; // from the start, so a page kept for coming back still fits
   /* the day turns over by itself, in the local time of the phone: Plan and Today move on to the new day */
   var DAYIS = toIso(today());
-  function dayTurn() { var t = toIso(today()); if (document.hidden || t === DAYIS) return; DAYIS = t; pastFold(); quietPaint(); }
+  function dayTurn() { var t = toIso(today()); if (document.hidden || t === DAYIS) return; DAYIS = t; pastFold(); if (CTU) CTU.back(); quietPaint(); }
   setInterval(dayTurn, 30000);
   document.addEventListener("visibilitychange", dayTurn);
   function streetList() {
@@ -7995,20 +7997,42 @@
     var l = mapDays().filter(function (d) { var n = gap(today(), pd(d.date)); return n >= 0 && n < 3; }); if (!l.length) return null;
     return group("Street maps", null, list(l.map(function (d) { var ok = mapReady(d.date); return czRow({ dot: ok ? "ok" : "warn", title: fds(d.date) + ", " + d.city, right: ok ? "Saved" : "Not saved", onclick: function () { openDayMap(d.date); } }); })), "streetmaps");
   }
+  /* every day Plan can open: the planned ones, today and the next two, and all the days in Cape Town. Past days fold away until you ask */
+  function planStripDays(sel) {
+    var t = toIso(today()), have = {}, l = mapDays().map(function (d) { return (have[d.date] = { date: d.date, city: d.city, ct: false }); });
+    if (CTU) CTU.days().forEach(function (x) { if (have[x]) { have[x].ct = true; have[x].city = "Cape Town"; } else l.push(have[x] = { date: x, city: "Cape Town", ct: true }); });
+    l.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var past = S.planPast || sel < t ? 0 : l.filter(function (x) { return x.date < t; }).length;
+    return { l: past ? l.filter(function (x) { return x.date >= t; }) : l, past: past };
+  }
+  function planIdx(iso) { var l = planStripDays(iso).l; S.planIdx = { days: l, i: l.map(function (x) { return x.date; }).indexOf(iso) }; }
+  function planPickDay(iso) {
+    if (CTU && CTU.on() && CTU.covers(iso)) { CTU.go(iso); if (window.scrollY > 140) window.scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); return; }
+    var from = S.planDay || toIso(today()); S.planDay = iso; S.navDir = iso > from ? "next" : "prev"; paint(true); enterClass($("#view")); window.scrollTo(0, 0);
+  }
   var viewPlan0 = viewPlan;
   VIEWFN.plan = function () {
-    var m = S.planMode || "day";
-    if (m === "cal") { S.planIdx = null; return [large("Plan", fd(T.start) + " to " + fd(T.end)), planSeg()].concat(calendar(), [calWholeTrip()]); }
-    if (m === "map") { S.planIdx = null; return [large("Plan", plural(totalNights(), "night", "nights") + ", " + plural(T.chapters.length, "country", "countries")), planSeg(), viewMap(), streetList()].filter(Boolean); }
+    var iso = S.planDay || (CTU && CTU.now());
+    if (CTU && iso && CTU.covers(iso)) return CTU.view();
     var out = viewPlan0();
-    if (out.length < 4) return [large("Plan", "No day plans in this profile yet"), planSeg()];
-    var d = planPick(), cols = out[3], L = cols.children[0], R = cols.children[1];
+    if (out.length < 4) return [large("Plan", "No day plans in this profile yet", [wholeBtn()])];
+    var d = planPick(), cols = out[3], L = cols.children[0], R = cols.children[1], n = planDays().indexOf(d) + 1;
     var body = h("div", { class: "cz-day" }, Array.prototype.slice.call(L.children));
-    var extra = R ? Array.prototype.slice.call(R.children).filter(function (n) { return !(n.classList && n.classList.contains("gf")); }) : [];
+    var nav = body.querySelector(".pl-nav"); if (nav) nav.remove(); // the strip and a swipe change the day
+    var k = body.querySelector(".pl-head .k"); if (k) { if (d.city0) k.remove(); else k.textContent = "Day " + n + " of " + planDays().length; }
+    var extra = R ? Array.prototype.slice.call(R.children).filter(function (x) { return !(x.classList && x.classList.contains("gf")); }) : [];
     // the city's boxes and tips fold into one line at the end of the day
-    if (extra.length) body.appendChild(czFold("About " + d.city, "notes", extra.map(function (n) { if (n.tagName === "DETAILS") { n.open = true; var s = n.querySelector("summary"); if (s) s.remove(); } return n; })));
-    var cte = CTU && d.city === "Cape Town" ? CTU.entry("plan", d.date) : null;
-    return [large("Plan", d.city), planSeg(), out[2], cte, body].filter(Boolean);
+    if (extra.length) body.appendChild(czFold("About " + d.city, "notes", extra.map(function (x) { if (x.tagName !== "DETAILS") return x; return h("div", { class: "pl-box" }, Array.prototype.slice.call(x.children).filter(function (y) { return y.tagName !== "SUMMARY"; })); })));
+    var st = CTU ? CTU.strip(d.date) : out[2]; if (CTU) planIdx(d.date);
+    return [large(d.city, fd(d.date), [wholeBtn()]), st, body].filter(Boolean);
+  };
+  VIEWFN.whole = function () {
+    var m = S.planMode === "map" ? "map" : "cal";
+    if (!S.planSeg) S.planSeg = gseg("Whole trip", PLAN_MODES, m, function (v) { if (S.planMode === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; paint(true); window.scrollTo(0, 0); });
+    else if (S.planSeg.value !== m) S.planSeg.set(m, true);
+    requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
+    var top = [czBack("Plan"), large("Whole trip", fd(T.start) + " to " + fd(T.end)), h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el)];
+    return m === "map" ? top.concat([viewMap(), streetList()]).filter(Boolean) : top.concat(calendar(), [calWholeTrip()]);
   };
 
   /* ---------- Cape Town planner: places by type, your own day, the check and better ideas (ct-data.js, ct.js, ct-ui.js) ---------- */
@@ -8025,11 +8049,11 @@
   }
   if (window.CTUI && window.CT && window.CTD) try {
     CTU = window.CTUI({ h: h, S: S, ICONS: ICONS, ic: ic, put: put, $: $, clickable: clickable, toast: toast, plural: plural, lsGet: lsGet, lsSet: lsSet, nowDate: nowDate, today: today, toIso: toIso, addDays: addDays, pd: pd, fds: fds,
-      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czBack: czBack, czFold: czFold, large: large, gseg: gseg,
+      segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, gseg: gseg,
+      stripDays: planStripDays, idx: planIdx, pick: planPickDay, showPast: function () { S.planPast = true; quietPaint(); if (CTU.on()) CTU.strip(CTU.now()); }, wholeBtn: wholeBtn, tag: function () { setTimeout(pillSync, 0); },
+      mapCard: function (iso) { var d = planDay(iso); return d && d.ct ? dayMapCard(d) : null; },
       go: function (t) { go(t); }, paint: function (f) { paint(f); }, quietPaint: function () { quietPaint(); }, showSheet: showSheet, closeSheet: closeSheet, drawSheet: drawSheet, guCss: guCss });
-    VIEWFN.capetown = CTU.view;
   } catch (e) { CTU = null; console.error(e); }
-  if (!CTU) VIEWFN.capetown = VIEWFN.plan;
 
   /* ---------- Wallet: every booking, one line each like an airport board ---------- */
   VIEWFN.wallet = function () {

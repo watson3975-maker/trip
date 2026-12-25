@@ -14,6 +14,8 @@ const r5=m=>Math.ceil(m/5)*5;
 const DAYN=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const wd=iso=>new Date(iso+"T12:00:00Z").getUTCDay();
 const dName=iso=>DAYN[wd(iso)];
+// a week ahead the name of the day alone would mean the wrong one
+const dFar=(iso,from)=>Math.round((Date.parse(iso)-Date.parse(from))/864e5)>5?dName(iso)+" "+dLong(iso):dName(iso);
 const dLong=iso=>+iso.slice(8)+" "+MON[+iso.slice(5,7)-1];
 const km=(a,b)=>{const d=Math.PI/180,x=(b[1]-a[1])*d*Math.cos((a[0]+b[0])/2*d),y=(b[0]-a[0])*d;return Math.sqrt(x*x+y*y)*6371};
 const HOL={"12-25":"Christmas Day","12-26":"the Day of Goodwill","12-31":"New Year's Eve","01-01":"New Year's Day","01-02":"the second New Year's day"};
@@ -312,9 +314,9 @@ function ideas(day,ctx,opt){
       const vv=a1.stops.find(x=>x.id===id);if(!vv||vv.f.some(f=>BADF.includes(f))||A1.bad>A0.bad)return;
       const g=(base-b1.R.score)-Math.max(0,A1.score-(a0.stops.length?A0.score:0)-(a0.stops.length?0:60))-26;
       const nb=a0.stops.length?near(a0,p):null;
-      let why=mine[0]?moveWhy(mine[0],{p},vv,o):"This day is too full with it.";
+      let why=mine[0]?moveWhy(mine[0],{p},vv,o,C.date):"This day is too full with it.";
       if(nb&&nb.min<=20)why+=" It is also close to "+nb.v.p.n+" on that day.";
-      push({k:"move",ic:"calendar",from:id,date:o.date,t:"Move "+p.n+" to "+dName(o.date),why,gain:g+(nb&&nb.min<=20?15:0),day:{picks:day.picks.filter(x=>x!==id),order:null},other:{date:o.date,picks:[...op,id]}})})});
+      push({k:"move",ic:"calendar",from:id,date:o.date,t:"Move "+p.n+" to "+dFar(o.date,C.date),why,gain:g+(nb&&nb.min<=20?15:0),day:{picks:day.picks.filter(x=>x!==id),order:null},other:{date:o.date,picks:[...op,id]}})})});
   // 4 start earlier or later
   [[-90],[-60],[60]].forEach(([m])=>{const st=C.start+m;if(st<390||st>690)return;const q=full(day.picks,{start:st});const g=base-q.R.score;
     const gone=R.issues.filter(x=>x.lv!=="info"&&!["drive","order","far","full","tired"].includes(x.k)&&!q.R.issues.some(y=>y.k===x.k));
@@ -373,7 +375,7 @@ function swapWhy(p,q,w,mine,sv,C,nr){
   if(!a.length)return "";
   return a.join(". ")+". "+q.l+".";
 }
-function moveWhy(w,v,vv,o){const d=dName(o.date);
+function moveWhy(w,v,vv,o,from){const d=dFar(o.date,from);
   if(w.k==="closed")return "It is open that day, "+hoursText(v.p,o.date)+".";
   if(w.k==="wind")return vv.x?"Only about "+Math.round(vv.x.w)+" km/h of wind then.":"The wind is calmer then.";
   if(w.k==="heat")return vv.x?"Only "+Math.round(vv.x.t)+"° then.":"It is cooler then.";

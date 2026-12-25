@@ -3202,38 +3202,65 @@ html.cz .ct-ph { position: relative; display: block; overflow: hidden; backgroun
 html.cz .ct-ph > .ic { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; color: color-mix(in srgb, var(--k, var(--ter)) 60%, transparent); }
 html.cz .ct-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease; -webkit-user-drag: none; }
 html.cz .ct-img.on { opacity: 1; }
-html.cz .ct-ph.th { flex: none; width: 56px; height: 56px; border-radius: 15px; }
+html.cz .ct-ph.th { flex: none; width: 60px; height: 60px; border-radius: 17px; }
 html.cz .ct-ph.th > .ic { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
 
-/* the days */
-html.cz .ct-days { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -4px -16px 0; padding: 6px 16px 4px; }
-html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-feel::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
-html.cz .ct-d { flex: none; position: relative; width: 58px; height: 62px; padding: 0; border: 0; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: var(--g-line);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; transition: transform .18s var(--cz-ease), background-color .2s ease; }
-html.cz .ct-d .w { font: 500 12px/1 var(--font); color: var(--sec); }
-html.cz .ct-d .n { font: 600 20px/1 var(--round, var(--font)); font-variant-numeric: tabular-nums; }
-html.cz .ct-d .c { position: absolute; right: -3px; top: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; box-sizing: border-box; background: var(--ter); color: #fff; font: 600 12px/20px var(--font); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
-html.cz .ct-d .c:empty { display: none; }
-html.cz .ct-d .c.good { background: var(--ok); } html.cz .ct-d .c.ok, html.cz .ct-d .c.warn { background: var(--warn); } html.cz .ct-d .c.bad { background: var(--bad); }
-html.cz .ct-d.on { background: var(--ink); color: var(--bg); }
-html.cz .ct-d.on .w { color: color-mix(in srgb, var(--bg) 82%, transparent); }
-html.cz .ct-d:active, html.cz .ct-ty:active, html.cz .ct-feel button:active, html.cz .ct-tray:active, html.cz .ct-use:active, html.cz .ct-fd:active { transform: scale(.96); }
+/* the page: title, switch and days stay, the day under them changes */
+html.cz .ct-page, html.cz .ct-find, html.cz .ct-in, html.cz .ct-dayin { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+html.cz .ct-page { gap: 16px; } html.cz .ct-pane { min-height: 62vh; }
+html.cz .ct-page .cz-seg { margin-top: 0 !important; }
+html.cz .lt:has(> .acts > .cz-whole) { flex-wrap: nowrap; gap: 12px; } html.cz .lt:has(> .acts > .cz-whole) > div:first-child { flex: 1; }
+html.cz .ct-page .lt p, html.cz .lt p { font-variant-numeric: tabular-nums; }
+html.cz .ct-page [hidden] { display: none; }
+html.cz .cz-whole { width: 44px; height: 44px; } html.cz .cz-whole .ic, html.cz .cz-whole svg { width: 21px; height: 21px; }
 
-/* the types, each with its own colour */
-html.cz .ct-tys { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 12px; }
-html.cz .ct-ty { flex: none; width: 70px; padding: 4px 0; border: 0; background: none; color: var(--ink2); display: flex; flex-direction: column; align-items: center; gap: 7px; font: 500 12px/1.15 var(--font); transition: transform .18s var(--cz-ease); }
-html.cz .ct-ty i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--k, var(--ink)); background: color-mix(in srgb, var(--k, var(--ink)) 13%, var(--card)); transition: background-color .2s ease, color .2s ease; }
-html.cz .ct-ty i .ic, html.cz .ct-ty i svg { width: 22px; height: 22px; }
-html.cz[data-theme="dark"] .ct-ty:not([aria-pressed="true"]) i, html.cz[data-theme="dark"] .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); }
-html.cz .ct-ty[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
-html.cz .ct-ty[aria-pressed="true"] i { background: var(--k, var(--ink)); color: #fff; }
-html.cz .ct-ty:first-child[aria-pressed="true"] i { color: var(--bg); }
-html.cz .ct-feel { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-html.cz .ct-feel button { flex: none; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fill); color: var(--ink2); font: 500 14px/1 var(--font); transition: background-color .2s ease, transform .18s var(--cz-ease); }
+/* the days: panes of glass in a row, and a drop of blue glass that glides to the day you choose */
+html.cz .ct-days { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -6px -16px; padding: 6px 16px 10px; }
+html.cz .ct-days::-webkit-scrollbar, html.cz .ct-tys::-webkit-scrollbar, html.cz .ct-rail::-webkit-scrollbar, html.cz .ct-pager::-webkit-scrollbar, html.cz .ct-feel::-webkit-scrollbar, html.cz .ct-fit::-webkit-scrollbar, html.cz .ct-hero::-webkit-scrollbar { display: none; }
+html.cz .ct-d { flex: none; position: relative; min-width: 62px; height: 78px; padding: 0 7px; border: 0; border-radius: 23px; background: var(--gl-card); color: var(--ink); box-shadow: var(--gl-rim);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; transition: transform .3s var(--snap), color .25s ease; }
+html.cz .ct-d > span { position: relative; z-index: 2; }
+html.cz .ct-d .w { font: 500 12px/1 var(--font); color: var(--sec); transition: color .25s ease; }
+html.cz .ct-d .n { font: 600 22px/1 var(--round, var(--font)); font-variant-numeric: tabular-nums; } html.cz .ct-d .n .ic, html.cz .ct-d .n svg { display: block; width: 18px; height: 22px; }
+html.cz .ct-d .c { display: flex; align-items: center; justify-content: center; gap: 4px; height: 13px; font: 500 12px/1 var(--font); color: var(--sec); white-space: nowrap; font-variant-numeric: tabular-nums; transition: color .25s ease; }
+html.cz .ct-d .c .ct-dot { width: 7px; height: 7px; } html.cz .ct-dash { width: 12px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 16%, transparent); }
+html.cz .ct-d.old, html.cz .ct-d.gone { color: var(--sec); }
+html.cz .ct-d.on, html.cz .ct-d.on .w, html.cz .ct-d.on .c { color: #fff; } html.cz .ct-d.on .ct-dash { background: rgba(255, 255, 255, .55); } html.cz .ct-d.on .ct-dot { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
+html.cz .ct-lens { position: absolute; left: 0; pointer-events: none; transition: transform .52s var(--snap), width .36s var(--snap), background-color .3s ease; }
+html.cz .ct-days > .ct-lens { top: 6px; height: 78px; z-index: 1; border-radius: 23px; background: var(--gl-blue); box-shadow: var(--gl-tint-rim), 0 12px 22px -10px color-mix(in srgb, var(--acc) 75%, transparent); }
+html.cz .ct-days > .ct-d { z-index: 0; } html.cz .ct-days > .ct-d.on { z-index: 2; background: none; box-shadow: none; }
+html.cz .ct-d:active, html.cz .ct-ty:active, html.cz .ct-feel button:active, html.cz .ct-tray:active, html.cz .ct-use:active, html.cz .ct-fd:active, html.cz .ct-go:active, html.cz .ct-more2:active { transform: scale(.95); transition-duration: .12s; }
+
+/* the types: one capsule of glass that stays under the top bar while you scroll, with a drop in the colour of the type */
+html.cz .ct-bar { position: sticky; top: calc(var(--toph, 56px) + 2px); z-index: 4; margin: 0 -8px; border-radius: 28px; background: var(--gl-bar); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--gl-rim); overflow: hidden; isolation: isolate; }
+html.cz .ct-bar.pin { z-index: 7; } /* pinned: over the soft edge of the top bar. Otherwise under the tab bar's */
+html.cz .ct-tys { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; padding: 5px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); }
+html.cz .ct-ty { flex: none; position: relative; z-index: 2; display: flex; align-items: center; gap: 7px; height: 46px; padding: 0 15px 0 12px; border: 0; border-radius: 23px; background: none; color: var(--ink); font: 550 15px/1 var(--font); letter-spacing: -.01em; transition: transform .3s var(--snap), color .22s ease; }
+html.cz .ct-ty .ic, html.cz .ct-ty svg { width: 20px; height: 20px; color: var(--k, var(--ink)); transition: color .22s ease; }
+html.cz[data-theme="dark"] .ct-ty:not([aria-pressed="true"]) .ic, html.cz[data-theme="dark"] .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); }
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .ct-ty:not([aria-pressed="true"]) .ic, html.cz:not([data-theme="light"]) .ct-ph > .ic { color: color-mix(in srgb, var(--k, var(--ink)) 62%, #fff); } }
+html.cz .ct-ty[aria-pressed="true"], html.cz .ct-ty[aria-pressed="true"] .ic, html.cz .ct-ty[aria-pressed="true"] svg { color: #fff; } html.cz .ct-ty:nth-child(2)[aria-pressed="true"], html.cz .ct-ty:nth-child(2)[aria-pressed="true"] .ic, html.cz .ct-ty:nth-child(2)[aria-pressed="true"] svg { color: var(--bg); }
+html.cz .ct-tys > .ct-lens { top: 5px; height: 46px; z-index: 1; border-radius: 23px; background-color: var(--k); background-image: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 58%); box-shadow: var(--gl-tint-rim), 0 6px 14px -7px rgba(16, 20, 34, .5); }
+html.cz .ct-feel { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -4px -16px; padding: 4px 16px 6px; }
+html.cz .ct-feel button { flex: none; min-height: 36px; padding: 0 15px; border: 0; border-radius: 18px; background: var(--gl-card); box-shadow: var(--gl-rim-s); color: var(--ink2); font: 500 14px/1 var(--font); transition: background-color .2s ease, transform .3s var(--snap); }
 html.cz .ct-feel button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
+/* a day that is still open: whole days as big pictures, their words on a pane of glass */
+html.cz .ct-open { min-width: 0; } html.cz .ct-open .ct-feelh { margin: 24px 0 0; font: 700 21px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); }
+html.cz .ct-pager { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; margin: 0 -16px -14px; padding: 0 16px 28px; }
+html.cz .ct-hc { flex: none; position: relative; width: min(86%, 380px); height: 330px; border-radius: 32px; overflow: hidden; scroll-snap-align: start; cursor: pointer; box-shadow: 0 0 0 .5px rgba(20, 26, 40, .08), 0 22px 30px -22px rgba(20, 26, 40, .5); transition: transform .4s var(--snap); }
+html.cz .ct-pager.low .ct-hc { height: 268px; width: min(76%, 340px); }
+html.cz .ct-hc:active { transform: scale(.975); transition-duration: .14s; }
+html.cz .ct-hc > .ct-ph { position: absolute; inset: 0; }
+html.cz .ct-gl { position: absolute; left: 8px; right: 8px; bottom: 8px; border-radius: 25px; overflow: hidden; }
+html.cz .ct-blur { position: absolute; left: -8px; bottom: -8px; width: calc(100% + 16px); height: 330px; object-fit: cover; filter: blur(18px) saturate(1.9); opacity: 0; transition: opacity .35s ease; } html.cz .ct-pager.low .ct-blur { height: 268px; } html.cz .ct-blur.on { opacity: 1; }
+html.cz .ct-gt { position: relative; padding: 13px 15px 14px; border-radius: 25px; background: var(--gl-over); box-shadow: var(--gl-over-rim); }
+html.cz .ct-gt h3 { margin: 0; font: 650 19px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); } html.cz .ct-gt .ct-l { margin: 3px 0 0; font: 450 14px/1.36 var(--font); color: var(--ink); opacity: .86; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+html.cz .ct-gt .ct-m { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; font: 500 13px/1.2 var(--font); color: var(--ink); } html.cz .ct-gt .ct-m b { font-weight: 600; } html.cz .ct-gt .ct-m span { margin-left: auto; opacity: .74; font-variant-numeric: tabular-nums; }
+
 /* rows of places */
-html.cz .ct-sec { min-width: 0; }
+html.cz .ct-sec { min-width: 0; margin: 0 -16px; padding: 0 16px; }
+html.cz .ct-in > .ct-sec { contain: layout paint style; } /* a change in one row never makes the others work again */
 html.cz .ct-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 12px; }
 html.cz .ct-sh h2, html.cz .ct-chk h2, html.cz .ct-ideas h2, html.cz .ct-dh h2, html.cz .ct-empty h2 { margin: 0; font: 700 21px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); }
 html.cz .ct-all { flex: none; border: 0; background: none; padding: 6px 0 6px 10px; color: var(--acc); font: 500 15px/1 var(--font); }
@@ -3242,37 +3269,44 @@ html.cz .ct-rail { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type:
 html.cz .ct-card { flex: none; width: 226px; scroll-snap-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; min-width: 0; }
 html.cz .ct-cp { position: relative; transition: transform .3s var(--cz-ease); }
 html.cz .ct-card:active .ct-cp { transform: scale(.98); }
-html.cz .ct-cp .ct-ph { height: 162px; border-radius: 22px; }
+html.cz .ct-cp .ct-ph { height: 166px; border-radius: 24px; }
+html.cz .ct-cp::after { content: ""; position: absolute; inset: 0; border-radius: 24px; pointer-events: none; box-shadow: var(--gl-pic); } html.cz .ct-card.big .ct-cp::after { border-radius: 28px; } html.cz .ct-card.sm .ct-cp::after { border-radius: 18px; }
 html.cz .ct-card h3 { margin: 10px 2px 0; font: 600 17px/1.25 var(--font); letter-spacing: -.012em; color: var(--ink); }
 html.cz .ct-card .ct-l { margin: 3px 2px 0; font: 400 14px/1.35 var(--font); color: var(--ink2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 html.cz .ct-m { margin: 5px 2px 0; font: 400 13px/1.35 var(--font); color: var(--sec); }
 html.cz .ct-m b { font-weight: 600; } html.cz .ct-m b.ok { color: var(--ok-t); } html.cz .ct-m b.warn { color: var(--warn-t); } html.cz .ct-m b.bad { color: var(--bad-t); }
 html.cz { --ok-t: color-mix(in srgb, var(--ok) 78%, var(--ink)); --warn-t: color-mix(in srgb, var(--warn) 66%, var(--ink)); --bad-t: color-mix(in srgb, var(--bad) 84%, var(--ink)); }
-html.cz .ct-card.shut .ct-img.on { opacity: .45; }
+html.cz .ct-card.shut .ct-img.on { opacity: .45; } html.cz .ct-card.shut .ct-ph > .ic { opacity: 0; }
 html.cz .ct-card.sm { width: 148px; } html.cz .ct-card.sm .ct-ph { height: 104px; border-radius: 18px; } html.cz .ct-card.sm h3 { font-size: 15px; }
 html.cz .ct-big { display: grid; gap: 26px; }
-html.cz .ct-card.big { width: auto; } html.cz .ct-card.big .ct-ph { height: auto; aspect-ratio: 16 / 10; border-radius: 26px; } html.cz .ct-card.big h3 { font-size: 20px; margin-top: 12px; } html.cz .ct-card.big .ct-l { font-size: 15px; }
+html.cz .ct-card.big { width: auto; } html.cz .ct-card.big .ct-ph { height: auto; aspect-ratio: 16 / 10; border-radius: 28px; } html.cz .ct-card.big h3 { font-size: 20px; margin-top: 12px; } html.cz .ct-card.big .ct-l { font-size: 15px; }
 @media (min-width: 700px) { html.cz .ct-big { grid-template-columns: 1fr 1fr; } }
 html.cz .ct-th .ct-l { -webkit-line-clamp: 3; }
-/* the plus: solid, so it reads on every picture */
-html.cz .ct-add { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #15171C; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); transition: transform .22s var(--cz-ease), background-color .2s ease, color .2s ease; }
+/* the plus: a bead of glass, milky enough to read on every picture. The check turns in when the place is on your day */
+html.cz .ct-add { position: absolute; right: 10px; bottom: 10px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .98), rgba(255, 255, 255, .72)); color: #15171C;
+  box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px rgba(255, 255, 255, .8), inset 0 0 0 .75px rgba(255, 255, 255, .7), 0 6px 14px -4px rgba(0, 0, 0, .42); transition: transform .42s var(--snap); }
 html.cz .ct-add::after { content: ""; position: absolute; inset: -8px; }
-html.cz .ct-add .ic, html.cz .ct-add svg { width: 21px; height: 21px; stroke-width: 2.2; }
-html.cz .ct-add.on { background: var(--ok); color: #fff; }
-html.cz .ct-add:active { transform: scale(.86); }
+html.cz .ct-add::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 60%), var(--ok); box-shadow: var(--gl-tint-rim); opacity: 0; transform: scale(.5); transition: opacity .16s ease, transform .42s var(--snap); }
+html.cz .ct-add .ic, html.cz .ct-add svg { position: absolute; left: 50%; top: 50%; width: 21px; height: 21px; margin: -10.5px 0 0 -10.5px; stroke-width: 2.2; transition: transform .42s var(--snap), opacity .14s ease; }
+html.cz .ct-add .ic:last-child { color: #fff; opacity: 0; transform: rotate(-70deg) scale(.4); }
+html.cz .ct-add.on::before { opacity: 1; transform: none; } html.cz .ct-add.on .ic:first-child { opacity: 0; transform: rotate(90deg) scale(.4); } html.cz .ct-add.on .ic:last-child { opacity: 1; transform: none; }
+html.cz .ct-add:active { transform: scale(.84); transition-duration: .1s; }
+html.cz .ct-fly { position: fixed; z-index: 40; object-fit: cover; border-radius: 24px; pointer-events: none; will-change: transform, opacity; }
 html.cz .ct-none { margin: 20px 0; text-align: center; color: var(--sec); font: 400 15px/1.4 var(--font); }
+html.cz .ct-none.l { margin: 0; text-align: left; }
 
 html.cz .ct-more { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: .5px solid color-mix(in srgb, var(--v, var(--ter)) 30%, transparent); background: none; color: var(--ink); font: 500 15px/1.2 var(--font); text-align: left; }
 html.cz .ct-more[hidden] { display: none; } html.cz .ct-more span { flex: 1; } html.cz .ct-more .ic, html.cz .ct-more svg { flex: none; width: 17px; height: 17px; color: var(--acc); } html.cz .ct-more .ic:last-child, html.cz .ct-more svg:last-child { width: 15px; height: 15px; color: var(--ter); }
-html.cz .ct-days, html.cz .ct-tys, html.cz .ct-feel, html.cz .ct-rail, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
+html.cz .ct-days, html.cz .ct-tys, html.cz .ct-feel, html.cz .ct-rail, html.cz .ct-pager, html.cz .ct-fit, html.cz .ct-hero { outline: none; }
 
 /* the day so far, above the tab bar */
 html.cz .ct-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ter); }
 html.cz .ct-dot.good { background: var(--ok); } html.cz .ct-dot.ok, html.cz .ct-dot.warn { background: var(--warn); } html.cz .ct-dot.bad { background: var(--bad); }
-html.cz .ct-tray { position: sticky; z-index: 5; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 16px 9px 18px; border: 0; border-radius: 29px; background: var(--card); color: var(--ink); text-align: left;
-  box-shadow: 0 0 0 .5px var(--sep), 0 10px 30px -8px rgba(10, 14, 24, .32); transition: transform .18s var(--cz-ease); }
-html.cz .ct-tray span { flex: 1; min-width: 0; } html.cz .ct-tray b { display: block; font: 600 16px/1.2 var(--font); } html.cz .ct-tray small { display: block; margin-top: 2px; font: 400 14px/1.25 var(--font); color: var(--sec); }
-html.cz .ct-tray > .ic, html.cz .ct-tray > svg { flex: none; width: 16px; height: 16px; color: var(--ter); }
+html.cz .ct-tray { position: sticky; z-index: 6; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 9px 16px 9px 11px; border: 0; border-radius: 31px; background: var(--gl-bar); color: var(--ink); text-align: left;
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--gl-rim), 0 16px 34px -12px rgba(10, 14, 24, .4); transition: transform .3s var(--snap); }
+html.cz .ct-tray .ct-tt { flex: 1; min-width: 0; } html.cz .ct-tray b { display: block; font: 600 16px/1.2 var(--font); } html.cz .ct-tray small { display: flex; align-items: center; gap: 6px; margin-top: 3px; font: 450 14px/1.2 var(--font); color: var(--ink2); } html.cz .ct-tray small .ct-dot { width: 8px; height: 8px; }
+html.cz .ct-ths { flex: none; display: flex; } html.cz .ct-ph.tr { width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); } html.cz .ct-ph.tr + .ct-ph.tr { margin-left: -16px; } html.cz .ct-ph.tr > .ic { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+html.cz .ct-tray > .ic, html.cz .ct-tray > svg { flex: none; width: 16px; height: 16px; color: var(--sec); }
 
 /* one place */
 html.cz .ct-pg { display: block; min-width: 0; }
@@ -3289,59 +3323,70 @@ html.cz .ct-hd .ln { margin: 0; font: 400 17px/1.4 var(--font); color: var(--ink
 html.cz .ct-blk { margin: 20px 0 0; min-width: 0; }
 html.cz .ct-blk h3, html.cz .ct-tip h3 { margin: 0 2px 10px; font: 600 16px/1.3 var(--font); letter-spacing: -.01em; color: var(--ink); }
 html.cz .ct-fit { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
-html.cz .ct-fd { flex: none; min-width: 92px; max-width: 150px; padding: 10px 13px 11px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); text-align: left; box-shadow: var(--g-line); transition: transform .18s var(--cz-ease), background-color .2s ease; }
+html.cz .ct-fd { flex: none; min-width: 92px; max-width: 150px; padding: 10px 13px 11px; border: 0; border-radius: 18px; background: var(--gl-card); color: var(--ink); text-align: left; box-shadow: var(--gl-rim-s); transition: transform .18s var(--cz-ease), background-color .2s ease; }
 html.cz .ct-fd b { display: block; font: 600 15px/1.2 var(--font); } html.cz .ct-fd small { display: block; margin-top: 3px; font: 400 13px/1.25 var(--font); color: var(--sec); }
 html.cz .ct-fd.ok small { color: var(--ok-t); } html.cz .ct-fd.warn small { color: var(--warn-t); } html.cz .ct-fd.bad small { color: var(--bad-t); }
-html.cz .ct-fd.on { background: var(--ok); color: #fff; } html.cz .ct-fd.on small { color: rgba(255, 255, 255, .86); }
+html.cz .ct-fd.on { background: var(--gl-green); box-shadow: var(--gl-tint-rim), 0 8px 16px -9px color-mix(in srgb, var(--ok) 80%, transparent); color: #fff; } html.cz .ct-fd.on small { color: rgba(255, 255, 255, .86); }
 html.cz .ct-d1 { margin: 20px 2px 0; font: 400 17px/1.5 var(--font); color: var(--ink); }
-html.cz .ct-fs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; margin: 18px 0 0; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-fs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; margin: 18px 0 0; padding: 16px; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim); }
 html.cz .ct-f { display: flex; gap: 10px; min-width: 0; } html.cz .ct-f > .ic, html.cz .ct-f > svg { flex: none; width: 19px; height: 19px; margin-top: 1px; color: var(--sec); }
 html.cz .ct-f:nth-child(5) { grid-column: 1 / -1; } html.cz .ct-f span { min-width: 0; } html.cz .ct-f small { display: block; font: 400 13px/1.3 var(--font); color: var(--sec); } html.cz .ct-f b { display: block; margin-top: 2px; font: 500 15px/1.32 var(--font); color: var(--ink); overflow-wrap: anywhere; }
-html.cz .ct-tip { margin: 12px 0 0; padding: 15px 16px; border-radius: 22px; background: color-mix(in srgb, var(--acc) 8%, var(--card)); }
+html.cz .ct-tip { margin: 12px 0 0; padding: 15px 16px; border-radius: 22px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 12%, transparent), color-mix(in srgb, var(--acc) 6%, transparent)), var(--gl-card); box-shadow: var(--gl-rim); }
 html.cz .ct-tip h3 { margin: 0 0 5px; } html.cz .ct-tip p { margin: 0; font: 400 15px/1.45 var(--font); color: var(--ink2); } html.cz .ct-tip p + p { margin-top: 7px; } html.cz .ct-tip p b { font-weight: 600; color: var(--ink); }
-html.cz .ct-st { list-style: none; margin: 0; padding: 0 16px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-st { list-style: none; margin: 0; padding: 0 16px; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim); }
 html.cz .ct-st li + li { box-shadow: 0 -.5px 0 var(--sep); }
 html.cz .ct-st a { display: grid; grid-template-columns: 1fr 16px; gap: 2px 12px; align-items: center; padding: 12px 0; color: var(--ink); text-decoration: none; }
 html.cz .ct-st b { font: 600 15px/1.3 var(--font); } html.cz .ct-st span { grid-column: 1; font: 400 14px/1.4 var(--font); color: var(--ink2); }
 html.cz .ct-st .ic, html.cz .ct-st svg { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--ter); }
 html.cz .ct-bg { margin: 18px 2px 0; font: 400 15px/1.5 var(--font); color: var(--ink2); } html.cz .ct-bg b { font-weight: 600; color: var(--ink); }
 html.cz .ct-mini { list-style: none; margin: 16px 0 4px; padding: 0; }
-html.cz .ct-mini li { display: grid; grid-template-columns: 44px 56px 1fr 14px; gap: 12px; align-items: center; padding: 8px 0; cursor: pointer; }
+html.cz .ct-mini li { display: grid; grid-template-columns: 44px 60px 1fr 14px; gap: 12px; align-items: center; padding: 8px 0; cursor: pointer; }
 html.cz .ct-mini li > .ic:last-child, html.cz .ct-mini li > svg:last-child { width: 14px; height: 14px; color: var(--ter); }
 html.cz .ct-mini time { font: 500 14px/1 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; }
 html.cz .ct-mini b { display: block; font: 600 16px/1.25 var(--font); color: var(--ink); } html.cz .ct-mini small { display: block; margin-top: 2px; font: 400 13px/1.3 var(--font); color: var(--sec); }
 
 /* my day */
-html.cz .ct-dh h2, html.cz .ct-empty h2 { margin-top: 4px; }
+html.cz .ct-empty { padding: 20px 18px 18px; border-radius: 28px; background: var(--gl-card); box-shadow: var(--gl-rim); }
+html.cz .ct-go, html.cz .ct-more2 { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 20px 0 16px; border: 0; border-radius: 23px; background: var(--gl-blue); box-shadow: var(--gl-tint-rim), 0 10px 20px -10px color-mix(in srgb, var(--acc) 80%, transparent); color: #fff; font: 600 16px/1 var(--font); transition: transform .3s var(--snap); }
+html.cz .ct-go { margin-top: 16px; } html.cz .ct-go .ic, html.cz .ct-go svg, html.cz .ct-more2 .ic, html.cz .ct-more2 svg { width: 18px; height: 18px; stroke-width: 2.2; }
+html.cz .ct-more2 { width: 100%; margin-top: 12px; background: var(--gl-card); box-shadow: var(--gl-rim); color: var(--acc); }
+html.cz .ct-mapb { min-height: 254px; border-radius: 26px; background: var(--gl-card); }
+html.cz .ct-wxc { padding: 14px 16px; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim); } html.cz .ct-wxc .ct-wx { margin: 0; }
+/* the ribbon: the day as a tube of glass, every place in its colour */
+html.cz .ct-rib { margin-top: 15px; } html.cz .ct-rt { position: relative; height: 34px; border-radius: 17px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: inset 0 1px 3px rgba(20, 26, 40, .14), inset 0 0 0 .5px rgba(255, 255, 255, .35); overflow: hidden; }
+html.cz .ct-rt .way { position: absolute; top: 15.5px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+html.cz .ct-rt span { position: absolute; top: 3px; bottom: 3px; border-radius: 14px; display: grid; place-items: center; background-color: var(--k); background-image: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 2px 5px -2px rgba(20, 26, 40, .5); color: #fff; }
+html.cz .ct-rt span .ic, html.cz .ct-rt span svg { width: 16px; height: 16px; } html.cz .ct-rt .sun { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #F2A03D; box-shadow: 0 0 6px 1px rgba(242, 160, 61, .7); }
+html.cz .ct-rl { position: relative; height: 14px; margin-top: 6px; } html.cz .ct-rl small { position: absolute; transform: translateX(-50%); font: 500 11.5px/1.2 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; }
 html.cz .ct-wx { display: flex; align-items: flex-start; gap: 7px; margin: 6px 0 0; font: 400 15px/1.4 var(--font); color: var(--ink2); } html.cz .ct-wx .ic, html.cz .ct-wx svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--sec); }
 html.cz .ct-empty > p:not(.ct-wx) { margin: 6px 0 0; font: 400 16px/1.45 var(--font); color: var(--ink2); }
-html.cz .ct-ver { padding: 16px 18px; border-radius: 24px; background: color-mix(in srgb, var(--v, var(--ter)) 11%, var(--card)); }
+html.cz .ct-ver { padding: 17px 18px; border-radius: 28px; background: linear-gradient(180deg, color-mix(in srgb, var(--v, var(--ter)) 13%, transparent), color-mix(in srgb, var(--v, var(--ter)) 5%, transparent)), var(--gl-card); box-shadow: var(--gl-rim); }
 html.cz .ct-ver.good { --v: var(--ok); } html.cz .ct-ver.ok, html.cz .ct-ver.warn { --v: var(--warn); } html.cz .ct-ver.bad { --v: var(--bad); }
 html.cz .ct-ver.sm { margin-top: 16px; }
 html.cz .ct-vt { display: flex; align-items: center; gap: 10px; margin: 0; } html.cz .ct-vt b { font: 600 18px/1.25 var(--font); letter-spacing: -.014em; color: var(--ink); }
 html.cz .ct-vs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 13px; } html.cz .ct-vs small { display: block; font: 400 13px/1.2 var(--font); color: var(--sec); } html.cz .ct-vs b { display: block; margin-top: 3px; font: 600 17px/1.2 var(--round, var(--font)); font-variant-numeric: tabular-nums; color: var(--ink); }
 html.cz .ct-chk h2, html.cz .ct-ideas h2 { margin-bottom: 10px; }
 html.cz .ct-chk ul, html.cz .ct-inf { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-html.cz .ct-is { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; border-radius: 20px; background: var(--card); box-shadow: var(--g-line); }
+html.cz .ct-is { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; border-radius: 20px; background: var(--gl-card); box-shadow: var(--gl-rim); }
 html.cz .ct-is > .ic, html.cz .ct-is > svg { flex: none; width: 21px; height: 21px; color: var(--sec); } html.cz .ct-is.warn > .ic, html.cz .ct-is.warn > svg { color: var(--warn); } html.cz .ct-is.bad > .ic, html.cz .ct-is.bad > svg { color: var(--bad); }
 html.cz .ct-is div { flex: 1; min-width: 0; } html.cz .ct-is b { display: block; font: 600 16px/1.3 var(--font); color: var(--ink); } html.cz .ct-is p { margin: 2px 0 0; font: 400 15px/1.4 var(--font); color: var(--ink2); }
 html.cz .ct-inf, html.cz .ct-rest { margin-top: 10px; }
 html.cz .ct-rm, html.cz .ct-use { flex: none; align-self: center; min-height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--fill); color: var(--ink); font: 600 14px/1 var(--font); }
-html.cz .ct-use { background: color-mix(in srgb, var(--acc) 14%, var(--card)); color: var(--acc); transition: transform .18s var(--cz-ease); }
+html.cz .ct-use { background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 12%, transparent), color-mix(in srgb, var(--acc) 20%, transparent)); box-shadow: var(--gl-pic); color: var(--acc); transition: transform .18s var(--cz-ease); }
 html.cz .ct-idl { display: grid; gap: 10px; }
-html.cz .ct-id { display: grid; grid-template-columns: 56px 1fr; gap: 4px 13px; padding: 14px; border-radius: 22px; background: var(--card); box-shadow: var(--g-line); cursor: pointer; }
+html.cz .ct-id { display: grid; grid-template-columns: 60px 1fr; gap: 4px 13px; padding: 14px; border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim); cursor: pointer; }
 html.cz .ct-id h3 { margin: 0; font: 600 16px/1.28 var(--font); letter-spacing: -.01em; color: var(--ink); } html.cz .ct-id p { margin: 4px 0 0; font: 400 15px/1.42 var(--font); color: var(--ink2); }
 html.cz .ct-id .ct-use { grid-column: 2; justify-self: start; margin-top: 8px; }
-html.cz .ct-ico { width: 56px; height: 56px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 11%, var(--card)); color: var(--acc); } html.cz .ct-ico .ic, html.cz .ct-ico svg { width: 24px; height: 24px; }
+html.cz .ct-ico { width: 60px; height: 60px; border-radius: 17px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 11%, var(--card)); color: var(--acc); } html.cz .ct-ico .ic, html.cz .ct-ico svg { width: 24px; height: 24px; }
 html.cz .ct-fine { display: flex; align-items: center; gap: 8px; margin: 0 2px; font: 400 15px/1.4 var(--font); color: var(--sec); } html.cz .ct-fine .ic, html.cz .ct-fine svg { width: 18px; height: 18px; color: var(--ok); } html.cz .ct-fine.wait { min-height: 60px; }
 html.cz .ct-ideas:empty { display: none; }
 html.cz .ct-tl { list-style: none; margin: 0; padding: 0; position: relative; }
 html.cz .ct-s { position: relative; }
 html.cz .ct-leg, html.cz .ct-free { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 4px 9px 14px; font: 400 14px/1.3 var(--font); color: var(--sec); font-variant-numeric: tabular-nums; } html.cz .ct-leg .ic, html.cz .ct-leg svg { width: 17px; height: 17px; }
 html.cz .ct-free { padding: 12px 4px 0 14px; color: var(--ink2); }
-html.cz .ct-sw { position: relative; border-radius: 22px; overflow: hidden; background: var(--card); box-shadow: var(--g-line); transition: background-color .2s ease; }
+html.cz .ct-sw { position: relative; border-radius: 24px; overflow: hidden; background: var(--gl-card); box-shadow: var(--gl-rim); transition: background-color .2s ease; }
 html.cz .ct-sw.open { background: color-mix(in srgb, var(--bad) 22%, var(--card)); } html.cz .ct-sw.arm { background: var(--bad); } html.cz .ct-del { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font: 600 15px/1 var(--font); color: var(--bad-t); } html.cz .ct-sw.arm .ct-del { color: #fff; } html.cz .ct-sw:not(.open) .ct-del { visibility: hidden; }
-html.cz .ct-sb { position: relative; display: flex; align-items: center; background: var(--card); border-radius: 22px; touch-action: pan-y; }
+html.cz .ct-sb { position: relative; display: flex; align-items: center; border-radius: 22px; touch-action: pan-y; } html.cz .ct-sw.open .ct-sb, html.cz .ct-s.lift .ct-sb { background: var(--card); }
 html.cz .ct-sm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 11px 0 11px 11px; cursor: pointer; } html.cz .ct-sm > div { min-width: 0; }
 html.cz .ct-t { display: flex; align-items: center; gap: 7px; margin: 0; font: 500 13px/1.2 var(--font); color: color-mix(in srgb, var(--k) 72%, var(--ink)); font-variant-numeric: tabular-nums; }
 html.cz .ct-sm h3 { margin: 2px 0 1px; font: 600 16px/1.25 var(--font); letter-spacing: -.01em; color: var(--ink); } html.cz .ct-sm .ct-l { margin: 0; font: 400 14px/1.3 var(--font); color: var(--sec); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -3351,7 +3396,7 @@ html.cz .ct-grip { flex: none; align-self: stretch; width: 48px; border: 0; back
 html.cz .ct-tl.sorting .ct-s { transition: transform .22s var(--cz-ease); } html.cz .ct-tl.sorting .ct-leg, html.cz .ct-tl.sorting .ct-free { opacity: .25; }
 html.cz .ct-tl.sorting .ct-s.lift { transition: none; z-index: 3; } html.cz .ct-s.lift .ct-sw { box-shadow: 0 14px 34px -10px rgba(10, 14, 24, .42), 0 0 0 .5px var(--sep); }
 html.cz .ct-plan .gf { margin-top: 6px; }
-html.cz .ct-set { border-radius: 22px; background: var(--card); box-shadow: var(--g-line); padding: 2px 16px; }
+html.cz .ct-set { border-radius: 22px; background: var(--gl-card); box-shadow: var(--gl-rim); padding: 2px 16px; }
 html.cz .ct-stp, html.cz .ct-tg { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 58px; padding: 8px 0; border: 0; background: none; color: var(--ink); text-align: left; font: 500 16px/1.3 var(--font); }
 html.cz .ct-stp + .ct-stp, html.cz .ct-stp + .ct-tg { box-shadow: 0 -.5px 0 var(--sep); }
 html.cz .ct-stp > div { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 19px; background: var(--fill); } html.cz .ct-stp button { width: 34px; height: 32px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); display: grid; place-items: center; } html.cz .ct-stp button .ic, html.cz .ct-stp button svg { width: 16px; height: 16px; }
@@ -3361,11 +3406,112 @@ html.cz .ct-tg i { flex: none; width: 51px; height: 31px; border-radius: 16px; b
 html.cz .ct-tg i.on { background: var(--ok); } html.cz .ct-tg i.on::after { transform: translateX(20px); }
 html.cz .ct-clear { align-self: center; justify-self: center; display: block; margin: 0 auto; border: 0; background: none; padding: 10px 16px; color: var(--bad-t); font: 500 15px/1 var(--font); }
 /* the way in, on Today and Plan */
-html.cz .ct-ent { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-radius: var(--lg-r); background: var(--card); box-shadow: var(--g-line), var(--cz-shadow); cursor: pointer; transition: transform .18s var(--cz-ease); } html.cz .ct-ent:active { transform: scale(.985); }
+html.cz .ct-ent { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border-radius: var(--lg-r); background: var(--gl-card); box-shadow: var(--gl-rim); cursor: pointer; transition: transform .3s var(--snap); } html.cz .ct-ent:active { transform: scale(.985); }
 html.cz .ct-ph.ent { flex: none; width: 84px; height: 72px; border-radius: 18px; } html.cz .ct-ent > div { flex: 1; min-width: 0; } html.cz .ct-ent h2 { margin: 0; font: 600 17px/1.25 var(--font); letter-spacing: -.012em; } html.cz .ct-ent p { margin: 2px 0 0; font: 400 14px/1.35 var(--font); color: var(--ink2); } html.cz .ct-ent > .ic, html.cz .ct-ent > svg { flex: none; width: 15px; height: 15px; color: var(--ter); }
 @media (prefers-reduced-motion: reduce) { html.cz .ct-img, html.cz .ct-s, html.cz .ct-tg i::after { transition: none !important; } }
 </style>
-<link rel="preload" href="app.js?v=013b0bde06" as="script">
+<style id="glass3">
+/* =====================================================================
+   GLASS EVERYWHERE (2.54, Dec 25 2026). Bob: "Put more liquid glass everywhere".
+   - The ground is no longer flat: soft colour (sea, sunset, fynbos) lies behind every page. Glass needs something to show.
+   - Every card, row, tile, switch and chip is a pane of glass on it: see-through, bright on its upper edge, dark on its lower one.
+     These panes need no blur, because only soft colour is behind them, so they cost no more than the white cards before.
+   - Real blur only where words can pass behind: tab bar, top buttons, the bar of types, the bar with your day, the toast.
+   - The ground is plain behind the clock and behind the tab bar, so nothing there ever shows through text.
+   - The iPhone's "Reduce Transparency" and "Increase Contrast" turn all of it solid.
+   To undo: delete this block and set the --gl- names back to var(--card).
+   ===================================================================== */
+html.cz {
+  --gl-card: linear-gradient(180deg, rgba(255, 255, 255, .84), rgba(255, 255, 255, .6));
+  --gl-solid: rgba(255, 255, 255, .72);
+  --gl-bar: rgba(252, 252, 253, .74);
+  --gl-over: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .62));
+  --gl-over-rim: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 .75px rgba(255, 255, 255, .6), inset 0 -10px 18px -14px rgba(255, 255, 255, .9);
+  --gl-rim: inset 0 1px 0 #fff, inset 0 0 0 .75px rgba(255, 255, 255, .8), inset 0 -9px 16px -14px #fff, 0 0 0 .5px rgba(26, 36, 60, .08), 0 1px 2px rgba(26, 36, 60, .04), 0 14px 26px -18px rgba(26, 36, 60, .3);
+  --gl-rim-s: inset 0 1px 0 #fff, inset 0 0 0 .75px rgba(255, 255, 255, .8), 0 0 0 .5px rgba(26, 36, 60, .08), 0 6px 12px -9px rgba(26, 36, 60, .3);
+  --gl-tint-rim: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 0 .75px rgba(255, 255, 255, .22), inset 0 -8px 12px -9px rgba(255, 255, 255, .42);
+  --gl-pic: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 0 .75px rgba(255, 255, 255, .28);
+  --gl-blue: linear-gradient(180deg, color-mix(in srgb, var(--acc) 78%, #fff), var(--acc) 62%); --gl-green: linear-gradient(180deg, color-mix(in srgb, var(--ok) 76%, #fff), var(--ok) 62%);
+  --gl-track: linear-gradient(180deg, rgba(26, 36, 60, .085), rgba(26, 36, 60, .05));
+  --gl-track-rim: inset 0 1px 3px rgba(26, 36, 60, .13), inset 0 0 0 .5px rgba(26, 36, 60, .04), 0 1px 0 rgba(255, 255, 255, .8);
+  --am1: rgba(86, 158, 238, .36); --am2: rgba(255, 160, 104, .32); --am3: rgba(84, 196, 166, .32); --am4: rgba(150, 128, 238, .24);
+}
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) {
+  --gl-card: linear-gradient(180deg, rgba(255, 255, 255, .125), rgba(255, 255, 255, .065));
+  --gl-solid: rgba(255, 255, 255, .1); --gl-blue: linear-gradient(180deg, #6A8DF2, #3E62D8 62%); --gl-green: linear-gradient(180deg, #45A873, #2B8A58 62%);
+  --gl-bar: rgba(34, 36, 42, .74);
+  --gl-over: linear-gradient(180deg, rgba(18, 21, 28, .52), rgba(18, 21, 28, .62));
+  --gl-over-rim: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 0 0 .75px rgba(255, 255, 255, .14);
+  --gl-rim: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 0 0 .75px rgba(255, 255, 255, .085), inset 0 -9px 16px -14px rgba(255, 255, 255, .22), 0 0 0 .5px rgba(0, 0, 0, .5), 0 16px 28px -18px rgba(0, 0, 0, .85);
+  --gl-rim-s: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .75px rgba(255, 255, 255, .08), 0 0 0 .5px rgba(0, 0, 0, .5);
+  --gl-pic: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 .75px rgba(255, 255, 255, .12);
+  --gl-track: linear-gradient(180deg, rgba(0, 0, 0, .34), rgba(255, 255, 255, .06)); --gl-track-rim: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 0 rgba(255, 255, 255, .07);
+  --am1: rgba(44, 112, 206, .36); --am2: rgba(206, 98, 52, .25); --am3: rgba(28, 142, 118, .3); --am4: rgba(98, 74, 196, .26);
+} }
+html.cz[data-theme="dark"] {
+  --gl-card: linear-gradient(180deg, rgba(255, 255, 255, .125), rgba(255, 255, 255, .065));
+  --gl-solid: rgba(255, 255, 255, .1); --gl-blue: linear-gradient(180deg, #6A8DF2, #3E62D8 62%); --gl-green: linear-gradient(180deg, #45A873, #2B8A58 62%);
+  --gl-bar: rgba(34, 36, 42, .74);
+  --gl-over: linear-gradient(180deg, rgba(18, 21, 28, .52), rgba(18, 21, 28, .62));
+  --gl-over-rim: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 0 0 .75px rgba(255, 255, 255, .14);
+  --gl-rim: inset 0 1px 0 rgba(255, 255, 255, .24), inset 0 0 0 .75px rgba(255, 255, 255, .085), inset 0 -9px 16px -14px rgba(255, 255, 255, .22), 0 0 0 .5px rgba(0, 0, 0, .5), 0 16px 28px -18px rgba(0, 0, 0, .85);
+  --gl-rim-s: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 .75px rgba(255, 255, 255, .08), 0 0 0 .5px rgba(0, 0, 0, .5);
+  --gl-pic: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 .75px rgba(255, 255, 255, .12);
+  --gl-track: linear-gradient(180deg, rgba(0, 0, 0, .34), rgba(255, 255, 255, .06)); --gl-track-rim: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 0 rgba(255, 255, 255, .07);
+  --am1: rgba(44, 112, 206, .36); --am2: rgba(206, 98, 52, .25); --am3: rgba(28, 142, 118, .3); --am4: rgba(98, 74, 196, .26);
+}
+/* the ground */
+html.cz body::before {
+  opacity: 1 !important; top: 0; bottom: 0; height: auto;
+  background: linear-gradient(180deg, var(--bg) 0, var(--bg) calc(env(safe-area-inset-top, 0px) + 50px), transparent calc(env(safe-area-inset-top, 0px) + 210px)), radial-gradient(76vw 78vw at 2% 34%, var(--am1), transparent 72%), radial-gradient(70vw 74vw at 104% 25%, var(--am2), transparent 72%),
+    radial-gradient(92vw 84vw at 96% 76%, var(--am3), transparent 74%), radial-gradient(78vw 70vw at -4% 88%, var(--am4), transparent 72%), var(--bg) !important;
+}
+/* panes of glass: every card in the app */
+html.cz #view .list, html.cz #view .month, html.cz #view .pl-tl, html.cz #view .pl-box, html.cz #view .calall, html.cz #view .tg-b, html.cz #view .widget, html.cz #view .legcard, html.cz #view .inbox, html.cz #view .pass, html.cz #view .ib, html.cz #view .total, html.cz #view .scrub, html.cz #view .fs-box, html.cz #view .fs-card, html.cz #view .fs-empty, html.cz #view .fs-none,
+html.cz #view .cz-chip, html.cz #view .cz-count, html.cz #view .cz-past, html.cz #view .off-sum, html.cz #view .ms-row, html.cz #view .dmc, html.cz #view .cz-fold > summary.gh, html.cz #view .group > summary.gh, html.cz #view section.dl, html.cz .sheet .list, html.cz .sheet .stp, html.cz .sheet .gu-sec .list {
+  background: var(--gl-card) !important; box-shadow: var(--gl-rim) !important;
+}
+html.cz #view .cz-needs { background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 17%, transparent), color-mix(in srgb, var(--warn) 9%, transparent)), var(--gl-card) !important; box-shadow: var(--gl-rim) !important; }
+html.cz .cz-chips button:not([aria-pressed="true"]) { background: var(--gl-card); box-shadow: var(--gl-rim-s); }
+html.cz .cz-chips button.warn:not([aria-pressed="true"]) { background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 26%, transparent), color-mix(in srgb, var(--warn) 16%, transparent)), var(--gl-card); }
+html.cz .btn.soft { background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 15%, transparent), color-mix(in srgb, var(--acc) 9%, transparent)), var(--gl-card) !important; box-shadow: var(--gl-rim-s) !important; }
+html.cz .cz-grid .tg-i { background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 10%, rgba(255, 255, 255, .4)), color-mix(in srgb, var(--acc) 20%, transparent)); box-shadow: var(--gl-pic); }
+/* prominent buttons: tinted glass */
+html.cz .btn.pri, html.cz button.pri, html.cz .ms-go, html.cz .gu-btn:not(.alt) { background: var(--gl-blue) !important; box-shadow: var(--gl-tint-rim), 0 10px 20px -11px color-mix(in srgb, var(--acc) 80%, transparent) !important; }
+/* switches: a groove cut into the glass, with a bead of glass in it */
+html.cz .gseg { background: var(--gl-track) !important; box-shadow: var(--gl-track-rim) !important; }
+html.cz .gseg .thumb::before { background: linear-gradient(180deg, #fff, rgba(255, 255, 255, .86)) !important; box-shadow: inset 0 1px 0 #fff, 0 0 0 .5px rgba(26, 36, 60, .06), 0 5px 12px -4px rgba(26, 36, 60, .26) !important; }
+html.cz[data-theme="dark"] .gseg .thumb::before { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .19)) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 5px 12px -4px rgba(0, 0, 0, .6) !important; }
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) .gseg .thumb::before { background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .19)) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 5px 12px -4px rgba(0, 0, 0, .6) !important; } }
+/* words on glass: a little darker than on plain white */
+html.cz { --sec: rgba(40, 42, 52, .7); }
+@media (prefers-color-scheme: dark) { html.cz:not([data-theme="light"]) { --sec: rgba(235, 238, 248, .66); }
+  html.cz:not([data-theme="light"]) .cz-now { background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 50%), color-mix(in srgb, var(--c, #3A5A8C) 46%, #0E1014) !important; }
+  html.cz:not([data-theme="light"]) .ct-t, html.cz:not([data-theme="light"]) .ct-hd .k { color: color-mix(in srgb, var(--k) 55%, #fff); } }
+html.cz[data-theme="dark"] { --sec: rgba(235, 238, 248, .66); }
+html.cz .late { color: var(--bad-t) !important; }
+html.cz .sp-amt.minus { color: color-mix(in srgb, #D9603B 76%, var(--ink)); }
+/* sheets stand on the same ground */
+html.cz dialog.sh .sheet { background: radial-gradient(90% 420px at 0% 330px, var(--am1), transparent 74%), radial-gradient(80% 380px at 100% 620px, var(--am2), transparent 74%), radial-gradient(90% 460px at 100% 1080px, var(--am3), transparent 74%), var(--bg); }
+html.cz .sheet.again { animation: none !important; }
+html.cz .sheet .tk-btn, html.cz .sheet .gu-btn.alt, html.cz .sheet .frow, html.cz .sheet .g-pic { box-shadow: var(--gl-rim-s); }
+html.cz .sheet .tk-btn, html.cz .sheet .gu-btn.alt { background: var(--gl-card) !important; }
+/* the guide and the search stand on it too */
+html.cz #view .sr:not(.drag):not(.open):not(.full) > .cell { background-color: transparent; }
+html.cz #guide { background: linear-gradient(180deg, var(--bg) 0, var(--bg) calc(env(safe-area-inset-top, 0px) + 62px), transparent calc(env(safe-area-inset-top, 0px) + 200px)), radial-gradient(90% 46% at 0% 34%, var(--am1), transparent 74%), radial-gradient(80% 42% at 104% 26%, var(--am2), transparent 74%), radial-gradient(96% 46% at 96% 78%, var(--am3), transparent 76%), var(--bg) !important; }
+html.cz #guide .g-h { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.cz #guide .g-sugg button, html.cz #guide .g-f, html.cz #guide .g-new, html.cz #guide .msg.ai:not(.hand), html.cz #guide .msg.hand .ai-body, html.cz #guide .g-chips button { background: var(--gl-card) !important; box-shadow: var(--gl-rim) !important; }
+html.cz body dialog.pal { background: linear-gradient(180deg, var(--bg) 58px, transparent 180px), radial-gradient(90% 60% at 0% 60%, var(--am1), transparent 76%), radial-gradient(80% 50% at 104% 20%, var(--am2), transparent 76%), var(--bg) !important; box-shadow: var(--gl-rim), 0 30px 70px -24px rgba(10, 14, 24, .55); }
+/* the toast */
+html.cz #toast { background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .02)), rgba(16, 38, 28, .8) !important; -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), inset 0 0 0 .75px rgba(255, 255, 255, .14), 0 18px 36px -14px rgba(0, 0, 0, .55) !important; }
+/* the glass lights up where your finger is */
+html.cz .gpress.gsurf { background-image: radial-gradient(110px circle at var(--gx, 50%) var(--gy, 50%), var(--lg-press-light), rgba(255, 255, 255, 0) 72%), var(--gl-card) !important; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html.cz { --gl-card: var(--card); --gl-solid: var(--card); --gl-bar: var(--card); --gl-over: var(--card); --am1: transparent; --am2: transparent; --am3: transparent; --am4: transparent; }
+  html.cz .ct-bar, html.cz .ct-tray { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>
+<link rel="preload" href="app.js?v=f471cf8bd4" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><i class="boot-cloud c1"></i><i class="boot-cloud c2"></i><i class="boot-cloud c3"></i><div class="boot-wait"><em class="boot-bar" aria-hidden="true"><i></i></em></div></div>
@@ -3379,11 +3525,11 @@ html.cz .ct-ph.ent { flex: none; width: 84px; height: 72px; border-radius: 18px;
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=013b0bde06"></script>
-<script src="map.js?v=013b0bde06"></script>
-<script src="ct-data.js?v=013b0bde06"></script>
-<script src="ct.js?v=013b0bde06"></script>
-<script src="ct-ui.js?v=013b0bde06"></script>
-<script src="shell.js?v=013b0bde06"></script>
+<script src="wrapped.js?v=f471cf8bd4"></script>
+<script src="map.js?v=f471cf8bd4"></script>
+<script src="ct-data.js?v=f471cf8bd4"></script>
+<script src="ct.js?v=f471cf8bd4"></script>
+<script src="ct-ui.js?v=f471cf8bd4"></script>
+<script src="shell.js?v=f471cf8bd4"></script>
 </body>
 </html>
