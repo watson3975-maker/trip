@@ -4952,6 +4952,7 @@
      quiet: a redraw you didn't ask for. It never touches a scroll that is still rolling. y: another height than the one you are at.
      end: where this page wants to rest at the lowest, when it keeps empty room under a short list. */
   var FLOOR = { el: null, px: 0, on: false }, PY = {}; // PY: the height you left each page at, until the app starts again
+  var ROLL = -1e4; window.addEventListener("scroll", function () { ROLL = performance.now(); }, { passive: true }); // when the page last moved
   function pageEnd() { return document.body.offsetHeight; }
   function floorAt(px) {
     if (!FLOOR.el) {
@@ -4963,22 +4964,24 @@
   }
   function stay(draw, o) {
     if (FLOOR.on) { draw(); return; } // part of a bigger change that already holds the page
-    o = o || {}; var y = Math.max(0, o.y == null ? window.scrollY : o.y), vh = window.innerHeight, held = FLOOR.px > 0, end, to;
+    o = o || {}; var y = Math.max(0, o.y == null ? window.scrollY : o.y), vh = window.innerHeight, held = FLOOR.px > 0, roll = performance.now() - ROLL < 200, end, to;
     if (!o.quiet && DL.stop) DL.stop();
     FLOOR.on = true; floorAt(y + vh);
     try { draw(); } finally { FLOOR.on = false; }
     end = Math.max(0, pageEnd() - vh); if (o.end) end = Math.min(end, Math.max(0, o.end())); to = y <= end || (o.bar || o.quiet && held) && y - end < vh * .4 ? y : end;
-    if (!o.quiet || to !== y) window.scrollTo(0, to);
+    // a page that already stands at the right height isn't touched at all, unless it is still rolling: then it stops there
+    if (o.quiet ? to !== y : roll || Math.abs(window.scrollY - to) > .5) window.scrollTo(0, to);
     floorAt(to > end ? to + vh : 0);
+    if (roll && o.y != null) { // a page that opens at a certain height: the last bit of the roll can still arrive in the next picture. Your finger wins
+      var me = FLOOR.t = {}, off = function () { FLOOR.t = null; }; window.addEventListener("touchstart", off, { passive: true, once: true });
+      requestAnimationFrame(function () { requestAnimationFrame(function () { window.removeEventListener("touchstart", off); if (FLOOR.t === me && Math.abs(window.scrollY - to) > .5) window.scrollTo(0, to); }); });
+    }
   }
   function pageKey(v) { return v === "day" ? "day " + S.dayOpen : v; }
   function dayAsked() { return S.planDay || (CTU && CTU.active() ? CTU.first() : null); } // which day the page of one day is about
-  /* where a page opens: one you have been on, where you left it. A menu page you come to for the first time, at the height you are at.
-     A page that a row or a button leads to, and a link to a certain spot, at the top */
-  function openAt(v, menu) {
-    if (pendingAnchor || v === "plan" && CTU && CTU.choosing()) return 0;
-    var y = PY[pageKey(v)]; return y != null ? y : menu && NAVIDS.indexOf(v) >= 0 ? window.scrollY : 0;
-  }
+  /* where a page opens: always at the top, also from the bottom menu (2.65, Bob: "when I go to money or to today, I always wanted to be at
+     the top"). Only going back brings you to where you left */
+  function openAt(v, back) { return back && !pendingAnchor && !(v === "plan" && CTU && CTU.choosing()) ? PY[pageKey(v)] || 0 : 0; }
   function vsig(v) { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, v === "day" ? S.dayOpen : "", S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + CTU.sig(v) : ""].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
@@ -7831,12 +7834,13 @@
     var v = (location.hash || "").replace("#", "");
     if (v === "trip" || v === "capetown") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
     if (v === "packing") { S.ckMode = "pack"; v = "tasks"; try { history.replaceState(null, "", "#tasks"); } catch (e) { /* ignore */ } }
-    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view, menu = !S.viaLink && !S.navPop, first;
-    S.viaLink = false; if (changed) { PY[pageKey(prev)] = window.scrollY; if (CTU && prev === "plan") CTU.left(); }
+    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view, back;
+    back = S.navPop || S.viaLink && inPlan(prev) && inPlan(nv) && HIST[HIST.length - 1] === nv; S.viaLink = false; // a button to the page you just came from is going back too
+    if (changed) { PY[pageKey(prev)] = window.scrollY; if (CTU && prev === "plan") CTU.left(); }
     S.view = nv; if (nv === "plan" || nv === "days") S.planDay = null; if (nv === "day") S.dayOpen = dayAsked();
-    if (changed) { first = PY[pageKey(nv)] == null; S.restoreY = openAt(nv, menu); noteRoute(prev, nv); }
+    if (changed) { S.restoreY = openAt(nv, back); noteRoute(prev, nv); }
     if (changed) stay(function () { paint(true, true); if (CTU && nv === "plan") CTU.reach(S.restoreY); }, { y: S.restoreY, end: CTU && nv === "plan" ? CTU.end : null }); else paint(true, true);
-    if (changed && CTU && nv === "plan") CTU.stood(first);
+    if (changed && CTU && nv === "plan") CTU.stood();
     if (changed && inPlan(prev) && !inPlan(nv)) pastFold(); // after the paint, which keeps the old page for coming back only while nothing changed
     if (nv === "today" && !changed) dayLineIntro();
     if (changed) {

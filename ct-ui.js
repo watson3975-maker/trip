@@ -353,9 +353,8 @@ window.CTUI = function (A) {
   function feelBar() { return slideBar("ct-feel", "Filter", FEEL.map(function (f) { return [f[0], f[1]]; }), setFeel); }
   function setType(id) {
     if (ST.type === id) { toTop(true); return; }
-    var l = ["all"].concat(D.types.map(function (t) { return t[0]; })), dir = l.indexOf(id) > l.indexOf(ST.type) ? 1 : -1;
     ST.type = id; if (id !== "all" && !listOf(id).length) ST.feel = "all"; MSG = null; buzz(); same();
-    anim(F.out, { opacity: .2, transform: "translate3d(" + dir * 30 + "px,0,0)" }, 340, EASE);
+    anim(F.out, { opacity: .3, transform: "none" }, 260, "ease"); // a light fade, no move: everything stands where it is
   }
   function setFeel(v) { if ((ST.feel || "all") === v) return; ST.feel = v; same(); anim(F.out, { opacity: .3, transform: "none" }, 260, "ease"); }
   /* a short list keeps empty room under it, so the two rows can stay at the top. The page rests where its last places are still in view */
@@ -446,17 +445,18 @@ window.CTUI = function (A) {
   function later(fn) { if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 400 }); else setTimeout(fn, 24); }
   /* the rows you see are drawn at once, the others follow one by one while nothing else happens, so no tap waits for them.
      y: the height you stand at. The rows above it only take their room first (their heights are kept from last time), so nothing moves when they follow */
-  var ROOM = !!(window.CSS && CSS.supports && CSS.supports("content-visibility", "hidden"));
   function rowKey() { return [ST.feel || "", ST.to || "", V, isoNow(), window.innerWidth].join("|"); }
   function rows() { return D.types.map(function (t) { return F.S[t[0]]; }).concat(F.rl); }
   function sizes() { // before the rows go off the screen: how high is each?
     if (!F || !F.all.isConnected) return; F.y0 = F.all.getBoundingClientRect().top + window.scrollY; var k = F.key; // what they were drawn for
     rows().forEach(function (x) { if (!x.el.hidden && !x.hold) { x.hh = x.el.getBoundingClientRect().height; x.hk = k; } });
   }
-  function hold(x, on) { if (!!x.hold === on) return; x.hold = on; x.el.style.contentVisibility = on ? "hidden" : ""; x.el.style.containIntrinsicHeight = on ? x.hh + "px" : ""; }
+  function hold(x, on) { // on: only the room of a row, without what is in it
+    if (!!x.hold === on) return; x.hold = on; x.el.classList.toggle("room", on); x.el.style.height = on ? x.hh + "px" : ""; if (!on) backX(x.el);
+  }
   function lay(y) {
     var k = rowKey(), at = F.y0 || 0, m = onDays(), q = [];
-    function above(x) { return ROOM && x.hk === k && at + x.hh < y; }
+    function above(x) { return x.hk === k && at + x.hh < y; }
     D.types.forEach(function (t, i) {
       var x = F.S[t[0]]; if (i >= 3 && at > y + window.innerHeight) { x.el.hidden = true; return; } F.n = i + 1; x.el._near = true;
       if (above(x)) { x.el.hidden = false; hold(x, true); q.unshift(t); } else { hold(x, false); fillSec(t, m); }
@@ -851,7 +851,7 @@ window.CTUI = function (A) {
   }
   function again1() { // back on the same page. It draws the rows down to your height first (reach), the others follow
     if (!G.el) return; came(); if (ST.type === "all" && F.out.firstChild === F.all) { F.q = lay(S.restoreY || 0); bites(); } draw(); }
-  /* the page was just opened at a height: the rows at the top are folded or open from the first picture on. first: never opened before */
+  /* the page was just opened at a height: the rows at the top are folded or open from the first picture on. first: after an update */
   function stood(first) {
     if (!onPage()) return; backX(G.el); var y = window.scrollY, p = y - pinY(), thin = p >= 30 && (first || !!F.thin); F.sy = y; F.go = 0; F.pin = p > -4; F.panel.classList.toggle("pin", F.pin);
     if (!!F.thin !== thin) { F.panel.classList.add("still"); slim(thin); void F.panel.offsetWidth; F.panel.classList.remove("still"); }

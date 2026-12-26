@@ -3242,7 +3242,7 @@ html.cz .ct-gt .ct-m { display: flex; align-items: center; gap: 7px; margin: 8px
 
 /* rows of places */
 html.cz .ct-sec { min-width: 0; margin: 0 -16px; padding: 0 16px; }
-html.cz .ct-in > .ct-sec { contain: layout paint style; } /* a change in one row never makes the others work again */
+html.cz .ct-sec.room > * { display: none; } html.cz .ct-in > .ct-sec { contain: layout paint style; } /* a change in one row never makes the others work again */
 html.cz .ct-sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 0 12px; }
 html.cz .ct-sh h2, html.cz .ct-chk h2, html.cz .ct-ideas h2, html.cz .ct-dh h2, html.cz .ct-empty h2 { margin: 0; font: 700 21px/1.2 var(--font); letter-spacing: -.018em; color: var(--ink); }
 html.cz .ct-all { flex: none; border: 0; background: none; padding: 6px 0 6px 10px; color: var(--acc); font: 500 15px/1 var(--font); }
@@ -3640,7 +3640,7 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 @media (prefers-reduced-motion: reduce) { html.cz .td-rain { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { html.cz .td-chip, html.cz .td-date { background: #1A2130; } html.cz .td-gt { background: var(--card); } }
 </style>
-<link rel="preload" href="app.js?v=a68ca74229" as="script">
+<link rel="preload" href="app.js?v=ec7f8d1aa4" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><div class="op" aria-hidden="true"><div class="op-w"><div class="op-g"></div></div>
@@ -3658,12 +3658,12 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=a68ca74229"></script>
-<script src="map.js?v=a68ca74229"></script>
-<script src="ct-data.js?v=a68ca74229"></script>
-<script src="ct.js?v=a68ca74229"></script>
-<script src="ct-ui.js?v=a68ca74229"></script>
-<script src="td.js?v=a68ca74229"></script>
-<script src="shell.js?v=a68ca74229"></script>
+<script src="wrapped.js?v=ec7f8d1aa4"></script>
+<script src="map.js?v=ec7f8d1aa4"></script>
+<script src="ct-data.js?v=ec7f8d1aa4"></script>
+<script src="ct.js?v=ec7f8d1aa4"></script>
+<script src="ct-ui.js?v=ec7f8d1aa4"></script>
+<script src="td.js?v=ec7f8d1aa4"></script>
+<script src="shell.js?v=ec7f8d1aa4"></script>
 </body>
 </html>
