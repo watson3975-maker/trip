@@ -2092,7 +2092,8 @@ html.booting, html.booting body { background: var(--op-mid); }
 .op, .op-w, .op-g, .op-s, .op-p { position: absolute; }
 .op { inset: 0; }
 .op-w { left: 50%; top: 50%; width: 142vmax; height: 142vmax; margin: -71vmax 0 0 -71vmax; overflow: hidden; will-change: transform; }
-.op-g { left: calc(71vmax - 50vw); top: calc(71vmax - 50vh); width: 100vw; height: 100vh; background: var(--op-g); will-change: transform; }
+/* 12px past every edge of the screen: turned layers have soft edges, and those must never show at the border */
+.op-g { left: calc(71vmax - 50vw - 12px); top: calc(71vmax - 50vh - 12px); width: calc(100vw + 24px); height: calc(100vh + 24px); background: var(--op-g); will-change: transform; }
 .op-s { left: 50%; top: 50%; width: 56.8434vmax; height: 56.8434vmax; max-width: none; max-height: none; margin: -28.4217vmax 0 0 -28.4217vmax; opacity: 0;
   transform: translate3d(-2.6084vmax, 4.0849vmax, 0) rotate(42deg); will-change: transform, opacity; }
 .op-s.a { opacity: 1; }
@@ -3637,7 +3638,7 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 @media (prefers-reduced-motion: reduce) { html.cz .td-rain { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { html.cz .td-chip, html.cz .td-date { background: #1A2130; } html.cz .td-gt { background: var(--card); } }
 </style>
-<link rel="preload" href="app.js?v=07de72d156" as="script">
+<link rel="preload" href="app.js?v=3a189af168" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><div class="op" aria-hidden="true"><div class="op-w"><div class="op-g"></div></div>
@@ -3655,12 +3656,12 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=07de72d156"></script>
-<script src="map.js?v=07de72d156"></script>
-<script src="ct-data.js?v=07de72d156"></script>
-<script src="ct.js?v=07de72d156"></script>
-<script src="ct-ui.js?v=07de72d156"></script>
-<script src="td.js?v=07de72d156"></script>
-<script src="shell.js?v=07de72d156"></script>
+<script src="wrapped.js?v=3a189af168"></script>
+<script src="map.js?v=3a189af168"></script>
+<script src="ct-data.js?v=3a189af168"></script>
+<script src="ct.js?v=3a189af168"></script>
+<script src="ct-ui.js?v=3a189af168"></script>
+<script src="td.js?v=3a189af168"></script>
+<script src="shell.js?v=3a189af168"></script>
 </body>
 </html>
