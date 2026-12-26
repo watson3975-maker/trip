@@ -354,12 +354,16 @@ window.CTUI = function (A) {
   function setType(id) {
     if (ST.type === id) { toTop(true); return; }
     var l = ["all"].concat(D.types.map(function (t) { return t[0]; })), dir = l.indexOf(id) > l.indexOf(ST.type) ? 1 : -1;
-    ST.type = id; if (id !== "all" && !listOf(id).length) ST.feel = "all"; MSG = null; buzz(); draw(); toTop();
-    anim(F.out, { opacity: 0, transform: "translate3d(" + dir * 30 + "px,0,0)" }, 340, EASE);
+    ST.type = id; if (id !== "all" && !listOf(id).length) ST.feel = "all"; MSG = null; buzz(); same();
+    anim(F.out, { opacity: .2, transform: "translate3d(" + dir * 30 + "px,0,0)" }, 340, EASE);
   }
-  function setFeel(v) { if ((ST.feel || "all") === v) return; ST.feel = v; draw(); toTop(); anim(F.out, { opacity: .1, transform: "none" }, 260, "ease"); }
-  /* the results always start right under the two rows, however far down you were */
-  function pinY() { return F.out.getBoundingClientRect().top + window.scrollY - F.panel.offsetHeight - 16 - topH() - 4; }
+  function setFeel(v) { if ((ST.feel || "all") === v) return; ST.feel = v; same(); anim(F.out, { opacity: .3, transform: "none" }, 260, "ease"); }
+  /* a short list keeps empty room under it, so the two rows can stay at the top. The page rests where its last places are still in view */
+  function lowest() { if (!onPage()) return Infinity; var y = window.scrollY, o = F.out.getBoundingClientRect(); return Math.max(pinY() + 3, F.out.firstChild.getBoundingClientRect().bottom + y + document.body.offsetHeight - (o.bottom + y) - window.innerHeight); }
+  /* another type or filter shows at the height you are at, with the two rows as they are (2.64, Dec 26 2026, Bob: "i want it to stay at the
+     scrolled down level i was at"). Only a tap on the type that is already open goes up to where the places start */
+  function same() { A.stay(draw, { end: lowest }); F.sy = window.scrollY; F.go = 0; if (MSG) MSG.y = null; }
+  function pinY() { return F.out.getBoundingClientRect().top + window.scrollY - F.panel.offsetHeight - 16 - (G.th || topH()) - 4; } // the top bar as measured once: while a list changes it can be out of place
   function toTop(soft) { var y = Math.max(0, pinY()); if (window.scrollY > y) window.scrollTo({ top: y, behavior: soft && !CALM ? "smooth" : "auto" }); slim(false); }
   function slim(on) { if (F.thin !== on) { F.thin = on; F.panel.classList.toggle("slim", on); } }
   function topH() { var t = A.$("#top"); return t ? Math.max(0, t.getBoundingClientRect().bottom) : 0; }
@@ -367,6 +371,7 @@ window.CTUI = function (A) {
   function onScroll() {
     if (!F || !F.panel.isConnected) return; var y = window.scrollY, p = y - pinY(), d = y - (F.sy || 0); F.sy = y;
     var pin = p > -4; if (pin !== F.pin) { F.pin = pin; F.panel.classList.toggle("pin", pin); }
+    if (!d) return; // the page stands where another type or page put it: the rows stay as they are until you scroll
     F.go = d > 0 === F.go > 0 ? (F.go || 0) + d : d;
     if (MSG && Math.abs(y - (MSG.y == null ? (MSG.y = y) : MSG.y)) > 260) { MSG = null; tray(); } // you moved on
     if (p < 30) slim(false); else if (F.go > 20) slim(true); else if (F.go < -30) slim(false);
@@ -425,25 +430,45 @@ window.CTUI = function (A) {
     if (F) return F;
     F = { bar: typeBar(), feel: feelBar(), out: h("div", { class: "ct-out" }), all: h("div", { class: "ct-in" }), one: h("div", { class: "ct-in ct-one" }), S: {}, n: 3, q: [] };
     F.panel = h("div", { class: "ct-panel" }, h("i", { class: "ct-pane-g", "aria-hidden": "true" }), F.bar, F.feel);
-    F.rail = h("section", { class: "ct-sec", hidden: true });
+    F.rail = h("section", { class: "ct-sec", hidden: true }); F.rl = { el: F.rail };
     D.types.forEach(function (t, i) {
       var x = F.S[t[0]] = { n: h("button", { type: "button", class: "ct-all", onclick: function () { setType(t[0]); } }), rail: h("div", { class: "ct-rail" }) };
       x.el = h("section", { class: "ct-sec", hidden: true }, h("div", { class: "ct-sh" }, h("h2", null, t[1]), x.n), x.rail); F.all.appendChild(x.el); if (i === 2) F.all.appendChild(F.rail);
     });
-    if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target._near = e.isIntersecting; }); }, { rootMargin: "500px 0px" }); D.types.forEach(function (t) { io.observe(F.S[t[0]].el); }); }
+    if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target._near = e.isIntersecting || e.boundingClientRect.top < 0; }); }, { rootMargin: "500px 0px" }); D.types.forEach(function (t) { io.observe(F.S[t[0]].el); }); }
     F.empty = h("p", { class: "ct-none", hidden: true }, "Nothing here with this filter."); F.all.appendChild(F.empty);
     F.all.appendChild(h("p", { class: "gf" }, "Hours checked on " + D.checked + ". Prices are rounded and can change."));
     F.oneH = h("h2"); F.oneN = h("span", { class: "ct-n" }); F.big = h("div", { class: "ct-big" }); F.none = h("p", { class: "ct-none" }, "Nothing here with this filter.");
     A.put(F.one, [h("div", { class: "ct-sh" }, F.oneH, F.oneN), F.big, F.none]);
     return F;
   }
-  function fillSec(t, m) { var x = F.S[t[0]], l = listOf(t[0]); x.el.hidden = !l.length; x.n.textContent = "All " + l.length; arrange(x.rail, l.map(function (p) { var e = card(p, "card"); e._up(m); return e; })); }
+  function fillSec(t, m) { var x = F.S[t[0]], l = listOf(t[0]); hold(x, false); x.el.hidden = !l.length; x.n.textContent = "All " + l.length; arrange(x.rail, l.map(function (p) { var e = card(p, "card"); e._up(m); return e; })); }
   function later(fn) { if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 400 }); else setTimeout(fn, 24); }
-  /* the rows you see are drawn at once, the ones further down follow one by one while nothing else happens, so no tap waits for them */
-  function cut() { F.n = 3; D.types.forEach(function (t, i) { var e = F.S[t[0]].el; if (i >= 3) e.hidden = true; else e._near = true; }); }
+  /* the rows you see are drawn at once, the others follow one by one while nothing else happens, so no tap waits for them.
+     y: the height you stand at. The rows above it only take their room first (their heights are kept from last time), so nothing moves when they follow */
+  var ROOM = !!(window.CSS && CSS.supports && CSS.supports("content-visibility", "hidden"));
+  function rowKey() { return [ST.feel || "", ST.to || "", V, isoNow(), window.innerWidth].join("|"); }
+  function rows() { return D.types.map(function (t) { return F.S[t[0]]; }).concat(F.rl); }
+  function sizes() { // before the rows go off the screen: how high is each?
+    if (!F || !F.all.isConnected) return; F.y0 = F.all.getBoundingClientRect().top + window.scrollY; var k = F.key; // what they were drawn for
+    rows().forEach(function (x) { if (!x.el.hidden && !x.hold) { x.hh = x.el.getBoundingClientRect().height; x.hk = k; } });
+  }
+  function hold(x, on) { if (!!x.hold === on) return; x.hold = on; x.el.style.contentVisibility = on ? "hidden" : ""; x.el.style.containIntrinsicHeight = on ? x.hh + "px" : ""; }
+  function lay(y) {
+    var k = rowKey(), at = F.y0 || 0, m = onDays(), q = [];
+    function above(x) { return ROOM && x.hk === k && at + x.hh < y; }
+    D.types.forEach(function (t, i) {
+      var x = F.S[t[0]]; if (i >= 3 && at > y + window.innerHeight) { x.el.hidden = true; return; } F.n = i + 1; x.el._near = true;
+      if (above(x)) { x.el.hidden = false; hold(x, true); q.unshift(t); } else { hold(x, false); fillSec(t, m); }
+      if (!x.el.hidden) at += (x.hk === k ? x.hh : 335) + 18;
+      if (i === 2) { railRoom(); if (!F.rail.hidden) { if (above(F.rl)) { hold(F.rl, true); q.unshift(null); } else hold(F.rl, false); at += 357; } }
+    });
+    return q;
+  }
   function bites() {
     later(readyRail); if (F.busy) return; F.busy = true;
     later(function more() {
+      if (F.q[0] === null) { F.q.shift(); hold(F.rl, false); later(more); return; }
       var t = F.q.shift() || D.types[F.n]; if (!t || ST.type !== "all" && F.out.firstChild !== F.all) { F.busy = false; return; }
       if (t === D.types[F.n]) F.n++; fillSec(t, onDays()); later(more);
     });
@@ -452,20 +477,33 @@ window.CTUI = function (A) {
   function readyRail() {
     if (!onPage()) return; var off = (ST.feel || "all") !== "all" || !!ST.to, k = off ? "" : V + "|" + isoNow() + (WX ? WX.at : 0); if (F.rk === k) return; F.rk = k;
     if (off) { F.rail.hidden = true; return; }
-    var l = freeDays(); F.rail.hidden = !l.length; if (!l.length) return;
+    var l = freeDays(); F.rail.hidden = F.noRail = !l.length; if (!l.length) return;
     var x = daysRail(l, null, "hero", " low"), old = F.rail.querySelector(".ct-pager"); if (old && arrange(old, Array.prototype.slice.call(x.children)) === false) return; if (old) return;
     F.rail.replaceChildren(); A.put(F.rail, [h("div", { class: "ct-sh" }, h("h2", null, "Or a whole day, ready made")), x]);
+  }
+  /* their row takes its place at once, and the days come into it: nothing below it moves later */
+  function railRoom() {
+    F.rail.hidden = (ST.feel || "all") !== "all" || !!ST.to || !!F.noRail;
+    if (!F.rail.firstChild) A.put(F.rail, [h("div", { class: "ct-sh" }, h("h2", null, "Or a whole day, ready made")), daysRail([], null, "hero", " low")]);
+  }
+  /* all the rows down to the height you stand at, so the page is long enough for it. The ones further down still follow one by one */
+  function reach(y) {
+    if (!F || ST.type !== "all" || F.out.firstChild !== F.all || !F.all.isConnected) return; var m = onDays(), l = D.types.length;
+    for (var miss; F.n < l && (miss = y + window.innerHeight + 60 - window.scrollY - F.all.getBoundingClientRect().bottom) > 0;) for (var k = Math.ceil(miss / 340); k > 0 && F.n < l; k--) fillSec(D.types[F.n++], m);
   }
   function explore() {
     findEl(); var m = onDays();
     F.bar._up(ST.type); F.feel._up(ST.feel || "all");
     if (ST.type === "all") {
-      if (F.out.firstChild !== F.all) cut();
-      if (F.out.firstChild !== F.all) F.out.replaceChildren(F.all);
-      F.q = []; D.types.forEach(function (t, i) { if (i < F.n) { if (F.S[t[0]].el._near !== false) fillSec(t, m); else F.q.push(t); } }); bites();
+      if (F.out.firstChild !== F.all) { F.q = lay(window.scrollY); F.out.replaceChildren(F.all); }
+      else {
+        F.q = []; var k1 = rowKey(); D.types.forEach(function (t, i) { var x = F.S[t[0]]; if (i < F.n) { if (x.hold ? x.hk !== k1 : x.el._near !== false) fillSec(t, m); else F.q.push(t); } }); if (F.rl.hold) F.q.unshift(null); railRoom();
+        if (F.all.isConnected) for (var j = 0; j < F.q.length; j++) { var t1 = F.q[j]; if (!t1 || F.S[t1[0]].hold) continue; if (F.S[t1[0]].el.getBoundingClientRect().top > window.innerHeight + 60) break; fillSec(t1, m); F.q.splice(j--, 1); } // a filter can bring rows up from far below
+      }
+      F.key = rowKey(); if (F.all.isConnected) reach(window.scrollY); bites();
       F.empty.hidden = D.types.some(function (t) { return listOf(t[0]).length; });
     } else {
-      if (F.out.firstChild !== F.one) F.out.replaceChildren(F.one);
+      if (F.out.firstChild !== F.one) { sizes(); F.out.replaceChildren(F.one); }
       var k = listOf(ST.type), ty = CT.types[ST.type]; F.oneH.textContent = ty.n; F.oneN.textContent = String(k.length); F.none.hidden = !!k.length;
       arrange(F.big, k.map(function (p) { var e = card(p, "big"); e._up(m); return e; }));
     }
@@ -794,7 +832,7 @@ window.CTUI = function (A) {
     G.head = A.large("What do you feel like?", " ", [h("button", { type: "button", class: "nb cz-whole", "aria-label": "My days", onclick: function () { A.go("days"); } }, ic("calendar"))]); G.sub = G.head.querySelector("p"); findEl();
     G.tray = h("div", { class: "ct-tray", tabindex: "0", onclick: function () { if (G.tray._fn) G.tray._fn(); }, onkeydown: function (e) { if (e.target === G.tray && G.tray._fn && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); G.tray._fn(); } } });
     // the two rows stand right under the top bar, whatever the phone's notch needs
-    function top() { document.documentElement.style.setProperty("--toph", topH().toFixed(0) + "px"); }
+    function top() { G.th = topH(); document.documentElement.style.setProperty("--toph", G.th.toFixed(0) + "px"); }
     requestAnimationFrame(top); setTimeout(top, 1500); window.addEventListener("resize", top, { passive: true }); window.addEventListener("scroll", onScroll, { passive: true });
     G.el = h("div", { class: "ct-page ct-choose" }, G.head, F.panel, F.out, G.tray); keepX(G.el);
   }
@@ -804,15 +842,20 @@ window.CTUI = function (A) {
     explore(); tray(); A.tag();
   }
   function came() { // coming to the page: only "Add a place" on a day keeps that day in mind
-    if (ST.keep) ST.keep = 0; else ST.to = null; MSG = null; if (F) { F.sy = 0; F.go = 0; slim(false); }
+    if (ST.keep) ST.keep = 0; else ST.to = null; MSG = null;
   }
   function view() {
     weather(); pull(); setTimeout(savePics, 4000); if (!G.el) make();
-    var fresh = !G.el.isConnected; if (fresh) { came(); if (ST.type === "all" && F.out.firstChild === F.all) cut(); requestAnimationFrame(function () { backX(G.el); onScroll(); }); }
+    var fresh = !G.el.isConnected; if (fresh) { came(); if (ST.type === "all" && F.out.firstChild === F.all) F.q = lay(S.restoreY || 0); requestAnimationFrame(function () { backX(G.el); onScroll(); }); }
     draw(); if (fresh) { bites(); F.bar._up(ST.type); F.feel._up(ST.feel || "all"); } setTimeout(warm, 1800); return [G.el];
   }
-  function again1(y) { // back on the same page at the same height. It never draws all rows before you see the first
-    if (!G.el) return; came(); if (y < 500 && ST.type === "all" && F.out.firstChild === F.all) { cut(); bites(); } backX(G.el); draw(); requestAnimationFrame(onScroll); }
+  function again1() { // back on the same page. It draws the rows down to your height first (reach), the others follow
+    if (!G.el) return; came(); if (ST.type === "all" && F.out.firstChild === F.all) { F.q = lay(S.restoreY || 0); bites(); } draw(); }
+  /* the page was just opened at a height: the rows at the top are folded or open from the first picture on. first: never opened before */
+  function stood(first) {
+    if (!onPage()) return; backX(G.el); var y = window.scrollY, p = y - pinY(), thin = p >= 30 && (first || !!F.thin); F.sy = y; F.go = 0; F.pin = p > -4; F.panel.classList.toggle("pin", F.pin);
+    if (!!F.thin !== thin) { F.panel.classList.add("still"); slim(thin); void F.panel.offsetWidth; F.panel.classList.remove("still"); }
+  }
 
   /* My days */
   function dayCard(iso) {
@@ -856,7 +899,7 @@ window.CTUI = function (A) {
     if (day && dir && O.el.isConnected) { anim(O.pane, { opacity: 0, transform: "translate3d(" + dir * 34 + "px,0,0)" }, 360, EASE); anim(O.head.firstChild, { opacity: 0, transform: "translate3d(" + dir * 16 + "px,0,0)" }, 360, EASE); }
     A.tag();
   }
-  function step(n) { return h("button", { type: "button", class: "nb cz-whole", "aria-label": n > 0 ? "Next day" : "Day before", onclick: function () { var l = days(), x = l[l.indexOf(O.iso) + n]; if (x) { S.planDay = x; buzz(); dayDraw(x, n); window.scrollTo(0, 0); } } }, ic(n > 0 ? "right" : "left")); }
+  function step(n) { return h("button", { type: "button", class: "nb cz-whole", "aria-label": n > 0 ? "Next day" : "Day before", onclick: function () { var l = days(), x = l[l.indexOf(O.iso) + n]; if (x) { S.planDay = x; buzz(); A.stay(function () { dayDraw(x, n); }, { bar: true }); } } }, ic(n > 0 ? "right" : "left")); }
   function dayView(iso) {
     weather(); pull();
     if (!O.el) {
@@ -893,7 +936,7 @@ window.CTUI = function (A) {
   return {
     view: view, daysView: daysView, dayView: dayView, sheet: function () { return S.sheet.th ? themeSheet() : S.sheet.mv ? moveSheet() : placeSheet(); }, active: active, planDays: planDays, open: open, pull: pull,
     covers: covers, days: function () { return active() ? days() : []; }, now: function () { var s = stay(); return s && isoNow() >= s.from && isoNow() <= s.to ? curDay() : null; }, first: curDay,
-    on: function () { return at(O); }, again: again1, pane: function () { return O.pane; }, choosing: function () { return !!ST.keep; },
+    on: function () { return at(O); }, again: again1, left: sizes, reach: reach, stood: stood, end: lowest, pane: function () { return O.pane; }, choosing: function () { return !!ST.keep; },
     tag: function () { return S.view === "day" ? (O.iso ? WX3[A.pd(O.iso).getDay()] + " " + A.fds(O.iso) : "") : S.view === "days" ? "My days" : "Cape Town"; },
     sig: function (v) { return v === "plan" ? ST.type + (ST.feel || "") + (ST.to || "") : ""; },
     go: function (iso, dir) { S.planDay = iso; dayDraw(iso, dir); },

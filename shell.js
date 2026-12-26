@@ -479,7 +479,7 @@
     (function wait() {
       var v = document.getElementById("view"), ready = root.hasAttribute("data-ready");
       if (!ready && !(v && v.children.length) && Date.now() - t0 < 4000) { requestAnimationFrame(wait); return; }
-      requestAnimationFrame(function () { if (y) window.scrollTo(0, y); root.classList.remove("quiet"); });
+      requestAnimationFrame(function () { if (y) (window.__stand || function (t) { window.scrollTo(0, t); })(y); root.classList.remove("quiet"); });
     })();
   }
   /* which version is running, small in the top left: the web version, and the iPhone build where the app tells it */

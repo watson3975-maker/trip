@@ -79,6 +79,7 @@ img { max-width: 100%; }
 
 /* ---------- shell ---------- */
 .shell { min-height: 100vh; }
+.floor { position: absolute; left: 0; top: 0; width: 1px; height: 0; pointer-events: none; visibility: hidden; } /* keeps the page long enough while a list is drawn again (stay in app.js) */
 .side { display: none; }
 .top { position: sticky; top: 0; z-index: 6; padding-top: env(safe-area-inset-top, 0px); background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(20px); backdrop-filter: saturate(1.8) blur(20px); }
 .top-in { height: 48px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 max(10px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
@@ -3190,7 +3191,7 @@ html.cz .ct-panel.pin { z-index: 7; } /* pinned: over the soft edge of the top b
 html.cz .ct-pane-g { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 29px; background: var(--gl-bar); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--gl-rim); pointer-events: auto; transition: bottom .38s var(--cz-ease); }
 html.cz .ct-panel .ct-feel { transition: opacity .2s ease, transform .38s var(--cz-ease); }
 html.cz .ct-panel.slim .ct-pane-g { bottom: 44px; } html.cz .ct-panel.slim .ct-feel { opacity: 0; transform: translate3d(0, -20px, 0); pointer-events: none; }
-html.cz .ct-panel.slim .ct-feel * { pointer-events: none; }
+html.cz .ct-panel.slim .ct-feel * { pointer-events: none; } html.cz .ct-panel.still, html.cz .ct-panel.still * { transition: none !important; }
 html.cz .ct-one > .ct-sh { margin-bottom: -5px; } html.cz .ct-out { min-height: calc(100vh - var(--toph, 56px) - 128px); }
 
 /* a row you press and slide, with a drop in the colour of the type */
@@ -3229,6 +3230,7 @@ html.cz[data-theme="dark"] .ct-feel .ct-lens { background: linear-gradient(180de
 
 html.cz .ct-pager { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; margin: 0 -16px -14px; padding: 0 16px 28px; }
 html.cz .ct-hc { flex: none; position: relative; width: min(86%, 380px); height: 330px; border-radius: 32px; overflow: hidden; scroll-snap-align: start; cursor: pointer; box-shadow: 0 0 0 .5px rgba(20, 26, 40, .08), 0 22px 30px -22px rgba(20, 26, 40, .5); transition: transform .4s var(--snap); }
+html.cz .ct-pager.low { min-height: 296px; } /* room for the days before they are there */
 html.cz .ct-pager.low .ct-hc { height: 268px; width: min(76%, 340px); }
 html.cz .ct-hc:active { transform: scale(.975); transition-duration: .14s; }
 html.cz .ct-hc > .ct-ph { position: absolute; inset: 0; }
@@ -3638,7 +3640,7 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 @media (prefers-reduced-motion: reduce) { html.cz .td-rain { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { html.cz .td-chip, html.cz .td-date { background: #1A2130; } html.cz .td-gt { background: var(--card); } }
 </style>
-<link rel="preload" href="app.js?v=3a189af168" as="script">
+<link rel="preload" href="app.js?v=a68ca74229" as="script">
 </head>
 <body>
 <div id="boot" class="boot"><div class="op" aria-hidden="true"><div class="op-w"><div class="op-g"></div></div>
@@ -3656,12 +3658,12 @@ html.cz[data-theme="dark"] .td-dim { background: linear-gradient(180deg, rgba(4,
 <dialog id="pal" class="pal" aria-label="Search"></dialog>
 <div id="menu" class="menu" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="wrapped.js?v=3a189af168"></script>
-<script src="map.js?v=3a189af168"></script>
-<script src="ct-data.js?v=3a189af168"></script>
-<script src="ct.js?v=3a189af168"></script>
-<script src="ct-ui.js?v=3a189af168"></script>
-<script src="td.js?v=3a189af168"></script>
-<script src="shell.js?v=3a189af168"></script>
+<script src="wrapped.js?v=a68ca74229"></script>
+<script src="map.js?v=a68ca74229"></script>
+<script src="ct-data.js?v=a68ca74229"></script>
+<script src="ct.js?v=a68ca74229"></script>
+<script src="ct-ui.js?v=a68ca74229"></script>
+<script src="td.js?v=a68ca74229"></script>
+<script src="shell.js?v=a68ca74229"></script>
 </body>
 </html>

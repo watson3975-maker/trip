@@ -826,7 +826,7 @@
       h("div", { class: "progress" }, h("i", { style: "width:" + (done / (all.length || 1) * 100) + "%" }))];
     var mode = S.packMode === "bag" ? "bag" : "type";
     var seg = h("div", { class: "pk-seg", role: "group", "aria-label": "Sort the list" }, [["type", "By type"], ["bag", "By bag"]].map(function (m) {
-      return h("button", { type: "button", "aria-pressed": String(mode === m[0]), onclick: function () { S.packMode = m[0]; paint(true); } }, m[1]);
+      return h("button", { type: "button", "aria-pressed": String(mode === m[0]), onclick: function () { S.packMode = m[0]; stay(function () { paint(true); }, { bar: true }); } }, m[1]);
     }));
     out.push(seg);
     var cols = [[], []];
@@ -1215,12 +1215,10 @@
     var P = S.planIdx; if (!P) return false;
     var j = P.i + step; if (j < 0 || j >= P.days.length) return false;
     // the new day opens at the same height you were at (Dec 14 2026, Bob), or at its bottom if it is shorter
-    var y = window.scrollY, iso = P.days[j].date;
-    if (CTU && CTU.on()) { var pn = CTU.pane(); pn.style.transition = "none"; pn.style.transform = pn.style.opacity = ""; if (CTU.covers(iso)) { CTU.go(iso, step); window.scrollTo(0, 0); return true; } }
+    var iso = P.days[j].date;
+    if (CTU && CTU.on()) { var pn = CTU.pane(); pn.style.transition = "none"; pn.style.transform = pn.style.opacity = ""; if (CTU.covers(iso)) { stay(function () { CTU.go(iso, step); }); return true; } }
     S.planDay = iso; S.navDir = step > 0 ? "next" : "prev";
-    paint(true); enterClass($("#view"));
-    var back = function () { var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); window.scrollTo(0, Math.min(y, max)); };
-    back(); requestAnimationFrame(back); setTimeout(back, 60);
+    stay(function () { paint(true); }); enterClass($("#view"));
     stripCenter();
     pillSync();
     return true;
@@ -1233,7 +1231,7 @@
     var pick0 = planPick(), d = days.filter(function (x) { return x.date === pick0.date; })[0], idx = days.indexOf(d), city = d.city, cities = [];
     days.forEach(function (x) { if (cities.indexOf(x.city) < 0) cities.push(x.city); });
     var tIso = toIso(today()), dseg = whereOn(d.date), dch = (dseg && dseg.ch !== "air" ? dseg.ch : (activeChapter() || {}).id) || "air";
-    function pick(iso) { S.planDay = iso; paint(true); var v = $("#view"); if (v && v.scrollIntoView) window.scrollTo({ top: 0, behavior: "smooth" }); }
+    function pick(iso) { S.planDay = iso; stay(function () { paint(true); }); }
     var chips = h("div", { class: "pl-chips", role: "group", "aria-label": "City", "data-ch": dch }, cities.map(function (c) {
       return h("button", { type: "button", "aria-pressed": String(c === city), onclick: function () { if (c !== city) pick(days.filter(function (x) { return x.city === c; })[0].date); } }, c);
     }));
@@ -2679,7 +2677,7 @@
     var mb = $("#money-body"); if (!mb) { paint(true); return; }
     if (!dir) dir = m === "budget" ? "next" : "prev";
     var hd = $(".lt p", $("#view")); if (hd) hd.textContent = m === "budget" ? "Every amount is my share in A$" : spAll().length ? plural(spAll().filter(function (e) { return e.kind === "exp"; }).length, "shared expense", "shared expenses") + " with " + OTHER : "Shared costs with " + OTHER;
-    mb.replaceChildren(); put(mb, moneyBody()); mb.setAttribute("data-mode", m);
+    stay(function () { mb.replaceChildren(); put(mb, moneyBody()); mb.setAttribute("data-mode", m); }, { bar: true });
     if (!CALM) { mb.classList.remove("swap-next", "swap-prev"); void mb.offsetWidth; mb.classList.add("swap-" + dir); }
   }
   function splitBody() {
@@ -4366,7 +4364,7 @@
     if (g.view === "money" && g.anchor) { var mt = MONEY_BUDGET.indexOf(g.anchor) >= 0 ? "budget" : "split"; if (S.mTab !== mt) { S.mTab = mt; remember(); if (S.view === "money") paint(true); } }
     if (g.view === "wallet") { S.query = ""; S.filter = WFILTERS.some(function (f) { return f[0] === g.anchor; }) ? g.anchor : "all"; }
     if (S.sheet) closeSheet();
-    if (S.view !== g.view) { pendingAnchor = g.anchor || null; location.hash = g.view; }
+    if (S.view !== g.view) { pendingAnchor = g.anchor || null; S.viaLink = true; location.hash = g.view; }
     else { route(); if (g.anchor) setTimeout(function () { flashAnchor(g.anchor); }, 30); }
   }
   function flashAnchor(a) {
@@ -4946,6 +4944,41 @@
      drawing it again. Any other redraw (a change to the data or the screen) drops them, and they're drawn fresh. */
   var VC = {}, GEN = 0;
   function inPlan(v) { return ["plan", "days", "day"].indexOf(v || S.view) >= 0; } // Plan, My days and one day belong together
+  /* ---------- the page stays at the height you are at (2.64, Dec 26 2026). Bob: "i want it to stay at the scrolled down level i was at, when it
+     opens the new page, i want that across the app always, or else it seems laggy" ----------
+     stay() draws something new without moving the page. The floor, an empty strip behind the page, keeps the page long enough meanwhile, so
+     the phone never cuts the height short while a list is taken out and drawn again. A new list that ends higher up rests at its end.
+     bar: the bar you just pressed scrolls with the page, so it keeps its place even over a short list (the floor stays until you scroll up).
+     quiet: a redraw you didn't ask for. It never touches a scroll that is still rolling. y: another height than the one you are at.
+     end: where this page wants to rest at the lowest, when it keeps empty room under a short list. */
+  var FLOOR = { el: null, px: 0, on: false }, PY = {}; // PY: the height you left each page at, until the app starts again
+  function pageEnd() { return document.body.offsetHeight; }
+  function floorAt(px) {
+    if (!FLOOR.el) {
+      if (!px) return;
+      document.body.appendChild(FLOOR.el = h("i", { class: "floor", "aria-hidden": "true" }));
+      window.addEventListener("scroll", function () { if (FLOOR.px && !FLOOR.on && window.scrollY + window.innerHeight <= pageEnd()) floorAt(0); }, { passive: true });
+    }
+    if (FLOOR.px !== px) { FLOOR.px = px; FLOOR.el.style.height = px + "px"; }
+  }
+  function stay(draw, o) {
+    if (FLOOR.on) { draw(); return; } // part of a bigger change that already holds the page
+    o = o || {}; var y = Math.max(0, o.y == null ? window.scrollY : o.y), vh = window.innerHeight, held = FLOOR.px > 0, end, to;
+    if (!o.quiet && DL.stop) DL.stop();
+    FLOOR.on = true; floorAt(y + vh);
+    try { draw(); } finally { FLOOR.on = false; }
+    end = Math.max(0, pageEnd() - vh); if (o.end) end = Math.min(end, Math.max(0, o.end())); to = y <= end || (o.bar || o.quiet && held) && y - end < vh * .4 ? y : end;
+    if (!o.quiet || to !== y) window.scrollTo(0, to);
+    floorAt(to > end ? to + vh : 0);
+  }
+  function pageKey(v) { return v === "day" ? "day " + S.dayOpen : v; }
+  function dayAsked() { return S.planDay || (CTU && CTU.active() ? CTU.first() : null); } // which day the page of one day is about
+  /* where a page opens: one you have been on, where you left it. A menu page you come to for the first time, at the height you are at.
+     A page that a row or a button leads to, and a link to a certain spot, at the top */
+  function openAt(v, menu) {
+    if (pendingAnchor || v === "plan" && CTU && CTU.choosing()) return 0;
+    var y = PY[pageKey(v)]; return y != null ? y : menu && NAVIDS.indexOf(v) >= 0 ? window.scrollY : 0;
+  }
   function vsig(v) { return [GEN, S.tripMode, S.filter, S.query, S.spCat, S.spAll, S.showDone, S.packMode, v === "day" ? S.dayOpen : "", S.mTab, S.planPast, S.calPast, S.mapPast, S.planMode, S.ckMode, S.wMode, toIso(today()), CTU ? CTU.stamp() + CTU.sig(v) : ""].join("|"); }
   function paint(force, viaRoute) {
     if (S.opening) return;
@@ -4955,27 +4988,26 @@
       S.dirty = false;
       var was = view.getAttribute("data-view");
       if (!viaRoute) { GEN++; VC = {}; }
-      else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(was), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes), y: window.scrollY };
-      if (S.view === "day") S.dayOpen = S.planDay || (CTU && CTU.active() ? CTU.first() : null); // which day the page is about
+      else if (was && was !== S.view && view.hasChildNodes()) VC[was] = { sig: vsig(was), at: Date.now(), nodes: Array.prototype.slice.call(view.childNodes) };
+      if (S.view === "day") S.dayOpen = dayAsked();
       var c = viaRoute && VC[S.view];
-      S.restoreY = null;
       if (c && c.sig === vsig(S.view) && Date.now() - c.at < (S.view === "today" ? 60000 : 180000)) {
         delete VC[S.view];
         view.replaceChildren.apply(view, c.nodes);
         view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
-        S.restoreY = c.y; if (CTU && S.view === "plan") CTU.again(c.y || 0);
-      } else {
-        var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
-        var same = was === S.view, kids = inPlan() ? VIEWFN[S.view]() : null;
-        if (c && S.view === "plan" && CTU && !S.ct.to && Date.now() - c.at < 900000) S.restoreY = c.y; // you added or moved something meanwhile: the places still stand where you left them
-        if (!(kids && same && kids.length === 1 && view.childNodes.length === 1 && view.firstChild === kids[0])) { // the planner keeps its elements and changes only what changed
-          view.replaceChildren();
-          view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
-          put(view, kids || VIEWFN[S.view]());
-        }
-        if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
-      }
+        if (CTU && S.view === "plan") CTU.again();
+      } else if (was === S.view) stay(fill, { quiet: true }); else fill();
       if (S.view === "today") requestAnimationFrame(dlSettle);
+    }
+    function fill() {
+      var open = Array.prototype.map.call(view.querySelectorAll("details.dis[open]"), function (d) { return d.getAttribute("data-anchor"); });
+      var same = was === S.view, kids = inPlan() ? VIEWFN[S.view]() : null;
+      if (!(kids && same && kids.length === 1 && view.childNodes.length === 1 && view.firstChild === kids[0])) { // the planner keeps its elements and changes only what changed
+        view.replaceChildren();
+        view.setAttribute("data-view", S.view); document.body.setAttribute("data-view", S.view);
+        put(view, kids || VIEWFN[S.view]());
+      }
+      if (same) Array.prototype.forEach.call(view.querySelectorAll("details.dis"), function (d) { if (open.indexOf(d.getAttribute("data-anchor")) >= 0) d.open = true; });
     }
     if (S.sheet) { if (typing(a) && $("#sheet").contains(a)) S.sheetDirty = true; else { S.sheetDirty = false; drawSheet(); } }
     drawNav();
@@ -5157,7 +5189,9 @@
     var gp = h("input", { type: "file", id: "gpick", hidden: true, multiple: true, accept: "image/png,image/jpeg,image/webp,image/gif,application/pdf",
       onchange: function (e) { if (S.pickFor) uploadFiles(S.pickFor, e.target.files); e.target.value = ""; } });
     document.body.appendChild(gp);
-    window.addEventListener("hashchange", function () { route(); if (pendingAnchor || !S.restoreY) window.scrollTo(0, 0); if (pendingAnchor) { var a = pendingAnchor; pendingAnchor = null; setTimeout(function () { flashAnchor(a); }, 30); } });
+    window.__stand = function (y) { var p = CTU && S.view === "plan"; stay(function () { if (p) CTU.reach(y); }, { y: y }); if (p) CTU.stood(true); }; // after an update in the background (quietIn in shell.js)
+    try { history.scrollRestoration = "manual"; } catch (e) { /* the app itself puts every page back where you left it */ }
+    window.addEventListener("hashchange", function () { S.restoreY = null; route(); if (S.restoreY == null) window.scrollTo(0, 0); if (pendingAnchor) { var a = pendingAnchor; pendingAnchor = null; setTimeout(function () { flashAnchor(a); }, 30); } });
     $("#view").addEventListener("focusout", function () { setTimeout(function () { if (S.dirty && !typing(document.activeElement)) paint(); }, 0); });
     $("#sheet").addEventListener("focusout", function () { setTimeout(function () { if (S.sheetDirty && !typing(document.activeElement)) { S.sheetDirty = false; drawSheet(); } }, 0); });
     $("#sheet").addEventListener("close", function () { S.sheet = null; fitSheet(); });
@@ -5231,7 +5265,7 @@
     if (view._anim) { try { view._anim.cancel(); } catch (e) {} }
     if (!view.animate) return;
     view._anim = side ? view.animate([{ opacity: .001, transform: "translate3d(" + (side * 22) + "%,0,0)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.32,.72,0,1)" })
-      : view.animate([{ opacity: .001, transform: "translate3d(0,8px,0)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+      : view.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 200, easing: "ease-out" }); // no move up or down: the page stands where it is
   }
 
   /* ---------- pull a card down to put it away (map card, small notes): no close button needed ---------- */
@@ -5571,7 +5605,7 @@
     var tb = $("#trip-body"); if (!tb) { paint(true); return; }
     if (!dir) dir = TRIP_MODES.map(function (x) { return x[0]; }).indexOf(m) > TRIP_MODES.map(function (x) { return x[0]; }).indexOf(from) ? "next" : "prev";
     if (from === "map") stopPlay();
-    tb.replaceChildren(); put(tb, tripBody());
+    stay(function () { tb.replaceChildren(); put(tb, tripBody()); }, { bar: true });
     if (!CALM) { tb.classList.remove("swap-next", "swap-prev"); void tb.offsetWidth; tb.classList.add("swap-" + dir); }
   }
 
@@ -7797,14 +7831,15 @@
     var v = (location.hash || "").replace("#", "");
     if (v === "trip" || v === "capetown") { v = "plan"; try { history.replaceState(null, "", "#plan"); } catch (e) { /* ignore */ } }
     if (v === "packing") { S.ckMode = "pack"; v = "tasks"; try { history.replaceState(null, "", "#tasks"); } catch (e) { /* ignore */ } }
-    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view;
-    S.view = nv; if (nv === "plan" || nv === "days") S.planDay = null;
-    if (changed) noteRoute(prev, nv);
-    paint(true, true);
+    var nv = VIEWS.indexOf(v) >= 0 ? v : "today", changed = nv !== S.view && $("#view").hasChildNodes(), prev = S.view, menu = !S.viaLink && !S.navPop, first;
+    S.viaLink = false; if (changed) { PY[pageKey(prev)] = window.scrollY; if (CTU && prev === "plan") CTU.left(); }
+    S.view = nv; if (nv === "plan" || nv === "days") S.planDay = null; if (nv === "day") S.dayOpen = dayAsked();
+    if (changed) { first = PY[pageKey(nv)] == null; S.restoreY = openAt(nv, menu); noteRoute(prev, nv); }
+    if (changed) stay(function () { paint(true, true); if (CTU && nv === "plan") CTU.reach(S.restoreY); }, { y: S.restoreY, end: CTU && nv === "plan" ? CTU.end : null }); else paint(true, true);
+    if (changed && CTU && nv === "plan") CTU.stood(first);
     if (changed && inPlan(prev) && !inPlan(nv)) pastFold(); // after the paint, which keeps the old page for coming back only while nothing changed
-    if (nv === "today" && (changed || !prev || prev === nv)) dayLineIntro();
+    if (nv === "today" && !changed) dayLineIntro();
     if (changed) {
-      window.scrollTo(0, S.restoreY || 0);
       var view = $("#view");
       if (!CALM) enterClass(view); else { view.style.transform = ""; view.style.opacity = ""; }
     }
@@ -7988,7 +8023,7 @@
     var m = S.ckMode === "pack" && T.packing ? "pack" : "todo";
     var bar = null;
     if (T.packing) {
-      if (!S.ckSeg) S.ckSeg = gseg("Checklist", CK_MODES, m, function (v) { S.ckMode = v; paint(true); czTitle(); });
+      if (!S.ckSeg) S.ckSeg = gseg("Checklist", CK_MODES, m, function (v) { S.ckMode = v; stay(function () { paint(true); }, { bar: true }); czTitle(); });
       else if (S.ckSeg.value !== m) S.ckSeg.set(m, true);
       requestAnimationFrame(function () { if (S.ckSeg) S.ckSeg.place(); });
       bar = h("div", { class: "gseg-bar cz-seg" }, S.ckSeg.el);
@@ -8064,7 +8099,7 @@
   }
   VIEWFN.whole = function () {
     var m = S.planMode === "map" ? "map" : "cal";
-    if (!S.planSeg) S.planSeg = gseg("Whole trip", PLAN_MODES, m, function (v) { if (S.planMode === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; paint(true); window.scrollTo(0, 0); });
+    if (!S.planSeg) S.planSeg = gseg("Whole trip", PLAN_MODES, m, function (v) { if (S.planMode === v) return; if (S.planMode === "map") stopPlay(); S.planMode = v; stay(function () { paint(true); }, { bar: true }); });
     else if (S.planSeg.value !== m) S.planSeg.set(m, true);
     requestAnimationFrame(function () { if (S.planSeg) S.planSeg.place(); });
     var top = [czBack(backName()), large("Whole trip", fd(T.start) + " to " + fd(T.end)), h("div", { class: "gseg-bar cz-seg" }, S.planSeg.el)];
@@ -8086,7 +8121,7 @@
   if (window.CTUI && window.CT && window.CTD) try {
     CTU = window.CTUI({ h: h, S: S, ICONS: ICONS, ic: ic, put: put, $: $, clickable: clickable, toast: toast, plural: plural, lsGet: lsGet, lsSet: lsSet, nowDate: nowDate, today: today, toIso: toIso, addDays: addDays, pd: pd, fds: fds,
       segments: segments, movesOn: movesOn, depTime: depTime, supaCfg: supaCfg, supaRpc: supaRpc, picFetch: picFetch, placeShots: placeShots, czFold: czFold, large: large, stretchOf: stretchOf,
-      idx: planIdx, rest: restDays, wholeBtn: wholeBtn, back: czBack, backName: backName, tag: function () { setTimeout(pillSync, 0); },
+      stay: stay, idx: planIdx, rest: restDays, wholeBtn: wholeBtn, back: czBack, backName: backName, tag: function () { setTimeout(pillSync, 0); },
       mapCard: function (iso) { var d = planDay(iso); return d && d.ct ? dayMapCard(d) : null; },
       go: function (t) { go(t); }, paint: function (f) { paint(f); }, quietPaint: function () { quietPaint(); }, showSheet: showSheet, closeSheet: closeSheet, drawSheet: drawSheet, guCss: guCss });
   } catch (e) { CTU = null; console.error(e); }
@@ -8102,7 +8137,7 @@
     var up = all.filter(function (it) { return (it.end || it.date) >= iso; }), past = all.filter(function (it) { return (it.end || it.date) < iso; }).reverse();
     var need = up.filter(function (it) { return needsAction(it) || gaps(it).length; });
     var m = S.wMode || "up"; if (m === "need" && !need.length) m = "up";
-    var pick = function (v) { S.wMode = v; paint(true); };
+    var pick = function (v) { S.wMode = v; stay(function () { paint(true); }, { bar: true }); };
     var chips = h("div", { class: "cz-chips", role: "group", "aria-label": "Show" },
       h("button", { type: "button", "aria-pressed": String(m === "up"), onclick: function () { pick("up"); } }, "Upcoming"),
       h("button", { type: "button", "aria-pressed": String(m === "past"), onclick: function () { pick("past"); } }, "Past"),
