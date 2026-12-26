@@ -8,8 +8,12 @@ The app opens that page, so every web update reaches the iPhone app too, with no
   If the very first launch has no internet, `www/offline.html` (bundled) shows a "Try again" page.
 - **Face ID:** passkeys don't work inside an app's web view, so shell.js uses the NativeBiometric plugin when it runs
   in the app: the vault key is stored in the iPhone keychain behind Face ID. The password always still works.
-- **Opening:** `CapacitorView.swift` keeps the launch picture over the web view until the page has drawn its own copy
-  of it (the page posts `launch`), so the logo never blinks out between the launch screen and the page.
+- **Opening (Dec 26):** the icon, the launch screen and the page's first frame are one picture: a white plane over
+  coral with a soft shadow (night blue with a peach plane in dark mode). `AppIcon` has light, dark and tinted looks,
+  `Splash` light and dark. `CapacitorView.swift` keeps the picture over the web view until the page has drawn its own
+  copy of it (the page posts `launch`), then the page's opening moves it (`flyOver()` in `shell.js`, sizes in
+  `index.html` under OPENING). The build sets `window.__launchPicture`, so the page knows it can start from the full
+  picture; older builds have a plain dark launch screen, and there the page fades the picture in first.
 - **Reminders:** the page sends its list (check in, leave for the airport, 8am summary) to `CapacitorView.swift`,
   which sets local notifications on the phone. Nothing leaves the phone.
 - **Flight alerts (2.19):** pushes from the trip's server (`backend/README.md`, section 5). The page sends `push`

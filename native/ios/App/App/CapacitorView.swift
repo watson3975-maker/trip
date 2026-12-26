@@ -15,11 +15,19 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Opening the app: a plain dusk-blue cover stays on screen, over the web view, until the page has drawn its own
-/// first frame in the same colour (the page then posts "launch"), so nothing flashes between the launch screen and
-/// the page's plane opening. If the page never says so (no internet on a first launch), the cover goes after 4 seconds.
+/// Opening the app: the launch picture (the icon's plane over its ground, light or dark like the phone) stays on
+/// screen, over the web view, until the page has drawn its own copy of the same picture (the page then posts
+/// "launch"). Then the page's opening moves that picture, so there is no seam from the icon to the app.
+/// If the page never says so (no internet on a first launch), the picture goes after 4 seconds.
 class TripBridgeViewController: CAPBridgeViewController {
-    private var cover: UIView?
+    private var cover: UIImageView?
+
+    /// the middle colour of the launch picture's ground, for the moment before a picture is there
+    static let ground = UIColor { look in
+        look.userInterfaceStyle == .dark
+            ? UIColor(red: 0.1176, green: 0.1804, blue: 0.2941, alpha: 1)
+            : UIColor(red: 0.9843, green: 0.6549, blue: 0.5255, alpha: 1)
+    }
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -40,9 +48,13 @@ class TripBridgeViewController: CAPBridgeViewController {
         Dictation.shared.owner = self
         // trip guide (Dec 16): no bar with up, down and a tick above the keyboard
         webView?.hideFormAccessoryBar()
+        // behind the page while it loads: the launch picture's ground
+        webView?.backgroundColor = TripBridgeViewController.ground
+        webView?.scrollView.backgroundColor = TripBridgeViewController.ground
         // the build number, for the small version label in the top left corner
         let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "").filter { $0.isNumber || $0 == "." }
-        content?.addUserScript(WKUserScript(source: "window.__nativeBuild = \"\(build)\";", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // __launchPicture: this build's launch screen is the plane picture (Dec 26); older builds start from plain dark blue
+        content?.addUserScript(WKUserScript(source: "window.__nativeBuild = \"\(build)\"; window.__launchPicture = 1;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         UNUserNotificationCenter.current().delegate = Reminders.shared
     }
 
@@ -54,9 +66,11 @@ class TripBridgeViewController: CAPBridgeViewController {
     }
 
     override func viewDidLoad() {
-        // a plain dusk-blue cover (no logo), the same colour as the launch screen and the page's first frame
-        let picture = UIView()
-        picture.backgroundColor = UIColor(red: 0.0510, green: 0.1020, blue: 0.1686, alpha: 1)
+        // the same picture as the launch screen, in the same place and size
+        let picture = UIImageView(image: UIImage(named: "Splash"))
+        picture.contentMode = .scaleAspectFill
+        picture.clipsToBounds = true
+        picture.backgroundColor = TripBridgeViewController.ground
         picture.isUserInteractionEnabled = false
         picture.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(picture)
@@ -74,7 +88,7 @@ class TripBridgeViewController: CAPBridgeViewController {
     func dropCover() {
         guard let picture = cover else { return }
         cover = nil
-        // the page underneath shows the same colour, so a very short fade is enough to hide the seam
+        // the page underneath shows the same picture, so a very short fade is enough to hide the seam
         UIView.animate(withDuration: 0.12, animations: { picture.alpha = 0 }, completion: { _ in picture.removeFromSuperview() })
     }
 }

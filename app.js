@@ -5126,7 +5126,7 @@
   function shellInit() {
     var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     put($("#side"), [
-      h("a", { class: "app", href: "#today", style: "background:none;color:inherit" }, h("i", null, ic("globe")), "World Tour"),
+      h("a", { class: "app", href: "#today", style: "background:none;color:inherit" }, h("i", null, h("img", { src: "icon-180.png", alt: "" })), "World Tour"),
       h("div", { id: "side-nav", style: "display:grid;gap:2px" }),
       h("div", { class: "gap" }),
       h("button", { class: "si", type: "button", onclick: openPal }, ic("search"), "Search", h("kbd", null, mac ? "⌘K" : "Ctrl K")),

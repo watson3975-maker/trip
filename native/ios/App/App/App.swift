@@ -8,8 +8,8 @@ struct CapacitorApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                // the same evergreen as the launch screen and the web page's first frame, so opening never flashes white
-                Color(red: 0.0510, green: 0.1020, blue: 0.1686).ignoresSafeArea()
+                // the launch picture's own ground (coral, or night blue in dark mode), so opening never flashes white
+                Color(uiColor: TripBridgeViewController.ground).ignoresSafeArea()
                 CapacitorView()
                     .ignoresSafeArea()
             }

@@ -6,16 +6,27 @@
   "use strict";
   var DBNAME = "eoytrip", FILES = "eoytrip-files";
   var bootEl = document.getElementById("boot");
-  /* The page's first frame is the same plain sky colour as the iPhone launch screen. Once it is on screen, the
-     iPhone app takes its own launch cover away (TripBridgeViewController), so there is no seam between the two. */
-  requestAnimationFrame(function () { requestAnimationFrame(function () {
-    try { window.webkit.messageHandlers.launch.postMessage(1); } catch (e) { /* not in the iPhone app, or an older build */ }
-  }); });
+  /* The page's first frame is the same picture as the iPhone app's launch screen: the icon's plane over its ground
+     (OPENING in index.html). Once it is on screen, the iPhone app takes its own launch cover away
+     (TripBridgeViewController), so there is no seam between the two. The opening may start at OPEN_AT: after that
+     cover has gone, and on an iPhone build with the old dark launch screen after the picture has faded in. */
+  var OP = bootEl.querySelector(".op"), PLANE = OP.querySelector(".op-p path").getAttribute("d"), OPEN_AT = Infinity;
+  function clock() { return performance.now(); }
+  function onScreen() {
+    if (OPEN_AT < Infinity) return;
+    var app = null; try { app = window.webkit.messageHandlers.launch; app.postMessage(1); } catch (e) { app = null; /* not in the iPhone app, or an older build */ }
+    if (document.documentElement.classList.contains("op-old")) { OP.classList.add("in"); OPEN_AT = clock() + 700; }
+    else OPEN_AT = clock() + (app ? 180 : 60);
+  }
+  Promise.all(Array.prototype.map.call(OP.querySelectorAll("img"), function (i) { return i.decode ? i.decode().catch(function () {}) : 0; })).then(function () {
+    requestAnimationFrame(function () { requestAnimationFrame(onScreen); });
+  });
+  setTimeout(onScreen, 900);
   function bootMsg(text) { bootEl.hidden = false; bootEl.className = "boot boot-msg"; bootEl.textContent = text; }
-  /* the splash fades into whatever comes next instead of vanishing */
+  /* the opening picture fades into whatever comes next instead of vanishing */
   function bootOut() {
     if (bootEl.hidden || bootEl.classList.contains("boot-out")) return;
-    bootEl.classList.add("boot-out"); setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-out"); }, 480);
+    bootEl.classList.add("boot-out"); setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-out"); document.documentElement.classList.remove("op-fly"); }, 360);
   }
 
   /* ---------- IndexedDB: keys (non-extractable CryptoKey) and docs (changes made on this phone) ---------- */
@@ -253,7 +264,7 @@
     function head(sub) {
       card.replaceChildren(); card.classList.remove("pin", "busy", "shake", "choose");
       var img = el("img", "lock-mark"); img.alt = "";
-      img.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" transform="rotate(45 12 12)" d="' + PLANE + '"/></svg>');
+      img.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><path fill="#fff" transform="rotate(42 500 500)" d="' + PLANE + '"/></svg>');
       card.append(img, el("h1", null, "World Tour"), el("p", null, sub));
     }
     function chooser() {
@@ -459,10 +470,8 @@
   /* Opening to the profile screen: the same flight as opening straight into the app, with the profile screen underneath */
   function bootToLock(wrap) {
     if (bootEl.hidden) return;
-    if (!(PLANE_ON && flyOut(wrap))) bootOut();
+    openUp(wrap);
   }
-  /* Opening straight into the app: the app draws underneath the launch picture, then the logo swells and fades
-     while the picture lifts away. The app itself stays still, so the phone only animates one flat layer. */
   /* after a background update: no opening screen; once the page is drawn, back to where you were */
   function quietIn() {
     var root = document.documentElement, y = QUIET ? QUIET.y : 0, t0 = Date.now();
@@ -502,106 +511,92 @@
       var v = document.getElementById("view"), ready = root.hasAttribute("data-ready");
       var drawn = v && v.children.length, t = Date.now() - t0;
       if (!ready && !(drawn && t > 900) && t < 4000) { requestAnimationFrame(wait); return; }
-      requestAnimationFrame(function () { requestAnimationFrame(function () {
-        if (PLANE_ON && flyOut()) return;
-        bootEl.classList.add("boot-go");
-        setTimeout(function () { bootEl.hidden = true; bootEl.classList.remove("boot-go"); root.classList.remove("booting"); }, 580);
-      }); });
+      openUp();
     })();
   }
-  var PLANE_ON = true;
-  var PLANE = "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z";
-  /* The opening (Dec 14 2026; Bob: no logo, no green screen, "maybe just a plane going through"). A small white plane
-     crosses the dusk sky from lower left to upper right on a gentle curve, drawing a bright trail. Behind it the sky
-     splits along the trail: the top half lifts away up and to the left, the bottom half drops away down and to the
-     right, and the app (or the profile screen) settles into place underneath. About 1.3 seconds. */
-  function flyOut(under) {
-    var root = document.documentElement;
-    if (!bootEl.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return false;
-    var W = innerWidth, H = innerHeight;
-    if (!W || !H) return false;
-    var NS = "http://www.w3.org/2000/svg", T = 980, SPLIT = 360, PART = 880;
-    function el(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); return n; }
-    // the flight path runs past both edges, so the cut always crosses the whole screen
-    var P = [[-W * .18, H * .74], [W * .3, H * .62], [W * .64, H * .44], [W * 1.18, H * .24]];
-    function at(u) {
-      var v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u;
-      return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]];
+  /* everything that makes the phone work is done first, while the picture still covers the page: then the flight only
+     has to be let go. With Reduce Motion, or when a sheet is already open (a tap on an alert), the picture just fades. */
+  function openUp(under) {
+    var root = document.documentElement, fly = flyOver(under);
+    root.classList.add("op-fly"); root.classList.remove("booting");
+    whenCalm(function () { if (fly && !document.querySelector("dialog[open]")) fly(); else bootOut(); });
+  }
+  /* The opening waits until nothing can make it stutter: the picture has been on screen (OPEN_AT), the page under it
+     is drawn (three quick frames in a row) and the pictures in view are there. It never waits longer than a moment. */
+  function whenCalm(then) {
+    var t0 = clock(), last = t0, quick = 0;
+    function missing() {
+      return Array.prototype.some.call(document.querySelectorAll("#view img"), function (i) {
+        if (i.complete) return false;
+        var r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+      });
     }
-    var N = 40, pts = [], lens = [0];
-    for (var i = 0; i <= N; i++) { pts.push(at(i / N)); if (i) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
-    var L = lens[N], d = "M" + pts.map(function (q) { return q[0].toFixed(1) + " " + q[1].toFixed(1); }).join("L");
-    // the sky's two halves: the boot screen itself keeps the top, a copy of it takes the bottom
-    var pad = Math.hypot(W, H);
-    var line = pts.map(function (q) { return q[0].toFixed(1) + "px " + q[1].toFixed(1) + "px"; });
-    var topClip = "polygon(" + [-pad + "px " + -pad + "px", W + pad + "px " + -pad + "px"].concat(line.slice().reverse()).join(",") + ")";
-    // the bottom half reaches 2px past the cut, so no hairline shows along the seam before the halves move
-    var ex = P[3][0] - P[0][0], ey = P[3][1] - P[0][1], el2 = Math.hypot(ex, ey), ox = ey / el2 * 2, oy = -ex / el2 * 2;
-    var lineB = pts.map(function (q) { return (q[0] + ox).toFixed(1) + "px " + (q[1] + oy).toFixed(1) + "px"; });
-    var botClip = "polygon(" + lineB.concat([W + pad + "px " + (H + pad) + "px", -pad + "px " + (H + pad) + "px"]).join(",") + ")";
-    var skyO = 1;
-    try { skyO = +getComputedStyle(bootEl, "::before").opacity; if (!(skyO >= 0)) skyO = 1; } catch (e) { /* ignore */ }
-    // the trail and the plane, above both halves
-    var sky = el("svg", { class: "boot-sky", width: W, height: H, viewBox: "0 0 " + W + " " + H, "aria-hidden": "true" });
-    var glow = el("path", { class: "boot-glow", d: d, fill: "none", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
-    var trail = el("path", { class: "boot-trail", d: d, fill: "none", "stroke-dasharray": L + " " + L, "stroke-dashoffset": L });
-    var plane = el("g", { class: "boot-plane" }), shape = el("path", { d: PLANE, transform: "translate(-12 -12)" });
-    [glow, trail].forEach(function (pth) { pth.style.strokeDasharray = L.toFixed(1) + "px " + L.toFixed(1) + "px"; pth.style.strokeDashoffset = L.toFixed(1) + "px"; });
-    plane.appendChild(shape); sky.appendChild(glow); sky.appendChild(trail); sky.appendChild(plane);
-    document.body.appendChild(sky);
-    // the plane eases in from off screen, crosses fastest in the middle and grows a little as it comes closer
-    var ease = function (t) { return .3 * t + .7 * (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2); };
-    var frames = [], trailFrames = [], size = Math.max(22, Math.min(34, W * .075));
-    for (var k = 0; k <= 30; k++) {
-      var t = k / 30, u = Math.max(0, Math.min(1, ease(t))), j = Math.min(N - 1, Math.floor(u * N)), f = u * N - j;
-      var x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, y = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
-      var ang = Math.atan2(pts[j + 1][1] - pts[j][1], pts[j + 1][0] - pts[j][0]) * 180 / Math.PI + 90;
-      var sc = size / 24 * (.9 + .45 * u);
-      frames.push({ offset: t, transform: "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + ang.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")" });
-      trailFrames.push({ offset: t, strokeDashoffset: (L - (lens[j] + (lens[j + 1] - lens[j]) * f)).toFixed(1) + "px" });
+    requestAnimationFrame(function tick() {
+      var now = clock(), waited = now - t0; quick = now - last < 40 ? quick + 1 : 0; last = now;
+      if (now < OPEN_AT || (waited < 900 && quick < 3) || (waited < 450 && missing())) { requestAnimationFrame(tick); return; }
+      then();
+    });
+  }
+  /* The opening "Fly over" (Dec 26 2026, picked by Bob from two films). The ground slides away down and to the left,
+     the page is the land below and settles 44px into place, and the plane, which was sitting still, speeds up, banks
+     a little and leaves at the top right, its shadow falling further behind. Everything is worked out before it starts
+     and handed to the phone as finished keyframes for flat layers, so work on the page can't make it jump. Returns the
+     flight, ready to start, or null with Reduce Motion. */
+  function flyOver(under) {
+    var root = document.documentElement, W = bootEl.clientWidth, H = bootEl.clientHeight, T = 1200, STEP = 20, RAD = Math.PI / 180;
+    if (!bootEl.animate || !W || !H || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return null;
+    function q(s) { return OP.querySelector(s); }
+    var u = q(".op-p").offsetWidth / .77, box = q(".op-w").offsetWidth;
+    function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    function part(t, a, b) { return clamp((t - a) / (b - a)); }
+    function smooth(x) { return x * x * (3 - 2 * x); }
+    // the ground's slide: cubic-bezier(.45, .02, .25, 1)
+    function slide(x) {
+      if (x <= 0) return 0; if (x >= 1) return 1;
+      var a = 0, b = 1, t = x, v; for (var i = 0; i < 24; i++) { t = (a + b) / 2; v = 1 - t; if (3 * v * v * t * .45 + 3 * v * t * t * .25 + t * t * t < x) a = t; else b = t; }
+      v = 1 - t; return 3 * v * v * t * .02 + 3 * v * t * t + t * t * t;
     }
-    plane.style.transformOrigin = "0 0";
-    var flight = plane.animate(frames, { duration: T, fill: "forwards" });
-    trail.animate(trailFrames, { duration: T, fill: "forwards" });
-    glow.animate(trailFrames, { duration: T, fill: "forwards" });
-    sky.animate([{ opacity: 1 }, { opacity: 1, offset: .55 }, { opacity: 0 }], { duration: T + 260, fill: "forwards" });
-    // the split: the two halves move apart at right angles to the trail, slowly at first, then sweeping away
-    bootEl.style.pointerEvents = "none";
-    bootEl.style.setProperty("--sky-o", skyO);
-    bootEl.classList.add("split");
-    var lower = bootEl.cloneNode(true);
-    lower.removeAttribute("id"); lower.setAttribute("aria-hidden", "true");
-    bootEl.parentNode.insertBefore(lower, bootEl.nextSibling);
-    // the cut is made only as the halves start to move, so no hairline shows along it while the plane flies in
-    lower.style.visibility = "hidden";
-    setTimeout(function () {
-      if (gone) return;
-      bootEl.style.webkitClipPath = bootEl.style.clipPath = topClip;
-      lower.style.webkitClipPath = lower.style.clipPath = botClip;
-      lower.style.visibility = "";
-    }, SPLIT - 20);
-    var dx = P[3][0] - P[0][0], dy = P[3][1] - P[0][1], len = Math.hypot(dx, dy), nx = dy / len, ny = -dx / len, D = pad * .62;
-    var sweep = "cubic-bezier(.6,0,.22,1)";
-    var up = bootEl.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(" + (nx * D).toFixed(1) + "px," + (ny * D).toFixed(1) + "px,0)" }],
-      { duration: PART, delay: SPLIT, easing: sweep, fill: "forwards" });
-    lower.animate([{ transform: "translate3d(0,0,0)" }, { transform: "translate3d(" + (-nx * D).toFixed(1) + "px," + (-ny * D).toFixed(1) + "px,0)" }],
-      { duration: PART, delay: SPLIT, easing: sweep, fill: "forwards" });
-    // the page's own background shows in the gap at once, and what is underneath settles from a touch larger
-    root.classList.remove("booting");
-    var below = under || document.getElementById("shell");
-    if (below && below.animate) below.animate([{ transform: "scale(1.05)", opacity: .4 }, { transform: "scale(1)", opacity: 1 }],
-      { duration: PART + 120, delay: SPLIT - 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
-    var gone = false, over = false;
-    function lifted() {
-      if (gone) return; gone = true;
-      lower.remove(); bootEl.hidden = true; bootEl.classList.remove("split");
-      bootEl.style.pointerEvents = ""; bootEl.style.webkitClipPath = bootEl.style.clipPath = "";
-      bootEl.getAnimations && bootEl.getAnimations().forEach(function (a) { a.cancel(); });
+    // the way the plane flies: from where it sits, straight ahead, out past the top right corner
+    var A = 42 * RAD, k = H * .19, x0 = W / 2 + .022 * u, y0 = H / 2 - .022 * u;
+    var P = [[x0, y0], [x0 + k * Math.sin(A), y0 - k * Math.cos(A)], [W * 1.07, H * .1], [W * 1.16, -H * .3]];
+    function at(s) {
+      var v = 1 - s;
+      function f(i) { return v * v * v * P[0][i] + 3 * v * v * s * P[1][i] + 3 * v * s * s * P[2][i] + s * s * s * P[3][i]; }
+      function g(i) { return v * v * (P[1][i] - P[0][i]) + 2 * v * s * (P[2][i] - P[1][i]) + s * s * (P[3][i] - P[2][i]); }
+      return [f(0) - W / 2, f(1) - H / 2, Math.atan2(g(0), -g(1)) / RAD];
     }
-    function landed() { if (!over) { over = true; sky.remove(); } }
-    up.onfinish = lifted; flight.onfinish = function () { setTimeout(landed, 300); };
-    setTimeout(lifted, 2600); setTimeout(landed, 3000);
-    return true;
+    // the edge of the ground runs square to the way the plane goes
+    var th = Math.atan2(P[3][0] - x0, y0 - P[3][1]), dx = Math.sin(th), dy = -Math.cos(th), deg = (th / RAD).toFixed(3) + "deg", E = W / 2 * Math.abs(dx) + H / 2 * Math.abs(dy) + 2;
+    var K = { w: [], g: [], a: [], n: [], f: [], p: [], page: [] };
+    function put(list, t, m, o) { var fr = { offset: t / T, transform: m }; if (o != null) fr.opacity = o.toFixed(4); list.push(fr); }
+    for (var t = 0; t <= T; t += STEP) {
+      var s = Math.pow(part(t, 330, 1180), 2.5), e = slide(part(t, 0, 780)), edge = E - 2 * E * e, sh = (edge - box / 2).toFixed(2), c = at(s);
+      var bank = Math.cos(24 * RAD * Math.sin(Math.PI * clamp(s * 1.15))), z = 1 + .3 * s, far = 1 + 1.5 * s;
+      var X = c[0] - .075 * u * far, Y = c[1] + .105 * u * far, turn = "rotate(" + c[2].toFixed(3) + "deg) ";
+      // over the ground the shadow has the ground's colour, over the page a neutral one; it gets softer as the plane rises
+      var land = smooth(clamp((X * dx + Y * dy - edge) / 150 + .5)), soft = clamp(s * 2.2), fall = 1 - .35 * clamp(s * 1.6);
+      var shade = "translate3d(" + X.toFixed(2) + "px," + Y.toFixed(2) + "px,0) " + turn + "scale(" + bank.toFixed(4) + ",1)";
+      put(K.w, t, "rotate(" + deg + ") translate3d(0," + -sh + "px,0)");
+      put(K.g, t, "translate3d(0," + sh + "px,0) rotate(-" + deg + ")");
+      put(K.a, t, shade, (1 - land) * fall); put(K.n, t, shade, land * (1 - soft) * fall); put(K.f, t, shade, land * soft * fall);
+      put(K.p, t, "translate3d(" + c[0].toFixed(2) + "px," + c[1].toFixed(2) + "px,0) " + turn + "scale(" + (z * bank).toFixed(4) + "," + z.toFixed(4) + ")");
+      put(K.page, t, "translate3d(" + (dx * 44 * (1 - e)).toFixed(2) + "px," + (dy * 44 * (1 - e)).toFixed(2) + "px,0)");
+    }
+    var runs = [], done = false, opt = { duration: T, fill: "both" };
+    function run(el, list) { if (el && el.animate) runs.push(el.animate(list, opt)); }
+    return function () {
+      // taps go to the page from here on; nothing of the opening can catch one
+      bootEl.classList.add("fly");
+      run(q(".op-w"), K.w); run(q(".op-g"), K.g); run(q(".op-s.a"), K.a); run(q(".op-s.n"), K.n); run(q(".op-s.f"), K.f); run(q(".op-p"), K.p);
+      if (under) run(under.firstElementChild, K.page);
+      else { run(document.getElementById("view"), K.page); run(document.querySelector("#shell > .top"), K.page); }
+      runs[5].onfinish = end; setTimeout(end, T + 700);
+    };
+    function end() {
+      if (done) return; done = true;
+      bootEl.hidden = true; bootEl.classList.remove("fly"); runs.forEach(function (a) { a.cancel(); });
+      setTimeout(function () { root.classList.remove("op-fly"); }, 400);
+    }
   }
   /* Which profile opens without the profile screen: the one used last on this phone, if it is remembered here
      (saved, or behind Face ID in the iPhone app). With nothing saved about the last one, the only remembered profile. */
